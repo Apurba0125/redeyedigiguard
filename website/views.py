@@ -236,7 +236,8 @@ def privacy_policy(request):
     biz = {"legal": s.legal_name, "email": s.email, "phone": s.phone, "web": s.website_display,
            "addr1": s.address_line1, "addr2": s.address_line2, "addr3": s.address_line3}
     return render(request, "website/privacy.html", {"s": s, "policy": privacy.context(biz),
-                                                    "canonical": seo.base_url(s) + reverse("privacy-policy")})
+                                                    "canonical": seo.base_url(s) + reverse("privacy-policy"),
+                                                    "pdf": _versioned(privacy.PDF)})
 
 
 @require_http_methods(["GET", "HEAD"])

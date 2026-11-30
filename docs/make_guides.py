@@ -489,6 +489,13 @@ def main():
     p = os.path.join(out, "RedEye Digi Guard - Privacy Policy.pdf")
     build_privacy(p)
     made.append(p)
+    # the website offers the same PDF on /privacy-policy/ ("Download PDF")
+    import shutil
+    from website import privacy
+    web_copy = os.path.join(PROJECT, "website", "static", privacy.PDF)
+    os.makedirs(os.path.dirname(web_copy), exist_ok=True)
+    shutil.copyfile(p, web_copy)
+    made.append(web_copy)
     for p in made:
         print("written:", os.path.basename(p))
 

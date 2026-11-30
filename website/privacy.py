@@ -4,6 +4,8 @@ Each section is (heading, [blocks]); a block is a paragraph (str) or a list of b
 {legal}, {address}, {email}, {phone} and {web} are filled in from Admin › Site settings.
 """
 UPDATED = "30 November 2026"
+# the same policy as a PDF (built by docs/make_guides.py, which also copies it here)
+PDF = "website/docs/RedEye-Digi-Guard-Privacy-Policy.pdf"
 
 PROMISE = ("Everything you give us through this website, the client portal or the staff portal stays with "
            "{legal}. We never sell, rent, trade or give away your personal data, we never use it for "

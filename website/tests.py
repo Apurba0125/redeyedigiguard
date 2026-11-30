@@ -1359,6 +1359,10 @@ class SeoTests(Base):
         self.assertIn("RedEye &lt;Digi&gt; Guard", page)  # settings are escaped
         self.assertNotIn("<Digi>", page)
         self.assertNotIn("{legal}", page)
+        # the same policy as a PDF ("Download PDF"), with a version stamp so CloudFront serves a changed file at once
+        self.assertIn("/static/website/docs/RedEye-Digi-Guard-Privacy-Policy.pdf?v=", page)
+        pdf = finders.find("website/docs/RedEye-Digi-Guard-Privacy-Policy.pdf")
+        self.assertTrue(pdf and open(pdf, "rb").read(5) == b"%PDF-")
         # linked from the website footer (Service Hours) and the portal login pages
         app = open(finders.find("website/js/app.js"), encoding="utf-8").read()
         self.assertIn('href: "/privacy-policy/"', app)
