@@ -1,0 +1,61 @@
+{% extends "erp/base.html" %}
+{% block title %}{% if sees_all %}Observer assignments{% else %}My cameras{% endif %}{% endblock %}
+{% block heading %}{% if sees_all %}Observer assignments{% else %}My cameras{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{% if sees_all %}Observer assignments{% else %}My cameras{% endif %}</h1>
+    <p class="sub" style="margin:0">{% if sees_all %}Which CCTV Observer watches which client, camera by camera.{% else %}The clients and cameras you watch.{% endif %} Max 20 cameras per observer.</p></div>
+</div>
+
+{% if sees_all %}
+<div class="grid" style="margin-bottom:16px">
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">group</span></span></div><div class="n">{{ totals.observers }}</div><div class="l">Active observers</div></div>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">{{ totals.clients }}</div><div class="l">Live clients</div></div>
+  <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">videocam</span></span></div><div class="n">{{ totals.cameras }}</div><div class="l">Cameras watched</div></div>
+  <div class="tile t-{% if totals.free < 10 %}red{% else %}teal{% endif %}"><div class="top"><span class="chip"><span class="mi">hourglass_top</span></span></div><div class="n">{{ totals.free }}</div><div class="l">Free camera places</div></div>
+</div>
+<form class="card filters" method="get">
+  <div><label for="o-q">Search</label><input id="o-q" type="search" name="q" value="{{ q }}" placeholder="Observer, client or camera name"></div>
+  <div><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %} <a class="btn ghost" href="?">Clear</a>{% endif %}</div>
+</form>
+{% endif %}
+
+{% for r in rows %}
+<section class="card">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <div class="row" style="gap:12px">
+      <div class="avatar" style="width:40px;height:40px;font-size:15px">{{ r.m.full_name|slice:":1"|upper }}</div>
+      <div><b style="font-size:15.5px">{{ r.m.full_name }}</b><div class="help" style="margin:0">{{ r.m.code }} · {{ r.m.mobile }}</div></div>
+    </div>
+    <div style="text-align:right"><span style="font-size:24px;font-weight:800">{{ r.load }} / 20</span>
+      <div class="help" style="margin:0">{% if r.free == 0 %}Full{% else %}{{ r.free }} place{{ r.free|pluralize }} left{% endif %}</div></div>
+  </div>
+  <div class="progress{% if r.load >= 10 %} low{% endif %}"><i style="width:{{ r.pct }}%"></i></div>
+  {% if r.clients %}
+  <div class="tablewrap" style="box-shadow:none">
+    <table>
+      <tr><th>Client</th><th>Cameras</th><th>Camera names</th><th>Since</th></tr>
+      {% for c in r.clients %}<tr>
+        <td><a href="{% url 'erp:client_detail' c.job.pk %}"><b>{{ c.s.name }}</b></a>
+          <div class="help">{{ c.s.address_line1 }}, {{ c.s.landmark }} · PIN {{ c.s.pin_code }}<br><a href="tel:{{ c.s.phone }}">{{ c.s.phone }}</a> · PS {{ c.s.police_station }}</div>
+          {% if c.shared %}<span class="badge" style="margin-top:4px">Shared with another observer</span>{% endif %}</td>
+        <td><b>{{ c.a.cameras }}</b></td>
+        <td><div class="row" style="gap:6px">{% for cam in c.cams %}<span class="badge"><span class="mi" style="font-size:15px">videocam</span>{{ cam }}</span>{% endfor %}</div></td>
+        <td>{{ c.a.assigned_at|date:"d M Y" }}</td>
+      </tr>{% endfor %}
+    </table>
+  </div>
+  {% else %}<p class="help" style="margin:4px 0 0">No clients assigned yet.</p>{% endif %}
+</section>
+{% empty %}
+<div class="card empty"><span class="mi">videocam</span>{% if q %}Nothing matches "{{ q }}".{% else %}No active CCTV Observers yet — HR can create observer logins.{% endif %}</div>
+{% endfor %}
+
+{% if waiting %}
+<h2>Waiting for a free observer</h2>
+<div class="tablewrap"><table>
+  <tr><th>Client</th><th>Cameras</th><th>Waiting since</th></tr>
+  {% for j in waiting %}<tr><td><a href="{% url 'erp:client_detail' j.pk %}"><b>{{ j.subscription.name }}</b></a></td><td>{{ j.cameras }}</td><td>{{ j.updated_at|date:"d M Y, h:i A" }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

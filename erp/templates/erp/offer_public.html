@@ -1,0 +1,54 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>Your offer letter · RedEye Digi Guard</title>
+</head>
+<body class="offer-page">
+<main class="offer-wrap">
+  <div class="offer-card">
+    <div class="offer-top">
+      <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <div><b>{{ cfg.company_name }}</b><small>Offer of employment</small></div>
+    </div>
+    <h1>Hello {{ a.name }},</h1>
+
+    {% if rec.stage == "offered" and not rec.offer_expired %}
+    <p class="lead">We are pleased to offer you the position of <b>{{ rec.designation }}</b>. Please read your offer letter and tell us your decision{% if valid_until %} by <b>{{ valid_until }}</b>{% endif %}.</p>
+    {% elif rec.stage == "offered" %}
+    <div class="msg warning"><span class="mi">schedule</span><div>This offer expired on <b>{{ valid_until }}</b>. Please call {{ cfg.contact_phone }} or write to {{ cfg.contact_email }}.</div></div>
+    {% elif rec.stage == "accepted" or rec.stage == "joining_sent" %}
+    <div class="msg success"><span class="mi">celebration</span><div><b>Thank you — you accepted this offer{% if rec.offer_response_at %} on {{ rec.offer_response_at|date:"j F Y" }}{% endif %}.</b> {% if rec.stage == "joining_sent" %}Your joining letter has been emailed to you.{% else %}HR will email your joining letter soon.{% endif %}</div></div>
+    {% elif rec.stage == "declined" %}
+    <div class="msg info"><span class="mi">info</span><div>You declined this offer{% if rec.offer_response_at %} on {{ rec.offer_response_at|date:"j F Y" }}{% endif %}. Thank you for letting us know — we wish you all the best.</div></div>
+    {% else %}
+    <div class="msg info"><span class="mi">info</span><div>This offer is no longer open. Please call {{ cfg.contact_phone }}.</div></div>
+    {% endif %}
+    {% if error %}<div class="msg error"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
+
+    <dl class="offer-terms">
+      <div><dt>Position</dt><dd>{{ rec.designation }}</dd></div>
+      <div><dt>Monthly salary</dt><dd>₹{{ salary }}<small>{{ salary_words }}</small></dd></div>
+      <div><dt>Date of joining</dt><dd>{{ joining }}</dd></div>
+      {% if rec.work_location %}<div><dt>Place of work</dt><dd>{{ rec.work_location }}</dd></div>{% endif %}
+      {% if rec.duty_timing %}<div><dt>Working hours</dt><dd>{{ rec.duty_timing }}</dd></div>{% endif %}
+      {% if rec.probation_months %}<div><dt>Probation</dt><dd>{{ rec.probation_months }} month{{ rec.probation_months|pluralize }}</dd></div>{% endif %}
+    </dl>
+    {% if rec.offer_pdf %}<a class="btn ghost big" href="{% url 'offer_letter_public' rec.offer_token %}" target="_blank" rel="noopener"><span class="mi">picture_as_pdf</span>Read the offer letter (PDF)</a>{% endif %}
+
+    {% if rec.stage == "offered" and not rec.offer_expired %}
+    <form method="post" class="offer-form">{% csrf_token %}
+      <label for="note">Message for HR (optional)</label>
+      <input id="note" type="text" name="note" maxlength="300" placeholder="e.g. I can join from the 10th">
+      <div class="offer-btns">
+        <button class="btn big" type="submit" name="choice" value="accept" onclick="return confirm('Accept this offer?')"><span class="mi">thumb_up</span>Accept offer</button>
+        <button class="btn ghost big" type="submit" name="choice" value="decline" onclick="return confirm('Decline this offer?')"><span class="mi">thumb_down</span>Decline</button>
+      </div>
+    </form>
+    {% endif %}
+    <p class="help" style="text-align:center;margin-top:18px">Questions? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>.</p>
+  </div>
+</main>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

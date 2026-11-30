@@ -1,0 +1,244 @@
+{
+  "settings": {
+    "legal_name": "Red Eye Digi Guard Private Limited",
+    "phone": "+91 84203 14404",
+    "email": "info@redeyedigiguard.com",
+    "website_url": "https://www.redeyedigiguard.com",
+    "address_line1": "F/No. 1, Unique Pearl, F/N-1D, 1st Floor",
+    "address_line2": "Noapara, Near Swami Vivekananda Club",
+    "address_line3": "Kolkata – 700157, West Bengal, India",
+    "monthly_rate": 4500
+  },
+  "sectors": [
+    {
+      "title": "Residential Apartments",
+      "description": "Night-time vigilance and special monitoring coverage for apartments and housing societies.",
+      "icon": "home",
+      "image": "residential.webp"
+    },
+    {
+      "title": "Educational Institutes",
+      "description": "Campus surveillance and access monitoring for schools, colleges and coaching centres.",
+      "icon": "school",
+      "image": "education.webp"
+    },
+    {
+      "title": "Construction & Site Work",
+      "description": "Night-time stock guarding and site management monitoring.",
+      "icon": "hardhat",
+      "image": "construction.webp"
+    },
+    {
+      "title": "Retail & Shops",
+      "description": "Boutiques, garment stores and neighbourhood shops: night surveillance and protection from theft or incidents.",
+      "icon": "store",
+      "image": "shops.webp"
+    },
+    {
+      "title": "Jewellery Shops",
+      "description": "Showroom, display counter and locker-room watch through the night, protecting high-value stock from burglary.",
+      "icon": "gem",
+      "image": "jewellery.webp"
+    },
+    {
+      "title": "Mobile Shops",
+      "description": "Night-time monitoring of shop floors, display counters and stock of phones and accessories.",
+      "icon": "smartphone",
+      "image": "mobile.webp"
+    },
+    {
+      "title": "Electronic Shops",
+      "description": "Shutter, showroom and stock area surveillance for TV, appliance and gadget stores.",
+      "icon": "monitor",
+      "image": "electronics.webp"
+    },
+    {
+      "title": "Industrial & Manufacturing",
+      "description": "Factory floor, safety and CCTV compliance monitoring.",
+      "icon": "factory",
+      "image": "industrial.webp"
+    },
+    {
+      "title": "Supermarkets & General Retail",
+      "description": "Continuous surveillance and protection of your premises.",
+      "icon": "cart",
+      "image": "supermarket.webp"
+    },
+    {
+      "title": "Parking Sector",
+      "description": "Car parking lots with active surveillance and protection.",
+      "icon": "parking",
+      "image": "parking.webp"
+    },
+    {
+      "title": "Healthcare Sector",
+      "description": "Special command monitoring, medical machine protection and full-time surveillance.",
+      "icon": "health",
+      "image": "healthcare.webp"
+    },
+    {
+      "title": "Religious Centres",
+      "description": "Ritual centres with whole-night CCTV observation.",
+      "icon": "temple",
+      "image": "religious.webp"
+    },
+    {
+      "title": "Banks",
+      "description": "Branch, strong-room and ATM lobby monitoring through the night, with burglary protection.",
+      "icon": "bank",
+      "image": "bank.webp"
+    },
+    {
+      "title": "Financial Institutions",
+      "description": "NBFC, microfinance and finance offices: monitoring as per requirements, burglary protection and protection from mishaps.",
+      "icon": "building",
+      "image": "financial.webp"
+    },
+    {
+      "title": "Car & Bike Showrooms",
+      "description": "Showroom floor and stock area monitoring, especially at night.",
+      "icon": "car",
+      "image": "showroom.webp"
+    },
+    {
+      "title": "Restaurant Sector",
+      "description": "Stock room vigilance at night and any other area during working hours.",
+      "icon": "utensils",
+      "image": "restaurant.webp"
+    }
+  ],
+  "films": [
+    {
+      "tag": "BRAND FILM",
+      "title": "Your business never sleeps alone",
+      "text": "From dusk to dawn: cameras outside, trained observers inside, watching your site every night.",
+      "video": "redeye-digiguard-film.mp4",
+      "poster": "film-poster.jpg"
+    }
+  ],
+  "rules": [
+    {
+      "icon": "clock",
+      "title": "Monitoring hours",
+      "text": "Scheduled coverage is 11:00 PM to 6:00 AM, India Standard Time, on the days stated in the agreement. Monitoring outside this window requires a separate quote."
+    },
+    {
+      "icon": "wifi",
+      "title": "Cameras & connectivity",
+      "text": "The customer must provide power, internet and authorized remote access. Power cuts, network outages, camera failure or blocked views may interrupt service."
+    },
+    {
+      "icon": "bell",
+      "title": "Alerts & emergency response",
+      "text": "Alerts go to your nominated contacts through the agreed escalation process. We will act as a bridge between your property and the police, fire brigade and medical emergency services, connecting them quickly when something needs attention. Remote monitoring does not replace these emergency services or an on-site guard."
+    },
+    {
+      "icon": "lock",
+      "title": "Privacy & footage",
+      "text": "The customer must have the right to monitor the premises and inform people where legally required. If an incident occurs, we can provide footage only to customers who have purchased a hard disk from us. If you already have your own cameras and hard disk, we will not sell you an extra hard disk, and your recordings stay on your own system. All footage is handled securely and lawfully."
+    },
+    {
+      "icon": "card",
+      "title": "Payment & renewal",
+      "text": "Payment is due as stated in the quotation. Monthly service renews monthly; annual service covers 12 months from the agreed start date. Late fees, taxes or price changes must be disclosed in writing."
+    },
+    {
+      "icon": "ban",
+      "title": "Service limitations",
+      "text": "We provide remote observation and agreed notifications, not a guarantee that crime or loss will be prevented. Uninterrupted coverage is not claimed unless contractually supported."
+    },
+    {
+      "icon": "key",
+      "title": "Access security",
+      "text": "Use unique credentials and least-privilege access. The customer should revoke access when the contract ends; any recording export or disclosure must follow the agreed authorization process."
+    },
+    {
+      "icon": "alert",
+      "title": "Terms and conditions",
+      "text": "Remote monitoring supports your security, but it cannot guarantee that crime or loss will be prevented, or guarantee a police response. Camera count, alert response targets, reports, footage retention, confidentiality, liability and complaints are set out in your written service agreement."
+    }
+  ],
+  "jobs": [
+    {
+      "title": "Field Marketing Executive",
+      "department": "Sales & Marketing",
+      "job_type": "Full-Time",
+      "level": "Both",
+      "posted_on": "2026-11-15",
+      "summary": "B2B sales and customer acquisition."
+    },
+    {
+      "title": "CCTV Monitoring Executive",
+      "department": "Monitoring Operations",
+      "job_type": "Full-Time",
+      "level": "Both",
+      "posted_on": "2026-11-15",
+      "summary": "Live surveillance and incident reporting."
+    },
+    {
+      "title": "Telecalling Executive",
+      "department": "Customer Relations",
+      "job_type": "Full-Time",
+      "level": "Both",
+      "posted_on": "2026-11-15",
+      "summary": "Customer communication and lead generation."
+    },
+    {
+      "title": "Business Development Executive",
+      "department": "Business Development",
+      "job_type": "Full-Time",
+      "level": "Both",
+      "posted_on": "2026-11-15",
+      "summary": "Market expansion and client relationships."
+    },
+    {
+      "title": "Independent Channel Partner",
+      "department": "Partnerships",
+      "job_type": "Commission-Based",
+      "level": "Both",
+      "posted_on": "2026-11-15",
+      "summary": "Commission-based business opportunities."
+    }
+  ],
+  "perks": [
+    {
+      "icon": "chart",
+      "title": "Career growth",
+      "text": "Career growth and professional development."
+    },
+    {
+      "icon": "star",
+      "title": "Incentives",
+      "text": "Performance-based incentives."
+    },
+    {
+      "icon": "school",
+      "title": "Training",
+      "text": "Training and skill enhancement."
+    },
+    {
+      "icon": "shield",
+      "title": "Great workplace",
+      "text": "Supportive and professional work environment."
+    },
+    {
+      "icon": "user",
+      "title": "Freshers welcome",
+      "text": "Opportunities for freshers and experienced professionals."
+    }
+  ],
+  "contacts": [
+    {
+      "label": "Director · Abhirup",
+      "email": "abhirup@redeyedigiguard.com"
+    },
+    {
+      "label": "Director · Sayan",
+      "email": "sayan@redeyedigiguard.com"
+    },
+    {
+      "label": "HR",
+      "email": "hr@redeyedigiguard.com"
+    }
+  ]
+}

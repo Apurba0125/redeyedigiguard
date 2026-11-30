@@ -1,0 +1,21 @@
+{% extends "erp/base.html" %}
+{% block title %}Stock history{% endblock %}
+{% block heading %}Stock{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:stock' %}">Stock</a><span class="mi">chevron_right</span>History</nav>
+<div class="page-head">
+  <div><h1>Stock history</h1><p class="sub" style="margin:0">Every item received, used for a client, returned, damaged or counted — with who did it.</p></div>
+  <a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv"><span class="mi">download</span>Download CSV</a>
+</div>
+<form class="card filters" method="get">
+  <div><label for="h-item">Item</label><select id="h-item" name="item"><option value="">All items</option>{% for i in items %}<option value="{{ i.pk }}"{% if item == i.pk|stringformat:"d" %} selected{% endif %}>{{ i.name }}</option>{% endfor %}</select></div>
+  <div><label for="h-kind">What happened</label><select id="h-kind" name="kind"><option value="">Anything</option>{% for k, l in kinds %}<option value="{{ k }}"{% if kind == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">filter_alt</span>Filter</button>{% if item or kind %}<a class="btn ghost" href="?">Clear</a>{% endif %}</div>
+</form>
+<section class="card">{% include "erp/_stock_moves.html" with moves=page.object_list %}</section>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% endblock %}

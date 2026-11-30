@@ -1,0 +1,45 @@
+{% if att %}
+<section class="card checkin-card {% if att.can_out %}on{% elif att.rec %}off{% else %}due{% endif %}" id="checkin">
+  <div class="ci-head">
+    <span class="mi big">{% if att.can_out %}how_to_reg{% elif att.rec %}task_alt{% else %}login{% endif %}</span>
+    <div>
+      <h2 style="margin:0">{% if att.can_out %}On duty — checked in at {{ att.rec.check_in_at|date:"h:i A" }}{% if att.rec.late_minutes %} <span class="kind tone-amber">{{ att.rec.late_minutes }} min late</span>{% endif %}
+        {% elif att.rec %}Checked out at {{ att.rec.check_out_at|date:"h:i A" }} · worked {{ att.rec.hours_text }}
+        {% elif att.can_in %}Check in to start your duty — until then your pages are view only
+        {% else %}Next duty: {{ att.start|date:"D d M, h:i A" }}{% endif %}</h2>
+      <p class="help" style="margin:4px 0 0">Your duty: <b>{{ att.rule.hours_text }}</b>{% if att.rule.overnight %} (night){% endif %} · late after {{ att.rule.grace_minutes }} min.
+        {% if att.places %}Check in near: {% for p in att.places %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}Your location is recorded.{% endif %}
+        {% if not att.rec and not att.can_in %}Check-in opens at {{ att.opens|date:"h:i A" }}.{% endif %}</p>
+    </div>
+  </div>
+  {% if att.can_in or att.can_out %}
+  <form method="post" action="{% url 'erp:attendance' %}" class="ci-form" data-geo>{% csrf_token %}
+    <input type="hidden" name="do" value="{% if att.can_out %}out{% else %}in{% endif %}">
+    <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="accuracy">
+    <button class="btn {% if att.can_out %}ghost{% else %}red{% endif %} big" type="submit"><span class="mi">{% if att.can_out %}logout{% else %}location_on{% endif %}</span>{% if att.can_out %}Check out{% else %}Check in now{% endif %}</button>
+    <span class="help ci-geo" aria-live="polite">Your phone's location is taken when you press the button.</span>
+  </form>
+  {% endif %}
+</section>
+<script>
+(function () {
+  document.querySelectorAll("form[data-geo]").forEach(function (f) {
+    if (f.dataset.bound) return; f.dataset.bound = "1";
+    f.addEventListener("submit", function (e) {
+      if (f.lat.value) return;  // location already filled
+      e.preventDefault();
+      var note = f.querySelector(".ci-geo"), btn = f.querySelector("button");
+      if (!navigator.geolocation) { note.textContent = "This browser cannot share your location."; return; }
+      btn.disabled = true; note.textContent = "Getting your location…";
+      navigator.geolocation.getCurrentPosition(function (p) {
+        f.lat.value = p.coords.latitude.toFixed(6); f.lng.value = p.coords.longitude.toFixed(6);
+        f.accuracy.value = Math.round(p.coords.accuracy); note.textContent = "Location found (±" + Math.round(p.coords.accuracy) + " m). Saving…";
+        f.submit();
+      }, function () {
+        btn.disabled = false; note.textContent = "Location is needed. Allow location access for this site, turn on GPS and try again.";
+      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+  });
+})();
+</script>
+{% endif %}

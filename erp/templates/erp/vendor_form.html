@@ -1,0 +1,92 @@
+{% extends "erp/base.html" %}{% load static erp_static %}
+{% block title %}{% if vendor %}{{ vendor.name }}{% else %}Add vendor{% endif %} · Vendors{% endblock %}
+{% block heading %}Vendors{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:vendors' %}">Vendors</a><span class="mi">chevron_right</span>{% if vendor %}{{ vendor.name }}{% else %}Add vendor{% endif %}</nav>
+<div class="page-head">
+  <div><h1>{% if vendor %}{{ vendor.name }}{% else %}Add a vendor{% endif %}</h1>
+    <p class="sub" style="margin:0">{% if vendor %}Added {{ vendor.created_at|date:"d M Y" }}. {% endif %}Fields marked <span class="req">*</span> are required.</p></div>
+</div>
+
+<form class="hr-form" method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
+  <div class="hr-sections">
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">storefront</span></span>Firm &amp; contact</h2>
+      {% include "erp/_simple_field.html" with f=form.name %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.contact_person %}{% include "erp/_simple_field.html" with f=form.mobile %}</div>
+      {% include "erp/_simple_field.html" with f=form.email %}
+      {% if vendor and not vendor.email %}<div class="msg warning" style="margin:6px 0 0"><span class="mi">mail</span><div>No email yet — the Manager cannot send this vendor a proposal until it is added.</div></div>{% endif %}
+      {% include "erp/_simple_field.html" with f=form.address %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">inventory_2</span></span>What they supply</h2>
+      <div class="checks supply">
+        <label>{{ form.supplies_material }}<span><b>CCTV material</b><small>Cameras, NVR, wire, hard disk…</small></span></label>
+        <label>{{ form.does_installation }}<span><b>Installation</b><small>Their own fitter team installs</small></span></label>
+        <label>{{ form.supplies_manpower }}<span><b>Manpower</b><small>Staff on contract</small></span></label>
+      </div>
+      <h2 style="margin-top:20px"><span class="chip"><span class="mi">toggle_on</span></span>Status</h2>
+      <label class="switch" for="{{ form.is_active.id_for_label }}">{{ form.is_active }}<span><b>Active</b><small>Shown to the Manager when ordering material or installation.</small></span></label>
+    </section>
+
+    <section class="card hr-sec area-sec">
+      <h2><span class="chip"><span class="mi">location_on</span></span>Areas served <span class="req">*</span></h2>
+      <p class="help" style="margin:0 0 4px">Add at least one. When the Manager orders for a client, vendors whose police station, town, locality or PIN code match the client's address are shown first.</p>
+      <div class="area-grid">
+        <div>
+          <span class="lbl"><span class="mi">map</span>Districts (zone)</span>
+          <div class="checks district-checks">{{ form.districts }}</div>
+          {{ form.districts.errors }}
+
+          <div class="hf{% if form.police_stations.errors %} has-err{% endif %}">
+            <span class="lbl"><span class="mi">local_police</span>Police stations <span class="ps-count" id="ps-count"></span></span>
+            <input type="search" id="ps-search" class="ps-search" placeholder="Search police station" aria-label="Search police station">
+            <div class="checks station-checks" data-stations>{{ form.police_stations }}</div>
+            <p class="help" id="ps-none" hidden></p>
+            {{ form.police_stations.errors }}
+          </div>
+        </div>
+        <div>
+          <div class="hf{% if form.towns.errors %} has-err{% endif %}">
+            <label class="lbl" for="{{ form.towns.id_for_label }}"><span class="mi">location_city</span>Towns</label>
+            {{ form.towns }}
+            <div class="help">{{ form.towns.help_text }}</div>
+            {{ form.towns.errors }}
+          </div>
+          <div class="hf{% if form.localities.errors %} has-err{% endif %}">
+            <label class="lbl" for="{{ form.localities.id_for_label }}"><span class="mi">holiday_village</span>Localities</label>
+            {{ form.localities }}
+            <div class="help">{{ form.localities.help_text }}</div>
+            {{ form.localities.errors }}
+          </div>
+          <div class="hf{% if form.pin_codes.errors %} has-err{% endif %}">
+            <label class="lbl" for="{{ form.pin_codes.id_for_label }}"><span class="mi">pin_drop</span>PIN codes</label>
+            {{ form.pin_codes }}
+            <div class="help">{{ form.pin_codes.help_text }}</div>
+            {{ form.pin_codes.errors }}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">description</span></span>Notes</h2>
+      {% include "erp/_simple_field.html" with f=form.notes %}
+    </section>
+    {% if vendor %}
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">construction</span></span>Recent jobs</h2>
+      {% if jobs %}<ul class="docs">{% for j in jobs %}<li><span class="doc-ic" style="background:#eaf1ff;color:#1d4ed8"><span class="mi">storefront</span></span>
+        <span class="doc-body"><b>{% if can_open_clients %}<a href="{% url 'erp:client_detail' j.pk %}">{{ j.subscription.name }}</a>{% else %}Client job #{{ j.pk }}{% endif %}</b><small>{{ j.created_at|date:"d M Y" }} · {{ j.get_status_display }}</small></span></li>{% endfor %}</ul>
+      {% else %}<p class="help">No jobs sent to this vendor yet.</p>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+  <div class="savebar">
+    <a class="btn ghost" href="{% url 'erp:vendors' %}">Cancel</a>
+    <button class="btn" type="submit"><span class="mi">save</span>Save vendor</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/tags.js' %}" defer></script>{% endblock %}

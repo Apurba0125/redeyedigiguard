@@ -1,0 +1,36 @@
+{% extends "erp/base.html" %}
+{% block title %}{% if creating %}New staff login{% else %}{{ m.full_name }}{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if creating %}Create a staff login{% else %}{{ m.full_name }} <span class="badge">{{ m.code }}</span>{% endif %}</h1>
+{% if not creating %}
+<div class="card">
+  <div class="row">
+    <span class="badge">{{ m.role.name }}</span>
+    {% if not m.user.is_active %}<span class="badge off">Deactivated</span>{% elif m.must_change_password %}<span class="badge low">Has not set own password yet</span>{% else %}<span class="badge ok">Active</span>{% endif %}
+    {% if visits_count %}{% if "view_all_visits" in caps %}<a href="{% url 'erp:visits' %}?exec={{ m.pk }}" class="help">{{ visits_count }} field visit(s)</a>{% else %}<span class="help">{{ visits_count }} field visit(s)</span>{% endif %}{% endif %}
+  </div>
+  <p class="help">Login: mobile number <b>{{ m.mobile }}</b>. Created {{ m.created_at|date:"d M Y" }}{% if m.created_by %} by {{ m.created_by.get_full_name|default:m.created_by.get_username }}{% endif %}.</p>
+  <div class="row">
+    {% if is_super %}<form method="post" action="{% url 'erp:staff_action' m.pk 'reset' %}" onsubmit="return confirm('Reset the password to the default? They must set a new one at next login.')">{% csrf_token %}<button class="btn ghost" type="submit">Reset password</button></form>{% endif %}
+    {% if m.user.is_active %}
+    <form method="post" action="{% url 'erp:staff_action' m.pk 'deactivate' %}" onsubmit="return confirm('Deactivate this login? They will not be able to log in. The code stays reserved.')">{% csrf_token %}<button class="btn ghost" type="submit" style="color:var(--bad)">Deactivate</button></form>
+    {% else %}
+    <form method="post" action="{% url 'erp:staff_action' m.pk 'activate' %}">{% csrf_token %}<button class="btn ghost" type="submit">Activate again</button></form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+<form class="card" method="post" novalidate style="max-width:620px">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+    {{ field.errors }}
+  {% endfor %}
+  {% if creating %}<p class="help" style="margin-top:12px">The employee code (REDG-ROLE-NAME-number) is created automatically. The first password is the default one; the person must set their own password at the first login.</p>{% endif %}
+  <button class="btn big" type="submit" style="margin-top:14px">{% if creating %}Create login{% else %}Save changes{% endif %}</button>
+</form>
+<a class="btn ghost" href="{% url 'erp:staff' %}">‹ All staff logins</a>
+{% endblock %}

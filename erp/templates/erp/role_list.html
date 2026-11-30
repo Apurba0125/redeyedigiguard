@@ -1,0 +1,17 @@
+{% extends "erp/base.html" %}
+{% block title %}Roles{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between"><h1>Roles</h1><a class="btn" href="{% url 'erp:role_new' %}">+ Create a role</a></div>
+<p class="help">The Super Admin (you) can do everything. Each role below sees only the work its capabilities allow.</p>
+<div class="tablewrap"><table>
+  <tr><th>Role</th><th>Code</th><th>Can do</th><th>HR can create logins</th><th>People</th><th>Status</th></tr>
+  {% for r in roles %}<tr>
+    <td><a href="{% url 'erp:role_edit' r.pk %}"><b>{{ r.name }}</b></a><div class="help">{{ r.description }}</div></td>
+    <td>{{ r.code }}</td>
+    <td>{% for c in r.capabilities %}<span class="badge" style="margin:1px">{{ c }}</span>{% empty %}<span class="help">— (modules to come)</span>{% endfor %}</td>
+    <td>{% if r.hr_can_assign %}Yes{% else %}No — Super Admin only{% endif %}</td>
+    <td>{{ r.n }}</td>
+    <td>{% if r.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge off">Off</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% endblock %}

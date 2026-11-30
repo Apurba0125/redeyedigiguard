@@ -1,0 +1,34 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Interview {% if again %}rescheduled{% else %}invitation{% endif %}{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ a.name }}</b>,</p>
+{% if again %}
+<p style="margin:0 0 14px">Please note that your interview for the post of <b>{{ a.position }}</b> has been <b>rescheduled</b>. The new details are below.</p>
+{% else %}
+<p style="margin:0 0 14px">Thank you for applying for the post of <b>{{ a.position }}</b> at {{ cfg.company_name }}. We are pleased to invite you for an interview.</p>
+{% endif %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dbe3ef;border-radius:10px;background:#f6f9ff;margin:6px 0 18px">
+  <tr><td style="padding:16px 18px;font-size:14.5px;line-height:1.9">
+    <b style="display:inline-block;width:120px;color:#475569">Date</b> {{ date }}<br>
+    <b style="display:inline-block;width:120px;color:#475569">Time</b> {{ time }}<br>
+    <b style="display:inline-block;width:120px;color:#475569">Interview</b> {{ rec.get_interview_mode_display }}<br>
+    {% if rec.interview_mode == "online" %}
+    <b style="display:inline-block;width:120px;color:#475569">Meeting link</b> <a href="{{ rec.meeting_link }}" style="color:#1558d6;word-break:break-all">{{ rec.meeting_link }}</a>
+    {% else %}
+    <b style="display:inline-block;width:120px;color:#475569;vertical-align:top">Address</b> <span style="display:inline-block;max-width:400px">{{ rec.interview_address }}</span>
+    {% endif %}
+  </td></tr>
+</table>
+{% if rec.interview_mode == "online" %}
+<p style="margin:0 0 18px"><a href="{{ rec.meeting_link }}" style="display:inline-block;background:#1558d6;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">Join the interview</a></p>
+<p style="margin:0 0 14px;font-size:14px;color:#475569">Please join 5 minutes early from a quiet place with a working camera and microphone.</p>
+{% else %}
+<p style="margin:0 0 14px;font-size:14px;color:#475569">Please arrive 10–15 minutes early. <a href="https://www.google.com/maps/search/?api=1&amp;query={{ rec.interview_address|urlencode }}" style="color:#1558d6">Open the address in Google Maps</a>.</p>
+{% endif %}
+{% if documents %}
+<p style="margin:0 0 6px"><b>{% if rec.interview_mode == "online" %}Please keep these documents ready to show:{% else %}Please bring these documents:{% endif %}</b></p>
+<ul style="margin:0 0 16px;padding-left:20px">{% for d in documents %}<li style="margin:2px 0">{{ d }}</li>{% endfor %}</ul>
+{% endif %}
+{% if rec.interview_note %}<p style="margin:0 0 14px"><b>Note:</b> {{ rec.interview_note }}</p>{% endif %}
+<p style="margin:0">Please reply to this email or call <b>{{ cfg.contact_phone }}</b> to confirm, or if you need a different time.</p>
+{% endblock %}

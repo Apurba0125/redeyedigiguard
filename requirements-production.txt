@@ -1,0 +1,3 @@
+# Server only (Linux). Your own computer only needs requirements.txt (SQLite).
+-r requirements.txt
+mysqlclient>=2.2

@@ -1,0 +1,106 @@
+{% extends "erp/base.html" %}
+{% block title %}{{ e.full_name }} · HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:hr_list' %}">HR Section</a><span class="mi">chevron_right</span>{{ e.full_name }}</nav>
+
+<section class="card hr-hero">
+  {% if e.photo %}<a href="{% url 'erp:hr_file' e.pk 'photo' %}" target="_blank" rel="noopener"><img class="hr-photo" src="{% url 'erp:hr_file' e.pk 'photo' %}" alt="Photo of {{ e.full_name }}"></a>
+  {% else %}<div class="hr-photo ph">{{ e.first_name|slice:":1"|upper }}{{ e.last_name|slice:":1"|upper }}</div>{% endif %}
+  <div class="hr-who">
+    <h1>{{ e.full_name }}</h1>
+    <div class="row" style="gap:8px;margin:6px 0 10px">
+      <span class="badge" style="font-family:ui-monospace,monospace">{{ e.code }}</span>
+      {% if e.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge off">Left</span>{% endif %}
+      {% if e.post %}<span class="badge">{{ e.post }}</span>{% endif %}
+      <span class="badge {{ pv.1 }}"><span class="mi" style="font-size:15px">local_police</span>{{ pv.0 }}</span>
+    </div>
+    <div class="hr-quick">
+      <a href="tel:{{ e.mobile }}"><span class="mi">call</span>{{ e.mobile }}</a>
+      {% if e.whatsapp %}<span><span class="mi">forum</span>{{ e.whatsapp }}</span>{% endif %}
+      <a href="mailto:{{ e.email }}"><span class="mi">mail</span>{{ e.email }}</a>
+    </div>
+  </div>
+  <div class="hr-actions">
+    <a class="btn" href="{% url 'erp:hr_edit' e.pk %}"><span class="mi">edit</span>Edit</a>
+    <form method="post" action="{% url 'erp:hr_toggle' e.pk %}" onsubmit="return confirm('{% if e.is_active %}Mark {{ e.full_name|escapejs }} as left? The code stays reserved and leaves the Subscription form.{% else %}Make {{ e.full_name|escapejs }} active again?{% endif %}')">{% csrf_token %}
+      <button class="btn ghost" type="submit"><span class="mi">{% if e.is_active %}person_off{% else %}person_add{% endif %}</span>{% if e.is_active %}Mark as left{% else %}Make active{% endif %}</button></form>
+  </div>
+</section>
+
+{% if e.police_verification_overdue %}<div class="msg error"><span class="mi">local_police</span><div><b>Police verification is overdue</b> (was due {{ e.police_verification_due|date:"d M Y" }}). Upload it from <a href="{% url 'erp:hr_edit' e.pk %}">Edit</a>.</div></div>{% endif %}
+
+<div class="hr-cols">
+  <div>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">person</span>Personal &amp; contact</h2>
+      <dl class="kvg">
+        <dt>First name</dt><dd>{{ e.first_name }}</dd>
+        <dt>Last name</dt><dd>{{ e.last_name }}</dd>
+        <dt>Blood group</dt><dd>{{ e.blood_group|default:"—" }}</dd>
+        <dt>Qualification</dt><dd>{{ e.get_qualification_display|default:"—" }}</dd>
+        <dt>Mobile</dt><dd>{{ e.mobile }}</dd>
+        <dt>WhatsApp</dt><dd>{{ e.whatsapp|default:"—" }}</dd>
+        <dt>Email</dt><dd style="overflow-wrap:anywhere">{{ e.email }}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">home</span>Address</h2>
+      <dl class="kvg">
+        <dt>House / street</dt><dd>{{ e.address_line|default:"—" }}</dd>
+        <dt>Village / town</dt><dd>{{ e.village_town|default:"—" }}</dd>
+        <dt>Post office</dt><dd>{{ e.post_office|default:"—" }}</dd>
+        <dt>District</dt><dd>{{ e.district|default:"—" }}</dd>
+        <dt>Police station</dt><dd>{{ e.police_station|default:"—" }}</dd>
+        <dt>PIN code</dt><dd>{{ e.pin_code|default:"—" }}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">school</span>Education &amp; experience</h2>
+      <dl class="kvg">
+        <dt>Previous experience</dt><dd>{{ e.get_has_experience_display|default:"—" }}</dd>
+        {% if e.has_experience == "yes" %}<dt>Field</dt><dd>{{ e.experience_field }}</dd>
+        <dt>Years</dt><dd>{{ e.experience_years|floatformat:"-1" }}</dd>{% endif %}
+        <dt>Other skills</dt><dd style="white-space:pre-line">{{ e.other_skills|default:"—" }}</dd>
+      </dl>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 class="sec-h" style="margin:0"><span class="mi">folder_shared</span>Documents</h2>
+        <span class="badge {% if have == need %}ok{% else %}low{% endif %}">{{ have }} of {{ need }} required</span>
+      </div>
+      <div class="progress{% if have < need %} low{% endif %}"><i style="width:{{ pct }}%"></i></div>
+      <ul class="docs">
+        {% for d in docs %}<li class="{% if d.file %}ok{% else %}missing{% endif %}">
+          <span class="doc-ic"><span class="mi">{{ d.icon }}</span></span>
+          <span class="doc-body"><b>{{ d.label }}</b>
+            <small>{% if d.number %}{{ d.number }} · {% endif %}{% if d.file %}{{ d.ext }} file{% else %}Not uploaded{% endif %}</small></span>
+          {% if d.file %}<span class="doc-act">
+            <a class="btn ghost sm" href="{% url 'erp:hr_file' e.pk d.name %}" target="_blank" rel="noopener"><span class="mi">visibility</span>View</a>
+            <a class="btn ghost sm icon" href="{% url 'erp:hr_file' e.pk d.name %}?download=1" aria-label="Download {{ d.label }}" title="Download"><span class="mi">download</span></a></span>
+          {% else %}<a class="btn ghost sm" href="{% url 'erp:hr_edit' e.pk %}"><span class="mi">upload</span>Upload</a>{% endif %}
+        </li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">local_police</span>Police verification</h2>
+      <dl class="kvg">
+        <dt>Status</dt><dd><span class="badge {{ pv.1 }}">{{ pv.0 }}</span></dd>
+        {% if e.police_verification_due %}<dt>Due by</dt><dd>{{ e.police_verification_due|date:"d M Y" }}</dd>{% endif %}
+        <dt>Required for post</dt><dd>{% if e.needs_police_verification %}Yes — mandatory{% else %}No{% endif %}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">history</span>Record</h2>
+      <dl class="kvg">
+        <dt>Created</dt><dd>{{ e.created_at|date:"d M Y, h:i A" }}</dd>
+        <dt>Last updated</dt><dd>{{ e.updated_at|date:"d M Y, h:i A" }}</dd>
+      </dl>
+    </section>
+  </div>
+</div>
+<a class="btn ghost" href="{% url 'erp:hr_list' %}"><span class="mi">arrow_back</span>All HR records</a>
+{% endblock %}

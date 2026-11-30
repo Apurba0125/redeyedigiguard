@@ -1,0 +1,120 @@
+{% extends "erp/client/_base.html" %}
+{% load static erp_static %}
+{% block title %}My RedEye{% endblock %}
+{% block content %}
+<h1 style="margin:0 0 4px">Hello, {{ acc.name }}</h1>
+<p class="sub" style="margin:0 0 16px">{% if in_shift %}Night shift on now — our CCTV Observer is watching your cameras.{% else %}Our CCTV Observers watch your cameras every night, 10:30 PM – 6:30 AM.{% endif %}</p>
+
+{% if live and live.state != "disabled" %}
+<section class="card live-card is-{{ live.state }}" id="live-card" data-status="{% url 'client_live_status' %}" data-join="{% url 'client_live_join' %}" data-ping="{% url 'client_live_ping' %}">
+  <div class="lc-head">
+    <span class="lc-icon"><span class="mi">live_tv</span></span>
+    <div class="lc-text">
+      <h2>Live from our control room <span class="live-badge sm" id="lc-badge"{% if live.state != "live" %} hidden{% endif %}><i></i>LIVE</span></h2>
+      <p id="lc-text">{{ live.text }}</p>
+    </div>
+    <button class="btn red lc-watch" id="lc-watch" type="button"{% if live.state != "live" %} hidden{% endif %}><span class="mi">play_arrow</span>Watch live</button>
+  </div>
+  <div class="lc-stage" id="lc-stage" hidden>
+    <video id="lc-video" playsinline muted></video>
+    <div class="live-overlay" id="lc-overlay"><span class="mi" id="lc-ov-icon">sync</span><p id="lc-ov-text">Connecting…</p></div>
+    <span class="live-badge" id="lc-onair" hidden><i></i>LIVE</span>
+    <div class="lc-tools">
+      <button class="iconbtn" id="lc-full" type="button" aria-label="Full screen" title="Full screen"><span class="mi">fullscreen</span></button>
+      <button class="iconbtn" id="lc-close" type="button" aria-label="Close the live view" title="Close"><span class="mi">close</span></button>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% for r in rows %}
+<section class="card client-sub">
+  <div class="client-sub-head">
+    <div><h2 style="margin:0">{{ r.s.address_line1 }}{% if r.s.landmark %} <span class="help" style="font-weight:400">· {{ r.s.landmark }}</span>{% endif %}</h2>
+      <span class="help">Subscription #{{ r.s.pk }} · since {{ r.s.created_at|date:"d M Y" }}</span></div>
+    <span class="kind tone-{{ r.status.2 }}"><span class="mi" style="font-size:15px;margin-right:4px">{{ r.status.1 }}</span>{{ r.status.0 }}</span>
+  </div>
+
+  {% if r.latest %}
+  <div class="client-latest{% if r.latest.shift_date == night %} tonight{% endif %}">
+    <span class="mi big">verified_user</span>
+    <div><b>“{{ r.latest.text }}”</b>
+      <small>{{ r.latest.observer.first_name }}, CCTV Observer · {{ r.latest.sent_at|date:"D d M, h:i A" }}</small></div>
+  </div>
+  {% endif %}
+
+  <dl class="client-facts">
+    <div><dt><span class="mi">receipt_long</span>Plan</dt><dd>{{ r.s.plan }}</dd></div>
+    <div><dt><span class="mi">inventory_2</span>System</dt><dd>{{ r.system }}<small>{{ r.s.asset_type }}</small></dd></div>
+    <div><dt><span class="mi">videocam</span>Cameras</dt><dd>{{ r.s.camera_count }}</dd></div>
+    <div><dt><span class="mi">storefront</span>Property</dt><dd>{{ r.s.property_type }}</dd></div>
+    <div><dt><span class="mi">location_on</span>Address</dt><dd>{{ r.s.address_line1 }}{% if r.s.address_line2 %}, {{ r.s.address_line2 }}{% endif %}<small>{{ r.area }}</small></dd></div>
+    <div><dt><span class="mi">event</span>Installation</dt><dd>{{ r.s.delivery_date|date:"d M Y" }}<small>{{ r.s.delivery_time }}</small></dd></div>
+  </dl>
+
+  <h3 class="client-h"><span class="mi">shield_person</span>Watching your cameras</h3>
+  {% if r.watchers %}
+  <div class="client-watchers">{% for a in r.watchers %}<div class="w"><span class="avatar">{{ a.observer.full_name|slice:":1"|upper }}</span><div><b>{{ a.observer.full_name }}</b><small>CCTV Observer · {{ a.observer.code }} · {{ a.cameras }} camera{{ a.cameras|pluralize }}</small></div></div>{% endfor %}</div>
+  {% else %}<p class="help">A CCTV Observer is given your cameras as soon as the installation is checked.</p>{% endif %}
+
+  <h3 class="client-h"><span class="mi">nights_stay</span>Tonight's messages <span class="help" style="font-weight:400">· at least {{ per_night }} every night</span></h3>
+  {% if r.tonight %}<ul class="client-msgs">{% for m in r.tonight %}<li><span class="t">{{ m.sent_at|date:"h:i A" }}</span><span class="b">{{ m.text }}<small>{{ m.observer.full_name }}</small></span></li>{% endfor %}</ul>
+  {% else %}<p class="help">{% if in_shift %}The first message of the night will appear here.{% else %}Messages arrive during the night, 10:30 PM – 6:30 AM.{% endif %}</p>{% endif %}
+
+  {% if r.earlier %}<details class="client-earlier"><summary>Earlier nights</summary><ul class="client-msgs">{% for m in r.earlier %}<li><span class="t">{{ m.sent_at|date:"d M, h:i A" }}</span><span class="b">{{ m.text }}<small>{{ m.observer.full_name }}</small></span></li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% empty %}
+<div class="card empty"><span class="mi">info</span>We could not find a subscription for {{ acc.mobile }}. Please call us.</div>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script src="{% vstatic 'erp/vendor/hls.light.min.js' %}" defer></script>
+<script src="{% vstatic 'erp/live_player.js' %}" defer></script>
+<script>
+// new messages arrive during the night: refresh every 2 minutes while the page is open (not while watching live)
+function rdgReload() { if (!document.hidden && !window.rdgWatching) location.reload(); }
+setInterval(rdgReload, 120000);
+document.addEventListener("DOMContentLoaded", function () {
+  var card = document.getElementById("live-card");
+  if (!card || !window.RedEyeLive) return;
+  var L = window.RedEyeLive;
+  function $(id) { return document.getElementById(id); }
+  var btn = $("lc-watch"), stage = $("lc-stage"), video = $("lc-video"), text = $("lc-text"), badge = $("lc-badge"),
+      overlay = $("lc-overlay"), ovIcon = $("lc-ov-icon"), ovText = $("lc-ov-text"), onair = $("lc-onair");
+  var player = new L.Player(video, {join: card.dataset.join, ping: card.dataset.ping, onState: function (st, msg) {
+    onair.hidden = st !== "playing";
+    if (st === "playing") { overlay.hidden = true; return; }
+    if (st === "stopped") return;
+    overlay.hidden = false;
+    ovIcon.textContent = st === "ended" ? "stop_circle" : st === "error" ? "error" : "sync";
+    ovIcon.classList.toggle("spin", st === "connecting" || st === "waiting");
+    ovText.textContent = msg;
+    if (st === "ended" || st === "error") { window.rdgWatching = false; check(); }
+  }});
+  function setState(s) {
+    card.className = "card live-card is-" + s.state;
+    text.textContent = s.text;
+    var can = s.state === "live";
+    btn.hidden = !can || window.rdgWatching;
+    badge.hidden = !can;
+  }
+  function check() {
+    fetch(card.dataset.status, {credentials: "same-origin", headers: {"Accept": "application/json"}})
+      .then(function (r) { return r.json(); }).then(setState).catch(function () {});
+  }
+  btn.addEventListener("click", function () {
+    window.rdgWatching = true;
+    btn.hidden = true; stage.hidden = false;
+    video.muted = false;               // one click: this tap allows the sound too
+    player.start();
+    stage.scrollIntoView({behavior: "smooth", block: "nearest"});
+  });
+  $("lc-close").addEventListener("click", function () {
+    player.stop(); window.rdgWatching = false; stage.hidden = true;
+    if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    check();
+  });
+  $("lc-full").addEventListener("click", function () { L.fullscreen(stage, video); });
+  setInterval(function () { if (!document.hidden && !window.rdgWatching) check(); }, 30000);
+});
+</script>{% endblock %}

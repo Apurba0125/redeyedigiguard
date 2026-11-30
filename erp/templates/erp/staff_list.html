@@ -1,0 +1,26 @@
+{% extends "erp/base.html" %}
+{% block title %}Staff logins{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between"><h1>Staff logins</h1><a class="btn" href="{% url 'erp:staff_new' %}">+ Create a staff login</a></div>
+<form class="card filters" method="get">
+  <div><label for="s-q">Search</label><input id="s-q" type="search" name="q" value="{{ q }}" placeholder="Name, code or mobile"></div>
+  <div><label for="s-role">Role</label><select id="s-role" name="role"><option value="">All</option>
+    {% for r in roles %}<option value="{{ r.pk }}" {% if role == r.pk|stringformat:"d" %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+  <div><button class="btn" type="submit">Filter</button></div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Code</th><th>Name</th><th>Role</th><th>Mobile (login)</th><th>Status</th></tr>
+  {% for m in page.object_list %}<tr>
+    <td><a href="{% url 'erp:staff_detail' m.pk %}"><b>{{ m.code }}</b></a></td>
+    <td>{{ m.full_name }}</td><td>{{ m.role.name }}</td><td>{{ m.mobile }}</td>
+    <td>{% if not m.user.is_active %}<span class="badge off">Deactivated</span>{% elif m.must_change_password %}<span class="badge low">Not logged in yet</span>{% else %}<span class="badge ok">Active</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?q={{ q|urlencode }}&amp;role={{ role }}&amp;page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?q={{ q|urlencode }}&amp;role={{ role }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}<div class="card help">No staff logins found.</div>{% endif %}
+{% endblock %}

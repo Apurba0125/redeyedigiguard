@@ -1,0 +1,58 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d3b8c">
+<meta name="format-detection" content="telephone=no">
+<title>{{ meta.title }}</title>
+<meta name="description" content="{{ meta.description }}">
+<meta name="google-site-verification" content="TD1bZDNeHe635q_ky14ZmMuIIUNvwEsc4RlrUgcWXSc">
+{% if noindex %}<meta name="robots" content="noindex">
+{% endif %}<link rel="canonical" href="{{ meta.canonical }}">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="96x96" href="{% static 'website/icons/favicon-96.png' %}">
+<link rel="apple-touch-icon" href="{% static 'website/icons/apple-touch-icon.png' %}">
+<link rel="manifest" href="{% static 'website/site.webmanifest' %}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ s.brand_name }}">
+<meta property="og:locale" content="en_IN">
+<meta property="og:title" content="{{ meta.title }}">
+<meta property="og:description" content="{{ meta.description }}">
+<meta property="og:url" content="{{ meta.canonical }}">
+<meta property="og:image" content="{{ meta.image }}">
+<meta property="og:image:secure_url" content="{{ meta.image }}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ s.brand_name }} logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ meta.title }}">
+<meta name="twitter:description" content="{{ meta.description }}">
+<meta name="twitter:image" content="{{ meta.image }}">
+<script type="application/ld+json">{{ meta.json_ld|safe }}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="{% static 'website/css/site.css' %}?v={{ css_v }}">
+</head>
+<body>
+<div id="root"></div>
+<noscript>
+<main style="max-width:760px;margin:40px auto;padding:0 16px;font-family:system-ui,sans-serif;line-height:1.6;color:#0f1b2d">
+<h1>{{ meta.heading }}</h1>
+<p>{{ meta.intro }}</p>
+{% if meta.page == "careers" and meta.jobs %}<h2>Open positions</h2>
+<ul>{% for title, url in meta.jobs %}<li><a href="{{ url }}">{{ title }}</a></li>{% endfor %}</ul>{% endif %}
+<p>Call <a href="{{ s.tel_link }}">{{ s.phone }}</a> or email <a href="mailto:{{ s.email }}">{{ s.email }}</a>.
+{{ s.address_line1 }}, {{ s.address_line2 }}, {{ s.address_line3 }}.</p>
+<p><a href="/">Home</a> · <a href="{{ meta.careers_url }}">Careers</a> · <a href="{{ meta.distributor_url }}">Become a distributor</a></p>
+<p>Please enable JavaScript to use the full website.</p>
+</main>
+</noscript>
+{{ site_data|json_script:"site-data" }}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="{% static 'website/js/app.js' %}?v={{ js_v }}"></script>
+</body>
+</html>

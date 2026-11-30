@@ -1,0 +1,171 @@
+{% load erp_money %}
+{# ---------- the Manager's proposal form (client waiting for material, no open proposal) ---------- #}
+{% if can_propose %}
+<form class="card prop-form" id="prop-form" method="post" action="{% url 'erp:proposal_action' job.pk 'send' %}" novalidate>{% csrf_token %}
+  <h2 style="margin-top:0"><span class="mi" style="vertical-align:-5px;color:var(--primary)">request_quote</span> Or: send a proposal to a vendor</h2>
+  <p class="help">Vendors whose areas match this client (PIN {{ s.pin_code }}, {{ s.police_station }} PS, {{ s.post_office }}) come first. The vendor gets the bill PDF by email and can accept, send their own prices, or decline. Then the Technical Head and the System Admin approve it.</p>
+
+  <label for="pv-vendor">Vendor</label>
+  <select id="pv-vendor" name="vendor" required>
+    <option value="">Choose the vendor…</option>
+    {% if vendors_near %}<optgroup label="Serve this client's area">{% for v, hits in vendors_near %}<option value="{{ v.pk }}"{% if not v.email %} disabled{% endif %}{% if pf.vendor == v.pk|stringformat:"d" %} selected{% endif %}>{{ v.name }} — {{ hits|join:", " }} · {{ v.mobile }}{% if not v.email %} (no email — HR to add){% endif %}</option>{% endfor %}</optgroup>{% endif %}
+    {% if vendors_other %}<optgroup label="{% if vendors_near %}Other vendors{% else %}All vendors{% endif %}">{% for v in vendors_other %}<option value="{{ v.pk }}"{% if not v.email %} disabled{% endif %}{% if pf.vendor == v.pk|stringformat:"d" %} selected{% endif %}>{{ v.name }}{% if v.area_list %} — {{ v.area_list|slice:":3"|join:", " }}{% endif %} · {{ v.mobile }}{% if not v.email %} (no email — HR to add){% endif %}</option>{% endfor %}</optgroup>{% endif %}
+  </select>
+  {% if vendors_near %}<p class="help"><span class="mi" style="font-size:16px;vertical-align:-3px;color:var(--ok)">location_on</span> {{ vendors_near|length }} vendor{{ vendors_near|length|pluralize }} serve{{ vendors_near|length|pluralize:"s," }} this client's area.</p>
+  {% elif not vendors_other %}<p class="help">No active vendors yet — HR adds them under Vendors.</p>{% endif %}
+
+  <h3 style="margin:16px 0 6px">Bill of material — prices for this vendor</h3>
+  <p class="help" id="pv-rate-note">Prices fill in from the last price agreed with the vendor you choose. Change any price; prices can be different for every vendor.</p>
+  <div class="tablewrap"><table class="bill-edit">
+    <tr><th>Item</th><th class="num">Qty</th><th class="num">Price (₹ each, before GST)</th><th class="num">Amount (₹)</th></tr>
+    {% for m in bill_items %}<tr>
+      <td><b>{{ m.item }}</b>{% if m.rule %}<div class="help">{{ m.per_qty }} {{ m.rule }}</div>{% endif %}
+        <input type="hidden" name="item-{{ forloop.counter0 }}" value="{{ m.item }}"><input type="hidden" name="unit-{{ forloop.counter0 }}" value="{{ m.unit }}"></td>
+      <td class="num"><input class="pv-qty" type="number" min="0" inputmode="numeric" name="qty-{{ forloop.counter0 }}" value="{{ m.qty }}" aria-label="Quantity of {{ m.item }}"> <span class="help">{{ m.unit }}</span></td>
+      <td class="num"><input class="pv-rate" type="number" min="0" inputmode="numeric" name="rate-{{ forloop.counter0 }}" data-item="{{ m.item }}" value="{{ m.rate|default:'' }}" placeholder="₹" aria-label="Price of {{ m.item }}"></td>
+      <td class="num pv-amt">0</td>
+    </tr>{% endfor %}
+    <tr><td colspan="3"><label for="pv-inst" style="margin:0">Installation charge (₹)</label></td><td class="num"><input id="pv-inst" class="pv-extra" type="number" min="0" name="installation_charge" value="{{ pf.installation_charge }}" placeholder="0"></td></tr>
+    <tr><td colspan="3"><label for="pv-trans" style="margin:0">Transport / other charges (₹)</label></td><td class="num"><input id="pv-trans" class="pv-extra" type="number" min="0" name="transport_charge" value="{{ pf.transport_charge }}" placeholder="0"></td></tr>
+    <tr><td colspan="3">Sub-total</td><td class="num" id="pv-sub">0</td></tr>
+    <tr><td colspan="3"><label for="pv-gst" style="margin:0;display:inline">GST</label> <select id="pv-gst" name="gst_percent" style="width:auto;display:inline-block;margin-left:8px">{% for k, l in gst_choices %}<option value="{{ k }}"{% if pf.gst_percent == k|stringformat:"d" %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td><td class="num" id="pv-gst-amt">0</td></tr>
+    <tr class="bill-total"><td colspan="3"><b>Total payable to the vendor</b></td><td class="num"><b>₹<span id="pv-total">0</span></b></td></tr>
+  </table></div>
+
+  <div class="two-col" style="margin-top:6px">
+    <div><label for="pv-complete">Supply &amp; install by</label><input id="pv-complete" type="date" name="complete_by" value="{{ pf.complete_by }}"><p class="help">Client's delivery: {{ s.delivery_date|date:"d M Y" }} · {{ s.delivery_time }}</p></div>
+    <div><label for="pv-reply">Vendor to reply by</label><input id="pv-reply" type="date" name="reply_by" value="{{ pf.reply_by }}"></div>
+  </div>
+  <label for="pv-msg">Message to the vendor (optional)</label>
+  <textarea id="pv-msg" name="message" rows="2" maxlength="1500" placeholder="e.g. Cameras must be 4 MP with night vision; client is open 10 AM – 8 PM.">{{ pf.message }}</textarea>
+  <p class="help">The client's exact address and phone are sent only with the work order, after approval.</p>
+  <div class="row" style="margin-top:12px">
+    <button class="btn ghost" type="submit" name="do" value="preview" formtarget="_blank"><span class="mi">picture_as_pdf</span>Preview bill PDF</button>
+    <button class="btn" type="submit" name="do" value="send" onclick="return confirm('Email this proposal and bill to the vendor?')"><span class="mi">send</span>Send proposal to the vendor</button>
+  </div>
+</form>
+{{ vendor_rates|json_script:"vendor-rates" }}
+{% endif %}
+
+{# ---------- the current proposal ---------- #}
+{% if proposal %}{% with p=proposal %}
+<section class="card prop-card prop-{{ p.status }}" id="proposal">
+  <div class="prop-head">
+    <div>
+      <h2 style="margin:0">Vendor proposal {{ p.ref }}{% if p.revisions > 1 %} <span class="help">(rev. {{ p.revisions }})</span>{% endif %}</h2>
+      <p class="help" style="margin:2px 0 0"><b>{{ p.vendor.name }}</b> · {{ p.vendor.mobile }}{% if p.vendor.email %} · {{ p.vendor.email }}{% endif %} · sent {{ p.sent_at|date:"d M Y, h:i A" }}{% if p.sent_by %} by {{ p.sent_by.get_full_name|default:p.sent_by.get_username }}{% endif %}</p>
+    </div>
+    <span class="kind {% if p.status == 'ordered' or p.status == 'approved' %}tone-green{% elif p.status == 'counter' or p.status == 'accepted' %}tone-amber{% elif p.status == 'sent' %}tone-blue{% else %}tone-red{% endif %}">{{ p.get_status_display }}</span>
+  </div>
+
+  {% if p.status == "sent" %}<div class="msg info"><span class="mi">schedule</span><div>Waiting for {{ p.vendor.name }} to reply{% if p.reply_by %} by <b>{{ p.reply_by|date:"d M Y" }}</b>{% endif %}.{% if p.reply_expired %} <b>The reply date has passed</b> — call them or close this proposal and ask another vendor.{% endif %}</div></div>{% endif %}
+
+  {% if prop_compare %}{% with c=prop_compare %}
+  {% if p.status == "counter" %}
+  <div class="msg warning"><span class="mi">price_change</span><div><b>{{ p.vendor.name }} sent their own prices</b>{% if p.vendor_response_at %} on {{ p.vendor_response_at|date:"d M Y, h:i A" }}{% endif %}{% if p.vendor_note %}: “{{ p.vendor_note }}”{% endif %}</div></div>
+  {% else %}
+  <div class="msg info"><span class="mi">price_change</span><div><b>Agreed at the vendor's prices:</b> ₹{{ c.their_total|inr }} instead of our first offer of ₹{{ c.our_total|inr }} ({% if p.price_change > 0 %}+{% endif %}₹{{ p.price_change|inr }}).{% if p.vendor_note %} Vendor: “{{ p.vendor_note }}”{% endif %} Changed prices are highlighted.</div></div>
+  {% endif %}
+  <div class="tablewrap"><table class="bill">
+    <tr><th>Item</th><th class="num">Qty</th><th class="num">Our first offer</th><th class="num">{% if p.status == "counter" %}Vendor's price{% else %}Agreed price{% endif %}</th><th class="num">Amount</th></tr>
+    {% for r in c.rows %}<tr{% if r.changed %} class="changed"{% endif %}><td>{{ r.item }}</td><td class="num">{{ r.qty }} {{ r.unit }}</td><td class="num">₹{{ r.rate|inr }}</td><td class="num"><b>₹{{ r.vendor_rate|inr }}</b></td><td class="num">₹{{ r.vendor_amount|inr }}</td></tr>{% endfor %}
+    <tr{% if c.our_install != c.their_install %} class="changed"{% endif %}><td colspan="2">Installation charge</td><td class="num">₹{{ c.our_install|inr }}</td><td class="num"><b>₹{{ c.their_install|inr }}</b></td><td class="num">₹{{ c.their_install|inr }}</td></tr>
+    <tr{% if c.our_transport != c.their_transport %} class="changed"{% endif %}><td colspan="2">Transport / other</td><td class="num">₹{{ c.our_transport|inr }}</td><td class="num"><b>₹{{ c.their_transport|inr }}</b></td><td class="num">₹{{ c.their_transport|inr }}</td></tr>
+    <tr class="bill-total"><td colspan="2">Total with GST {{ p.gst_percent }}%</td><td class="num">₹{{ c.our_total|inr }}</td><td class="num" colspan="2"><b>₹{{ c.their_total|inr }}</b></td></tr>
+  </table></div>
+  {% endwith %}{% else %}
+  <div class="tablewrap"><table class="bill">
+    <tr><th>Item</th><th class="num">Qty</th><th class="num">Price (₹)</th><th class="num">Amount (₹)</th></tr>
+    {% for ln in p.lines %}<tr><td>{{ ln.item }}</td><td class="num">{{ ln.qty }} {{ ln.unit }}</td><td class="num">{{ ln.rate|inr }}</td><td class="num">{{ ln.amount|inr }}</td></tr>{% endfor %}
+    {% if p.installation_charge %}<tr><td colspan="3">Installation charge</td><td class="num">{{ p.installation_charge|inr }}</td></tr>{% endif %}
+    {% if p.transport_charge %}<tr><td colspan="3">Transport / other charges</td><td class="num">{{ p.transport_charge|inr }}</td></tr>{% endif %}
+    {% if p.gst_percent %}<tr><td colspan="3">GST @ {{ p.gst_percent }}% on ₹{{ prop_totals.subtotal|inr }}</td><td class="num">{{ prop_totals.gst|inr }}</td></tr>{% endif %}
+    <tr class="bill-total"><td colspan="3"><b>Total payable</b></td><td class="num"><b>₹{{ p.total|inr }}</b></td></tr>
+  </table></div>
+  {% endif %}
+
+  {% if p.status == "accepted" or p.status == "approved" or p.status == "ordered" or p.status == "not_approved" %}
+  <div class="approvals">
+    <div class="appr {% if p.tech_decision == 'yes' %}ok{% elif p.tech_decision == 'no' %}no{% endif %}"><span class="mi">{% if p.tech_decision == 'yes' %}check_circle{% elif p.tech_decision == 'no' %}cancel{% else %}hourglass_top{% endif %}</span>
+      <div><b>Technical Head</b><span class="help">{% if p.tech_decision %}{{ p.get_tech_decision_display }} by {{ p.tech_by.get_full_name|default:p.tech_by.get_username }} · {{ p.tech_at|date:"d M, h:i A" }}{% if p.tech_note %} — {{ p.tech_note }}{% endif %}{% else %}Waiting{% endif %}</span></div></div>
+    <div class="appr {% if p.sys_decision == 'yes' %}ok{% elif p.sys_decision == 'no' %}no{% endif %}"><span class="mi">{% if p.sys_decision == 'yes' %}check_circle{% elif p.sys_decision == 'no' %}cancel{% else %}hourglass_top{% endif %}</span>
+      <div><b>System Admin</b><span class="help">{% if p.sys_decision %}{{ p.get_sys_decision_display }} by {{ p.sys_by.get_full_name|default:p.sys_by.get_username }} · {{ p.sys_at|date:"d M, h:i A" }}{% if p.sys_note %} — {{ p.sys_note }}{% endif %}{% else %}Waiting{% endif %}</span></div></div>
+  </div>
+  {% endif %}
+
+  {# ---- actions for whoever's turn it is ---- #}
+  {% if prop_act.counter %}
+  <div class="prop-actions">
+    <form method="post" action="{% url 'erp:proposal_action' job.pk 'counter_accept' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}">
+      <button class="btn" type="submit" onclick="return confirm('Accept the vendor\'s prices (₹{{ prop_vendor_totals.total|inr }})? The bill is re-issued and sent for approval.')"><span class="mi">handshake</span>Accept the vendor's prices — ₹{{ prop_vendor_totals.total|inr }}</button></form>
+    <p class="help">Or close this proposal below and send a new one (to this or another vendor) with different prices.</p>
+  </div>
+  {% endif %}
+  {% if prop_act.tech or prop_act.sys %}
+  <div class="prop-actions">
+    {% if prop_act.tech %}{% include "erp/_proposal_decide.html" with side="tech" who="Technical Head" %}{% endif %}
+    {% if prop_act.sys %}{% include "erp/_proposal_decide.html" with side="sys" who="System Admin" %}{% endif %}
+  </div>
+  {% endif %}
+  {% if prop_act.order %}
+  <div class="prop-actions">
+    <form method="post" action="{% url 'erp:proposal_action' job.pk 'order' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}">
+      <p style="margin:0 0 10px">Both approvals are in. Send the <b>work order</b> (the go-ahead email with the client's address and phone) to {{ p.vendor.name }}. Accounts is asked to pay <b>₹{{ p.total|inr }}</b> at the same time.</p>
+      <button class="btn red" type="submit" onclick="return confirm('Send the work order to {{ p.vendor.name|escapejs }} and ask Accounts to pay?')"><span class="mi">local_shipping</span>Send work order &amp; ask Accounts to pay</button></form>
+  </div>
+  {% endif %}
+
+  {% if p.status == "ordered" %}
+  <div class="kvg" style="margin-top:12px">
+    <dt>Work order</dt><dd>{{ p.order_ref }} · {{ p.ordered_at|date:"d M Y, h:i A" }}{% if p.ordered_by %} by {{ p.ordered_by.get_full_name|default:p.ordered_by.get_username }}{% endif %}</dd>
+    <dt>Vendor payment</dt><dd>{% if p.payment_status == "paid" %}<span class="badge ok">Paid ₹{{ p.paid_amount|inr }}</span> on {{ p.paid_on|date:"d M Y" }} · {{ p.paid_mode }}{% if p.paid_reference %} · {{ p.paid_reference }}{% endif %}{% if p.paid_by %} · by {{ p.paid_by.get_full_name|default:p.paid_by.get_username }}{% endif %}{% if p.paid_note %}<div class="help">{{ p.paid_note }}</div>{% endif %}{% else %}<span class="badge low">Waiting for Accounts — ₹{{ p.total|inr }}</span>{% endif %}</dd>
+  </div>
+  {% endif %}
+  {% if prop_act.pay %}
+  <form class="prop-actions pay-form" method="post" enctype="multipart/form-data" action="{% url 'erp:proposal_action' job.pk 'pay' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}">
+    <h3 style="margin:0 0 6px">Pay the vendor</h3>
+    <p class="help">Work order {{ p.order_ref }} · approved by the Technical Head and the System Admin · agreed total ₹{{ p.total|inr }}.</p>
+    <div class="filters">
+      <div><label for="pay-amt">Amount paid (₹)</label><input id="pay-amt" type="number" min="1" max="{{ p.total }}" name="paid_amount" value="{{ p.total }}" required></div>
+      <div><label for="pay-on">Paid on</label><input id="pay-on" type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required></div>
+      <div><label for="pay-mode">Mode</label><select id="pay-mode" name="paid_mode">{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+      <div><label for="pay-ref">UTR / cheque / txn no.</label><input id="pay-ref" type="text" name="paid_reference" maxlength="40"></div>
+    </div>
+    <label for="pay-note">Note (optional)</label><input id="pay-note" type="text" name="paid_note" maxlength="300" placeholder="e.g. 50% advance; balance after installation">
+    <label for="pay-proof">Payment proof (optional — PDF or image)</label><input id="pay-proof" type="file" name="payment_proof" accept="application/pdf,image/jpeg,image/png">
+    <label class="chk" style="margin-top:10px"><input type="checkbox" name="tell_vendor" value="1" checked> Email the payment advice to {{ p.vendor.email }}</label>
+    <button class="btn" type="submit" style="margin-top:10px"><span class="mi">account_balance</span>Record the payment</button>
+  </form>
+  {% endif %}
+
+  <div class="prop-files">
+    {% if p.pdf %}<a class="btn ghost" href="{% url 'erp:proposal_file' p.pk 'bill' %}" target="_blank" rel="noopener"><span class="mi">picture_as_pdf</span>Bill (proposal)</a>{% endif %}
+    {% if p.order_pdf %}<a class="btn ghost" href="{% url 'erp:proposal_file' p.pk 'order' %}" target="_blank" rel="noopener"><span class="mi">assignment</span>Work order</a>{% endif %}
+    {% if p.payment_proof %}<a class="btn ghost" href="{% url 'erp:proposal_file' p.pk 'proof' %}" target="_blank" rel="noopener"><span class="mi">receipt_long</span>Payment proof</a>{% endif %}
+  </div>
+
+  {% if prop_act.cancel %}
+  <details class="prop-cancel"><summary>Close this proposal (to ask another vendor or send new prices)</summary>
+    <form method="post" action="{% url 'erp:proposal_action' job.pk 'cancel' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}">
+      <label for="cx-note">Reason</label><input id="cx-note" type="text" name="note" maxlength="300" placeholder="e.g. Prices too high">
+      <label class="chk" style="margin-top:8px"><input type="checkbox" name="tell_vendor" value="1" checked> Email {{ p.vendor.name }} that we are not going ahead</label>
+      <button class="btn ghost" type="submit" style="margin-top:8px;color:var(--bad)">Close proposal</button></form>
+  </details>
+  {% endif %}
+
+  {% if prop_emails %}<details class="prop-emails"><summary>Emails to the vendor ({{ prop_emails|length }})</summary><ul>
+    {% for e in prop_emails %}<li><a href="{% url 'erp:proposal_email' e.pk %}">{{ e.subject }}</a> <span class="help">{{ e.at|date:"d M, h:i A" }} · {% if e.status == "sent" %}sent{% elif e.status == "saved" %}saved only (email not set up){% else %}failed: {{ e.error }}{% endif %}</span></li>{% endfor %}</ul></details>{% endif %}
+</section>
+{% endwith %}{% endif %}
+
+{% if older_proposals %}
+<details class="card prop-older"><summary><b>Earlier proposals ({{ older_proposals|length }})</b></summary>
+  <div class="tablewrap" style="margin-top:8px"><table>
+    <tr><th>Proposal</th><th>Vendor</th><th>Status</th><th class="num">Total</th><th></th></tr>
+    {% for o in older_proposals %}<tr><td>{{ o.ref }}<div class="help">{{ o.sent_at|date:"d M Y" }}</div></td><td>{{ o.vendor.name }}</td>
+      <td>{{ o.get_status_display }}{% if o.vendor_note %}<div class="help">Vendor: {{ o.vendor_note }}</div>{% endif %}{% if o.cancel_note %}<div class="help">{{ o.cancel_note }}</div>{% endif %}{% if o.tech_note or o.sys_note %}<div class="help">{{ o.tech_note }} {{ o.sys_note }}</div>{% endif %}</td>
+      <td class="num">₹{{ o.total|inr }}{% if o.vendor_total and o.vendor_total != o.total %}<div class="help">vendor asked ₹{{ o.vendor_total|inr }}</div>{% endif %}</td>
+      <td>{% if o.pdf %}<a href="{% url 'erp:proposal_file' o.pk 'bill' %}" target="_blank" rel="noopener">Bill PDF</a>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+</details>
+{% endif %}

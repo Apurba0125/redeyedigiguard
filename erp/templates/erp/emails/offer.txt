@@ -1,0 +1,19 @@
+{% autoescape off %}Dear {{ a.name }},
+
+Congratulations! Following your interview, we are pleased to offer you the position of {{ rec.designation }} at {{ cfg.company_name }}. Your offer letter is attached (PDF).
+
+Position:        {{ rec.designation }}
+Monthly salary:  Rs. {{ salary }} ({{ salary_words }})
+Date of joining: {{ joining }}
+{% if rec.work_location %}Place of work:   {{ rec.work_location }}
+{% endif %}{% if rec.duty_timing %}Working hours:   {{ rec.duty_timing }}
+{% endif %}
+Please read the offer letter and let us know your decision{% if valid_until %} by {{ valid_until }}{% endif %}.
+Accept or decline the offer here: {{ link }}
+
+Warm regards,
+HR Team
+{{ cfg.company_name }}
+{{ cfg.office_address }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }} | www.redeyedigiguard.com
+{% endautoescape %}

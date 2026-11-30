@@ -1,0 +1,10 @@
+# MySQL tuning  (/etc/mysql/mysql.conf.d/zz-redeye.cnf)
+# innodb_buffer_pool_size: 384M on a 2 GB server (t3.small); use 768M on 4 GB (t3.medium).
+[mysqld]
+bind-address            = 127.0.0.1
+mysqlx                  = OFF
+innodb_buffer_pool_size = 384M
+max_connections         = 60
+performance_schema      = OFF
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci

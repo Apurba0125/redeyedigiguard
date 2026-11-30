@@ -1,0 +1,25 @@
+{% autoescape off %}Dear {{ v.contact_person|default:v.name }},
+
+We have a new CCTV installation in your service area and would like {{ v.name }} to supply and install it. The bill of material with our prices is attached (PDF).
+
+Proposal no.:        {{ p.ref }}
+Site area:           {{ area }}
+System:              {{ system }}
+{% if complete_by %}Supply & install by: {{ complete_by }}
+{% endif %}Total (with GST):    Rs. {{ total }} ({{ words }})
+
+{% for ln in p.lines %}- {{ ln.item }}: {{ ln.qty }} {{ ln.unit }} x Rs. {{ ln.rate }}
+{% endfor %}
+{% if p.message %}{{ p.message }}
+
+{% endif %}Please reply{% if reply_by %} by {{ reply_by }}{% endif %}: accept our prices, send your own prices, or decline here:
+{{ link }}
+
+The full site address and the client's contact details are sent with the work order, after approval.
+
+Warm regards,
+Operations & Purchase Team
+{{ cfg.company_name }}
+{{ cfg.office_address }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }} | www.redeyedigiguard.com
+{% endautoescape %}

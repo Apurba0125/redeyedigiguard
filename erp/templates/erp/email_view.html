@@ -1,0 +1,20 @@
+{% extends "erp/base.html" %}
+{% block title %}{{ log.subject }} · Emails{% endblock %}
+{% block heading %}{% if log.proposal %}Vendor proposals{% else %}HR Section{% endif %}{% endblock %}
+{% block content %}
+{% if not log.proposal %}{% include "erp/_hr_tabs.html" %}{% endif %}
+<nav class="crumbs">{% if log.proposal %}<a href="{% url 'erp:client_detail' log.proposal.job_id %}">{{ log.proposal.job.subscription.name }}</a>{% elif log.recruitment %}<a href="{% url 'erp:job_application' log.recruitment.application_id %}">{{ log.recruitment.application.name }}</a>{% else %}<a href="{% url 'erp:letter_settings' %}">Letters &amp; email</a>{% endif %}<span class="mi">chevron_right</span>Email</nav>
+<section class="card">
+  <h1 style="margin:0 0 8px">{{ log.subject }}</h1>
+  <dl class="kvg">
+    <dt>To</dt><dd>{{ log.to }}</dd>
+    <dt>From</dt><dd>{{ from_email|default:"info@redeyedigiguard.com" }}</dd>
+    <dt>When</dt><dd>{{ log.at|date:"j M Y, g:i A" }}{% if log.sent_by %} · by {{ log.sent_by.get_full_name|default:log.sent_by.get_username }}{% endif %}</dd>
+    <dt>Status</dt><dd>{% if log.status == "sent" %}<span class="badge ok">Sent</span>{% elif log.status == "saved" %}<span class="badge low">Saved only — email is not set up on the server</span>{% else %}<span class="badge off">Failed</span> {{ log.error }}{% endif %}</dd>
+    {% if log.attachment %}<dt>Attachment</dt><dd>📎 {{ log.attachment }}{% if log.proposal %}{% if log.kind == "work_order" and log.proposal.order_pdf %} · <a href="{% url 'erp:proposal_file' log.proposal_id 'order' %}" target="_blank" rel="noopener">Open</a>{% elif log.kind == "proposal" and log.proposal.pdf %} · <a href="{% url 'erp:proposal_file' log.proposal_id 'bill' %}" target="_blank" rel="noopener">Open</a>{% endif %}{% elif log.recruitment %}{% if log.kind == "offer" and log.recruitment.offer_pdf %} · <a href="{% url 'erp:recruit_letter' log.recruitment.application_id 'offer' %}" target="_blank" rel="noopener">Open</a>{% elif log.kind == "joining" and log.recruitment.joining_pdf %} · <a href="{% url 'erp:recruit_letter' log.recruitment.application_id 'joining' %}" target="_blank" rel="noopener">Open</a>{% endif %}{% endif %}</dd>{% endif %}
+  </dl>
+</section>
+<section class="card" style="padding:0;overflow:hidden">
+  <iframe class="mail-frame" src="{% if log.proposal %}{% url 'erp:proposal_email' log.pk %}{% else %}{% url 'erp:email_view' log.pk %}{% endif %}?raw=1" sandbox title="Email as the {% if log.proposal %}vendor{% else %}applicant{% endif %} sees it"></iframe>
+</section>
+{% endblock %}

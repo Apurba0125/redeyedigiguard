@@ -1,0 +1,92 @@
+{% extends "erp/base.html" %}
+{% block title %}{{ a.name }} · Job applications{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:job_applications' %}">Job applications</a><span class="mi">chevron_right</span>{{ a.name }}</nav>
+
+<section class="card hr-hero">
+  <div class="hr-photo ph" style="width:84px;height:84px;border-radius:50%;font-size:30px">{{ a.name|slice:":1"|upper }}</div>
+  <div class="hr-who">
+    <h1>{{ a.name }}</h1>
+    <div class="row" style="gap:8px;margin:6px 0 10px">
+      <span class="kind tone-blue">{{ a.position }}</span>
+      <span class="kind tone-{% if a.experience == 'Experienced' %}violet{% else %}teal{% endif %}">{{ a.experience }}{% if a.experience_years %} · {{ a.experience_years|floatformat:"-1" }} yrs{% endif %}</span>
+      <span class="kind tone-{% if a.status == 'new' %}blue{% elif a.status == 'in_progress' %}amber{% elif a.status == 'done' %}green{% else %}red{% endif %}">{{ a.get_status_display }}</span>
+    </div>
+    <div class="hr-quick">
+      <a href="tel:{{ a.phone }}"><span class="mi">call</span>{{ a.phone }}</a>
+      <a href="mailto:{{ a.email }}"><span class="mi">mail</span>{{ a.email }}</a>
+      <span><span class="mi">event</span>Applied {{ a.created_at|date:"d M Y, h:i A" }}</span>
+    </div>
+  </div>
+  <div class="hr-actions">
+    {% if a.cv %}<a class="btn" href="{% url 'erp:job_application_cv' a.pk %}" target="_blank" rel="noopener"><span class="mi">description</span>{% if cv_ext == "PDF" %}View CV{% else %}Download CV{% endif %}</a>{% endif %}
+    {% if hired %}<a class="btn ghost" href="{% url 'erp:hr_detail' hired.pk %}"><span class="mi">badge</span>HR record {{ hired.code }}</a>
+    {% else %}<a class="btn ghost" href="{% url 'erp:hr_new' %}?from_application={{ a.pk }}"><span class="mi">person_add</span>Create HR record</a>{% endif %}
+  </div>
+</section>
+
+{% include "erp/_recruit_card.html" %}
+
+<div class="hr-cols">
+  <div>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">person</span>Applicant</h2>
+      <dl class="kvg">
+        <dt>Position applied</dt><dd>{{ a.position }}{% if a.job and not a.job.is_active %} <span class="badge">opening hidden</span>{% endif %}</dd>
+        <dt>Experience</dt><dd>{{ a.experience }}{% if a.experience_years %} — {{ a.experience_years|floatformat:"-1" }} years{% endif %}</dd>
+        <dt>Phone</dt><dd>{{ a.phone }}</dd>
+        <dt>Email</dt><dd style="overflow-wrap:anywhere">{{ a.email }}</dd>
+        <dt>CV</dt><dd>{% if a.cv %}{{ a.cv_original_name|default:"CV" }} ({{ cv_ext }}) ·
+          <a href="{% url 'erp:job_application_cv' a.pk %}?download=1">Download</a>{% else %}—{% endif %}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">home</span>Address</h2>
+      <dl class="kvg">
+        <dt>Address</dt><dd>{{ a.address }}</dd>
+        <dt>Post office</dt><dd>{{ a.post_office }}</dd>
+        <dt>Police station</dt><dd>{{ a.police_station }}</dd>
+      </dl>
+    </section>
+    <section class="card">
+      <h2 class="sec-h"><span class="mi">verified</span>Reference &amp; declaration</h2>
+      <dl class="kvg">
+        <dt>Reference</dt><dd>{{ a.reference_name|default:"—" }}{% if a.reference_phone %} · <a href="tel:{{ a.reference_phone }}">{{ a.reference_phone }}</a>{% endif %}</dd>
+        <dt>No criminal record</dt><dd>{% if a.no_criminal_record %}<span class="badge ok">Declared</span>{% else %}<span class="badge off">Not declared</span>{% endif %}</dd>
+      </dl>
+    </section>
+  </div>
+  <div>
+    <form class="card" method="post">
+      {% csrf_token %}
+      <h2 class="sec-h"><span class="mi">flag</span>Status &amp; notes</h2>
+      <div class="radios two">{{ form.status }}</div>
+      {{ form.status.errors }}
+      <label for="{{ form.admin_notes.id_for_label }}">Internal notes <span class="help" style="font-weight:400">(only HR sees these)</span></label>
+      {{ form.admin_notes }}
+      {{ form.admin_notes.errors }}
+      <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save status</button>
+    </form>
+    {% if others %}<section class="card">
+      <h2 class="sec-h"><span class="mi">history</span>Other applications from this person</h2>
+      <ul class="docs">{% for o in others %}<li><span class="doc-ic" style="background:#eaf1ff;color:#1d4ed8"><span class="mi">work</span></span>
+        <span class="doc-body"><b><a href="{% url 'erp:job_application' o.pk %}">{{ o.position }}</a></b><small>{{ o.created_at|date:"d M Y" }} · {{ o.get_status_display }}</small></span></li>{% endfor %}</ul>
+    </section>{% endif %}
+  </div>
+</div>
+<a class="btn ghost" href="{% url 'erp:job_applications' %}"><span class="mi">arrow_back</span>All applications</a>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // interview form: show the meeting link for online, the address for offline
+  var f = document.querySelector("[data-interview]");
+  if (!f) return;
+  function sync() {
+    var c = f.querySelector('input[name="iv-interview_mode"]:checked'), mode = c ? c.value : "";
+    f.querySelectorAll("[data-when]").forEach(function (el) { el.hidden = el.getAttribute("data-when") !== mode; });
+  }
+  f.addEventListener("change", sync); sync();
+})();
+</script>{% endblock %}

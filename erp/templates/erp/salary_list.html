@@ -1,0 +1,29 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Salary sheets{% endblock %}
+{% block heading %}{% if hr %}HR Section{% else %}Salary sheets{% endif %}{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<div class="page-head">
+  <div><h1>Salary sheets</h1>
+    <p class="sub" style="margin:0">{% if hr %}Prepare the month's sheet, check salaries and days, then approve it — Accounts is told to pay.{% else %}Sheets approved by HR. Pay them, then mark them as paid.{% endif %}
+    Field Marketing Executives get ₹500 per client whose payment Accounts approved in the month (from the Subscription forms — visits are not counted).</p></div>
+  {% if hr %}<form class="row" method="post" action="{% url 'erp:salary_prepare' %}">{% csrf_token %}
+    <label for="s-month" class="sr-only">Month</label><input id="s-month" type="month" name="month" value="{{ this_month }}" max="{{ this_month }}" style="width:auto">
+    <button class="btn" type="submit"><span class="mi">post_add</span>{% if has_this_month %}Open / update sheet{% else %}Prepare sheet{% endif %}</button></form>{% endif %}
+</div>
+{% if sheets %}
+<div class="tablewrap"><table>
+  <tr><th>Month</th><th>Status</th><th class="num">People</th><th class="num">Clients closed</th><th class="num">Incentive</th><th class="num">Net pay</th><th></th></tr>
+  {% for s in sheets %}<tr>
+    <td><a href="{% url 'erp:salary_sheet' s.pk %}"><b>{{ s.label }}</b></a></td>
+    <td><span class="kind {% if s.status == 'paid' %}tone-green{% elif s.status == 'approved' %}tone-amber{% else %}tone-slate{% endif %}">{{ s.get_status_display }}</span>{% if s.status == "paid" %}<div class="help">{{ s.paid_on|date:"d M Y" }} · {{ s.paid_mode }}</div>{% elif s.approved_at %}<div class="help">Approved {{ s.approved_at|date:"d M Y" }}</div>{% endif %}</td>
+    <td class="num">{{ s.t.people }}</td><td class="num">{{ s.t.clients }}</td>
+    <td class="num">₹{{ s.t.incentive|inr }}</td><td class="num"><b>₹{{ s.t.net|inr }}</b></td>
+    <td><a href="{% url 'erp:salary_csv' s.pk %}">CSV</a></td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="card empty"><span class="mi">payments</span>{% if hr %}No salary sheet yet. Choose the month above and press Prepare sheet.{% else %}No sheet has been approved by HR yet.{% endif %}</div>
+{% endif %}
+{% endblock %}

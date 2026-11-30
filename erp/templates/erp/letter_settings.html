@@ -1,0 +1,76 @@
+{% extends "erp/base.html" %}{% load static erp_static %}
+{% block title %}Letters &amp; email · HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<div class="page-head">
+  <div><h1>Letters &amp; email</h1>
+    <p class="sub" style="margin:0">How interview emails, offer letters and joining letters are written and signed. Emails are sent from <b>info@redeyedigiguard.com</b>.</p></div>
+</div>
+{% if email_ready %}
+<div class="msg success"><span class="mi">mark_email_read</span><div><b>Email is set up.</b> Interview, offer and joining emails are sent to applicants.</div></div>
+{% else %}
+<div class="msg warning"><span class="mi">warning</span><div><b>Email is not set up on this server yet.</b> Letters are still made and kept, but emails are only <b>saved</b>, not sent. To send them, the info@redeyedigiguard.com mailbox's server, port, user and password go into the server's settings (<code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>, <code>EMAIL_HOST_USER</code>, <code>EMAIL_HOST_PASSWORD</code>).</div></div>
+{% endif %}
+
+<form class="hr-form" method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
+  <div class="hr-sections">
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">draw</span></span>Signature on letters</h2>
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.signatory_name %}{% include "erp/_simple_field.html" with f=form.signatory_designation %}</div>
+      {% with f=form.signature %}
+      <div class="hf{% if f.errors %} has-err{% endif %}">
+        <label for="{{ f.id_for_label }}">E-signature image</label>
+        <div class="upload{% if cfg.signature %} has-file{% endif %}">
+          {% if cfg.signature %}<img class="sig-preview" src="{% url 'erp:signature_image' %}?v={{ cfg.updated_at|date:'U' }}" alt="Current signature">{% else %}<span class="up-ic"><span class="mi">draw</span></span>{% endif %}
+          <div class="up-body">
+            {% if cfg.signature %}<div class="up-now"><span class="badge ok"><span class="mi" style="font-size:15px">check_circle</span>On every offer and joining letter</span></div>
+            <div class="help" style="margin:2px 0 6px">Choose a new image only to replace it.</div>{% else %}<div class="help" style="margin:0 0 6px">Not uploaded yet — letters show a blank space above the name until you add it.</div>{% endif %}
+            {{ f }}
+            <div class="up-chosen help" aria-live="polite"></div>
+            <div class="help">{{ f.help_text }} Up to 5 MB.</div>
+            {% if cfg.signature %}<label class="inline"><input type="checkbox" name="signature-remove" value="1"> Remove the signature</label>{% endif %}
+          </div>
+        </div>
+        {{ f.errors }}
+      </div>
+      {% endwith %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">apartment</span></span>Company &amp; contact</h2>
+      {% include "erp/_simple_field.html" with f=form.company_name %}
+      {% include "erp/_simple_field.html" with f=form.office_address %}
+      {% include "erp/_simple_field.html" with f=form.interview_address %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.contact_phone %}{% include "erp/_simple_field.html" with f=form.contact_email %}</div>
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">checklist</span></span>Documents lists</h2>
+      {% include "erp/_simple_field.html" with f=form.interview_documents %}
+      {% include "erp/_simple_field.html" with f=form.joining_documents %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">tune</span></span>Defaults for offers</h2>
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.probation_months %}{% include "erp/_simple_field.html" with f=form.offer_valid_days %}</div>
+      {% include "erp/_simple_field.html" with f=form.reporting_time %}
+      <p class="help">HR can change these on each offer before sending.</p>
+    </section>
+  </div>
+  <div class="savebar"><button class="btn" type="submit"><span class="mi">save</span>Save settings</button></div>
+</form>
+
+<h2 style="margin-top:8px">Emails sent</h2>
+{% if emails %}
+<div class="tablewrap"><table>
+  <tr><th>When</th><th>Applicant</th><th>Email</th><th>Status</th><th></th></tr>
+  {% for e in emails %}<tr>
+    <td>{{ e.at|date:"j M Y, g:i A" }}</td>
+    <td>{% if e.recruitment %}<a href="{% url 'erp:job_application' e.recruitment.application_id %}">{{ e.recruitment.application.name }}</a>{% else %}—{% endif %}<div class="help" style="margin:0">{{ e.to }}</div></td>
+    <td>{{ e.get_kind_display }}{% if e.attachment %}<div class="help" style="margin:0">📎 {{ e.attachment }}</div>{% endif %}</td>
+    <td>{% if e.status == "sent" %}<span class="badge ok">Sent</span>{% elif e.status == "saved" %}<span class="badge low">Saved only</span>{% else %}<span class="badge off" title="{{ e.error }}">Failed</span>{% endif %}</td>
+    <td><a class="btn ghost sm" href="{% url 'erp:email_view' e.pk %}"><span class="mi">visibility</span>View</a></td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}<div class="card empty"><span class="mi">mail</span>No emails yet. They are sent from a job application's Recruitment section.</div>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/hr.js' %}" defer></script>{% endblock %}

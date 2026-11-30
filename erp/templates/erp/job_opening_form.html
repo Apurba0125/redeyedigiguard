@@ -1,0 +1,67 @@
+{% extends "erp/base.html" %}{% load static erp_static %}
+{% block title %}{% if job %}{{ job.title }}{% else %}Add opening{% endif %} · Job openings{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:job_openings' %}">Job openings</a><span class="mi">chevron_right</span>{% if job %}{{ job.title }}{% else %}Add opening{% endif %}</nav>
+<div class="page-head">
+  <div><h1>{% if job %}{{ job.title }}{% else %}Add a job opening{% endif %}</h1>
+    <p class="sub" style="margin:0">{% if job %}{{ apps }} application{{ apps|pluralize }} so far. {% endif %}Changes show on the website's Careers page straight away. Fields marked <span class="req">*</span> are required.</p></div>
+</div>
+
+<form class="hr-form" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
+  <div class="hr-sections">
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">work</span></span>Position</h2>
+      {% include "erp/_simple_field.html" with f=form.title %}
+      {% include "erp/_simple_field.html" with f=form.department %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.job_type %}{% include "erp/_simple_field.html" with f=form.level %}</div>
+      {% include "erp/_simple_field.html" with f=form.summary %}
+      {% include "erp/_simple_field.html" with f=form.posted_on %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">payments</span></span>Salary &amp; timing</h2>
+      {% include "erp/_simple_field.html" with f=form.monthly_salary %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.duty_timing %}{% include "erp/_simple_field.html" with f=form.shift %}</div>
+      <h2 style="margin-top:22px"><span class="chip"><span class="mi">public</span></span>Website</h2>
+      <label class="switch" for="{{ form.is_active.id_for_label }}">{{ form.is_active }}<span><b>Show on the Careers page</b><small>Untick to hide it; existing applications and employees keep the post.</small></span></label>
+      {% include "erp/_simple_field.html" with f=form.order %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">checklist</span></span>Job details</h2>
+      {% include "erp/_simple_field.html" with f=form.responsibilities %}
+      {% include "erp/_simple_field.html" with f=form.requirements %}
+    </section>
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">description</span></span>Job description PDF</h2>
+      {% with f=form.description_pdf current=form.description_pdf.value %}
+      <div class="hf{% if f.errors %} has-err{% endif %}" data-field="description_pdf">
+        <label for="{{ f.id_for_label }}">{{ f.label }} (optional)</label>
+        <div class="upload{% if current %} has-file{% endif %}">
+          <span class="up-ic"><span class="mi">{% if current %}task{% else %}description{% endif %}</span></span>
+          <div class="up-body">
+            {% if current and job %}<div class="up-now"><span class="badge ok"><span class="mi" style="font-size:15px">check_circle</span>Uploaded</span>
+              <a href="{{ job.description_pdf.url }}" target="_blank" rel="noopener">View</a></div>
+              <div class="help" style="margin:2px 0 6px">Choose a new file only to replace it.</div>{% endif %}
+            {{ f }}
+            <div class="up-chosen help" aria-live="polite"></div>
+            <div class="help">PDF up to 5 MB. Visitors can read it from the job details on the website.</div>
+            {% if current and job %}<label class="inline"><input type="checkbox" name="description_pdf-remove" value="1"> Remove this PDF</label>{% endif %}
+          </div>
+        </div>
+        {{ f.errors }}
+      </div>
+      {% endwith %}
+    </section>
+  </div>
+  <div class="savebar">
+    {% if job and not apps %}<button class="btn ghost" type="submit" form="del-form" style="color:var(--bad);margin-right:auto"><span class="mi">delete</span>Delete</button>{% endif %}
+    <a class="btn ghost" href="{% url 'erp:job_openings' %}">Cancel</a>
+    <button class="btn" type="submit"><span class="mi">save</span>{% if job %}Save changes{% else %}Add opening{% endif %}</button>
+  </div>
+</form>
+{% if job and not apps %}<form id="del-form" method="post" action="{% url 'erp:job_opening_action' job.pk 'delete' %}" onsubmit="return confirm('Delete {{ job.title|escapejs }}? This cannot be undone.')">{% csrf_token %}</form>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/hr.js' %}" defer></script>{% endblock %}

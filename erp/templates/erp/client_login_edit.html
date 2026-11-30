@@ -1,0 +1,20 @@
+{% extends "erp/base.html" %}
+{% block title %}{{ acc.name }} · Client login{% endblock %}
+{% block heading %}Logins &amp; passwords{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:logins' %}?kind=client">Client logins</a><span class="mi">chevron_right</span>{{ acc.name }}</nav>
+<div class="two-col">
+<form class="card" method="post" novalidate>{% csrf_token %}
+  <h1 style="margin-top:0">{{ acc.name }} <span class="kind tone-{{ state.1 }}" style="vertical-align:middle">{{ state.0 }}</span></h1>
+  {% for field in form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{{ field.errors }}{% endfor %}
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save</button>
+  <a class="btn ghost" href="{% url 'erp:logins' %}?kind=client">Cancel</a>
+</form>
+<section class="card">
+  <h2 style="margin-top:0">Subscription forms with {{ acc.mobile }}</h2>
+  {% for s in subs %}<p style="margin:6px 0">#{{ s.pk }} · <b>{{ s.name }}</b> · {{ s.plan }} · {{ s.camera_count }} camera{{ s.camera_count|pluralize }}{% if s.erp_job %} · <a href="{% url 'erp:client_detail' s.erp_job.pk %}">client page</a>{% endif %}</p>
+  {% empty %}<p class="help">None — this login shows nothing until a Subscription form has this mobile number.</p>{% endfor %}
+  <p class="help" style="margin-top:12px">Last login: {{ acc.user.last_login|date:"d M Y, h:i A"|default:"never" }} · portal last opened: {{ acc.last_seen|date:"d M Y, h:i A"|default:"never" }}</p>
+</section>
+</div>
+{% endblock %}

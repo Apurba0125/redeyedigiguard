@@ -1,0 +1,125 @@
+<section class="card recruit" id="recruitment">
+  <div class="row" style="justify-content:space-between;align-items:center;gap:10px">
+    <h2 class="sec-h" style="margin:0"><span class="mi">how_to_reg</span>Recruitment</h2>
+    <div class="row" style="gap:8px">
+      <span class="kind tone-{% if rec.stage == 'rejected' or rec.stage == 'declined' %}red{% elif rec.stage == 'joining_sent' or rec.stage == 'accepted' %}green{% elif rec.stage == 'applied' %}slate{% else %}blue{% endif %}">{{ rec.get_stage_display }}</span>
+      {% if not email_ready %}<a class="kind tone-amber" href="{% url 'erp:letter_settings' %}" title="Emails are saved, not sent, until email is set up on the server">Email not set up — saved only</a>{% endif %}
+    </div>
+  </div>
+  {% if rec.stage != "rejected" %}
+  <div class="steps-bar" style="margin:14px 0 6px">{% for label, state in steps %}<span class="{{ state }}">{{ forloop.counter }} {{ label }}</span>{% endfor %}</div>
+  {% endif %}
+
+  {# ---------- what has happened so far ---------- #}
+  {% if rec.interview_sent_at %}
+  <div class="rc-sum">
+    <span class="rc-ic"><span class="mi">event</span></span>
+    <div><b>Interview{% if rec.interview_emails > 1 %} (rescheduled){% endif %}:</b> {{ rec.interview_date|date:"l, j F Y" }} at {{ rec.interview_time|time:"g:i A" }} · {{ rec.get_interview_mode_display }}
+      <div class="help" style="margin:2px 0 0">{% if rec.interview_mode == "online" %}<a href="{{ rec.meeting_link }}" target="_blank" rel="noopener">{{ rec.meeting_link }}</a>{% else %}{{ rec.interview_address }}{% endif %}</div></div>
+  </div>
+  {% endif %}
+  {% if rec.offer_sent_at %}
+  <div class="rc-sum">
+    <span class="rc-ic"><span class="mi">description</span></span>
+    <div><b>Offer {{ rec.offer_ref }}:</b> {{ rec.designation }} · ₹{{ rec.monthly_salary }} per month · joining {{ rec.joining_date|date:"j M Y" }} · accept by {{ rec.offer_valid_until|date:"j M Y" }}
+      <div class="help" style="margin:2px 0 0">Sent {{ rec.offer_sent_at|date:"j M Y, g:i A" }}{% if rec.offer_response_at %} · {% if rec.stage == "declined" %}declined{% else %}accepted{% endif %} {{ rec.offer_response_at|date:"j M Y, g:i A" }}{% if rec.offer_response_note %} — “{{ rec.offer_response_note }}”{% endif %}{% elif rec.stage == "offered" %} · waiting for the applicant{% if rec.offer_expired %} — <b style="color:var(--bad)">offer expired</b>{% endif %}{% endif %}</div></div>
+    {% if rec.offer_pdf %}<a class="btn ghost sm" href="{% url 'erp:recruit_letter' a.pk 'offer' %}" target="_blank" rel="noopener"><span class="mi">picture_as_pdf</span>Offer PDF</a>{% endif %}
+  </div>
+  {% endif %}
+  {% if rec.joining_sent_at %}
+  <div class="rc-sum">
+    <span class="rc-ic ok"><span class="mi">task_alt</span></span>
+    <div><b>Joining letter {{ rec.joining_ref }}:</b> join {{ rec.joining_date|date:"l, j F Y" }} at {{ rec.reporting_time|time:"g:i A" }}
+      <div class="help" style="margin:2px 0 0">Sent {{ rec.joining_sent_at|date:"j M Y, g:i A" }} · {{ rec.reporting_address }}</div></div>
+    {% if rec.joining_pdf %}<a class="btn ghost sm" href="{% url 'erp:recruit_letter' a.pk 'joining' %}" target="_blank" rel="noopener"><span class="mi">picture_as_pdf</span>Joining PDF</a>{% endif %}
+  </div>
+  {% endif %}
+  {% if rec.stage == "rejected" %}<div class="msg error" style="margin-top:12px"><span class="mi">block</span><div>Marked as <b>not selected</b>.</div></div>{% endif %}
+  {% if rec.stage == "accepted" %}<div class="msg success" style="margin-top:12px"><span class="mi">celebration</span><div><b>{{ a.name }} accepted the offer.</b> Send the joining letter below.</div></div>{% endif %}
+  {% if rec.stage == "declined" %}<div class="msg warning" style="margin-top:12px"><span class="mi">info</span><div>The offer was declined. You can send a changed offer or mark the applicant as not selected.</div></div>{% endif %}
+
+  {# ---------- next step ---------- #}
+  {% if rec.stage == "applied" or rec.stage == "interview" %}
+  <details class="rc-step"{% if rec.stage == "applied" or open_form == "interview_form" %} open{% endif %}>
+    <summary><span class="mi">mail</span>{% if rec.stage == "applied" %}Step 1 — Send the interview invitation{% else %}Reschedule the interview (sends a new email){% endif %}</summary>
+    <form method="post" action="{% url 'erp:recruit_step' a.pk 'interview' %}" class="rc-form" data-interview novalidate>{% csrf_token %}
+      {% with f=interview_form %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=f.interview_date %}{% include "erp/_simple_field.html" with f=f.interview_time %}</div>
+      <span class="lbl">Interview <span class="req">*</span></span><div class="radios two">{{ f.interview_mode }}</div>{{ f.interview_mode.errors }}
+      <div data-when="online">{% include "erp/_simple_field.html" with f=f.meeting_link %}</div>
+      <div data-when="offline">{% include "erp/_simple_field.html" with f=f.interview_address %}</div>
+      {% include "erp/_simple_field.html" with f=f.interview_documents %}
+      {% include "erp/_simple_field.html" with f=f.interview_note %}
+      {% endwith %}
+      <div class="rc-actions"><button class="btn" type="submit" onclick="return confirm('Email the interview details to {{ a.email|escapejs }}?')"><span class="mi">send</span>Send interview email</button>
+        <span class="help" style="margin:0">To: {{ a.email }}</span></div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if rec.stage == "interview" or rec.stage == "offered" or rec.stage == "declined" %}
+  <details class="rc-step"{% if rec.stage == "interview" or open_form == "offer_form" %} open{% endif %}>
+    <summary><span class="mi">workspace_premium</span>{% if rec.stage == "interview" %}Step 2 — Selected? Send the offer letter{% else %}Change and send the offer again{% endif %}</summary>
+    <form method="post" action="{% url 'erp:recruit_step' a.pk 'offer' %}" class="rc-form" novalidate>{% csrf_token %}
+      {% with f=offer_form %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=f.designation %}{% include "erp/_simple_field.html" with f=f.monthly_salary %}</div>
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=f.joining_date %}{% include "erp/_simple_field.html" with f=f.offer_valid_until %}</div>
+      {% include "erp/_simple_field.html" with f=f.work_location %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=f.duty_timing %}{% include "erp/_simple_field.html" with f=f.probation_months %}</div>
+      {% include "erp/_simple_field.html" with f=f.reporting_to %}
+      {% include "erp/_simple_field.html" with f=f.other_terms %}
+      {% endwith %}
+      <div class="rc-actions">
+        <button class="btn ghost" type="submit" name="do" value="preview" formtarget="_blank"><span class="mi">visibility</span>Preview PDF</button>
+        <button class="btn" type="submit" name="do" value="send" onclick="return confirm('Email the offer letter (PDF) to {{ a.email|escapejs }}?')"><span class="mi">send</span>Send offer letter</button>
+        <span class="help" style="margin:0">The PDF is made on the company letterhead with {{ a.name }}'s name, and the email has an Accept / Decline link.</span>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if rec.stage == "offered" %}
+  <div class="rc-inline">
+    <span class="help" style="margin:0">Applicant answered by phone or email?</span>
+    <form method="post" action="{% url 'erp:recruit_step' a.pk 'accepted' %}" onsubmit="return confirm('Mark the offer as accepted?')">{% csrf_token %}<button class="btn ghost sm" type="submit"><span class="mi">thumb_up</span>Mark accepted</button></form>
+    <form method="post" action="{% url 'erp:recruit_step' a.pk 'declined' %}" onsubmit="return confirm('Mark the offer as declined?')">{% csrf_token %}<button class="btn ghost sm" type="submit"><span class="mi">thumb_down</span>Mark declined</button></form>
+  </div>
+  {% endif %}
+
+  {% if rec.stage == "accepted" or rec.stage == "joining_sent" %}
+  <details class="rc-step"{% if rec.stage == "accepted" or open_form == "joining_form" %} open{% endif %}>
+    <summary><span class="mi">badge</span>{% if rec.stage == "accepted" %}Step 3 — Send the joining letter{% else %}Change and send the joining letter again{% endif %}</summary>
+    <form method="post" action="{% url 'erp:recruit_step' a.pk 'joining' %}" class="rc-form" novalidate>{% csrf_token %}
+      {% with f=joining_form %}
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=f.joining_date %}{% include "erp/_simple_field.html" with f=f.reporting_time %}</div>
+      {% include "erp/_simple_field.html" with f=f.reporting_address %}
+      {% include "erp/_simple_field.html" with f=f.joining_documents %}
+      {% endwith %}
+      <div class="rc-actions">
+        <button class="btn ghost" type="submit" name="do" value="preview" formtarget="_blank"><span class="mi">visibility</span>Preview PDF</button>
+        <button class="btn" type="submit" name="do" value="send" onclick="return confirm('Email the joining letter (PDF) to {{ a.email|escapejs }}?')"><span class="mi">send</span>Send joining letter</button>
+        <span class="help" style="margin:0">Same details as the offer, signed with {% if cfg.signature %}the e-signature{% else %}<a href="{% url 'erp:letter_settings' %}">no e-signature yet — upload it in Letters &amp; email</a>{% endif %}.</span>
+      </div>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if rec.stage == "joining_sent" and not hired %}
+  <div class="msg info" style="margin-top:12px"><span class="mi">person_add</span><div>When {{ a.name }} joins, <a href="{% url 'erp:hr_new' %}?from_application={{ a.pk }}">create the HR record</a> — it is filled in from this application.</div></div>
+  {% endif %}
+
+  {% if rec.stage != "rejected" and rec.stage != "accepted" and rec.stage != "joining_sent" %}
+  <form method="post" action="{% url 'erp:recruit_step' a.pk 'reject' %}" class="rc-reject" onsubmit="return confirm('Mark {{ a.name|escapejs }} as not selected?')">{% csrf_token %}
+    <button class="btn ghost sm" type="submit" style="color:var(--bad)"><span class="mi">block</span>Not selected</button></form>
+  {% endif %}
+
+  {# ---------- emails ---------- #}
+  {% if emails %}
+  <h3 class="rc-h">Emails</h3>
+  <ul class="docs">{% for e in emails %}<li>
+    <span class="doc-ic" style="{% if e.status == 'failed' %}background:var(--bad-bg);color:var(--bad){% elif e.status == 'saved' %}background:var(--warn-bg);color:var(--warn){% endif %}"><span class="mi">{% if e.status == 'failed' %}error{% else %}mail{% endif %}</span></span>
+    <span class="doc-body"><b>{{ e.get_kind_display }}</b><small>{{ e.at|date:"j M Y, g:i A" }} · to {{ e.to }} · {% if e.status == "sent" %}sent{% elif e.status == "saved" %}saved only — email not set up{% else %}failed: {{ e.error }}{% endif %}{% if e.attachment %} · 📎 {{ e.attachment }}{% endif %}</small></span>
+    <a class="btn ghost sm" href="{% url 'erp:email_view' e.pk %}"><span class="mi">visibility</span>View</a>
+  </li>{% endfor %}</ul>
+  {% endif %}
+</section>

@@ -1,0 +1,18 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Offer letter{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ a.name }}</b>,</p>
+<p style="margin:0 0 14px">Congratulations! Following your interview, we are pleased to offer you the position of <b>{{ rec.designation }}</b> at {{ cfg.company_name }}. Your offer letter is attached (PDF).</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dbe3ef;border-radius:10px;background:#f6f9ff;margin:6px 0 18px">
+  <tr><td style="padding:16px 18px;font-size:14.5px;line-height:1.9">
+    <b style="display:inline-block;width:150px;color:#475569">Position</b> {{ rec.designation }}<br>
+    <b style="display:inline-block;width:150px;color:#475569">Monthly salary</b> ₹{{ salary }} <span style="color:#64748b;font-size:13px">({{ salary_words }})</span><br>
+    <b style="display:inline-block;width:150px;color:#475569">Date of joining</b> {{ joining }}<br>
+    {% if rec.work_location %}<b style="display:inline-block;width:150px;color:#475569;vertical-align:top">Place of work</b> <span style="display:inline-block;max-width:380px">{{ rec.work_location }}</span><br>{% endif %}
+    {% if rec.duty_timing %}<b style="display:inline-block;width:150px;color:#475569">Working hours</b> {{ rec.duty_timing }}<br>{% endif %}
+  </td></tr>
+</table>
+<p style="margin:0 0 10px">Please read the offer letter and let us know your decision{% if valid_until %} by <b>{{ valid_until }}</b>{% endif %}:</p>
+<p style="margin:0 0 18px"><a href="{{ link }}" style="display:inline-block;background:#14935f;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">Accept or decline the offer</a></p>
+<p style="margin:0;font-size:13px;color:#64748b">If the button does not work, open this link: <a href="{{ link }}" style="color:#1558d6;word-break:break-all">{{ link }}</a></p>
+{% endblock %}

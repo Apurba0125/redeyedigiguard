@@ -1,0 +1,29 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<meta name="robots" content="noindex, nofollow">
+<title>Choose a new password · RedEye client portal</title>
+</head>
+<body class="offer-page">
+<main class="offer-wrap">
+  <form class="offer-card" method="post" novalidate style="max-width:460px">{% csrf_token %}
+    <div class="offer-top">
+      <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <div><b>{{ cfg.company_name }}</b><small>Client portal</small></div>
+    </div>
+    {% if valid %}
+    <h1>Choose a new password</h1>
+    <p class="lead">For {{ acc.name }} ({{ acc.mobile }}).</p>
+    {% for field in form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% endfor %}
+    <p class="help">At least 8 characters; not only numbers; not too similar to your name or mobile number.</p>
+    <button class="btn big" type="submit" style="margin-top:12px;width:100%"><span class="mi">key</span>Save password and log in</button>
+    {% else %}
+    <h1>This link has expired</h1>
+    <div class="msg warning"><span class="mi">schedule</span><div>The link is old or was already used. <a href="{% url 'client_forgot' %}">Ask for a new link</a> or call {{ cfg.contact_phone }}.</div></div>
+    {% endif %}
+  </form>
+</main>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

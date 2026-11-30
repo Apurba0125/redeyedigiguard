@@ -1,0 +1,23 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>{% block title %}My RedEye{% endblock %} · RedEye Digi Guard</title>
+</head>
+<body class="client-page">
+<header class="client-top">
+  <a href="{% url 'client_home' %}" class="client-brand"><img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard"><span><b>My RedEye</b><small>Client portal</small></span></a>
+  <div class="client-user">
+    <span class="client-name"><b>{{ acc.name }}</b><small>{{ acc.mobile }}</small></span>
+    <form method="post" action="{% url 'client_logout' %}">{% csrf_token %}<button class="iconbtn" type="submit" title="Log out" aria-label="Log out"><span class="mi">logout</span></button></form>
+  </div>
+</header>
+<main class="client-main">
+  {% for m in messages %}<div class="msg {{ m.tags }}"><span class="mi">{% if m.tags == 'success' %}check_circle{% elif m.tags == 'error' %}error{% else %}notifications{% endif %}</span><div>{{ m }}</div></div>{% endfor %}
+  {% block content %}{% endblock %}
+  <p class="help" style="text-align:center;margin:28px 0 10px">Need help? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>.</p>
+</main>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,19 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Joining letter{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ a.name }}</b>,</p>
+<p style="margin:0 0 14px">Thank you for accepting our offer. We are happy to confirm your appointment as <b>{{ rec.designation }}</b>. Your joining letter is attached (PDF).</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dbe3ef;border-radius:10px;background:#f2fbf6;margin:6px 0 18px">
+  <tr><td style="padding:16px 18px;font-size:14.5px;line-height:1.9">
+    <b style="display:inline-block;width:130px;color:#475569">Joining date</b> {{ joining }}<br>
+    <b style="display:inline-block;width:130px;color:#475569">Reporting time</b> {{ time }}<br>
+    <b style="display:inline-block;width:130px;color:#475569;vertical-align:top">Report at</b> <span style="display:inline-block;max-width:400px">{{ rec.reporting_address }}</span>
+  </td></tr>
+</table>
+<p style="margin:0 0 14px;font-size:14px"><a href="https://www.google.com/maps/search/?api=1&amp;query={{ rec.reporting_address|urlencode }}" style="color:#1558d6">Open the address in Google Maps</a></p>
+{% if documents %}
+<p style="margin:0 0 6px"><b>Please bring these on your joining day:</b></p>
+<ul style="margin:0 0 16px;padding-left:20px">{% for d in documents %}<li style="margin:2px 0">{{ d }}</li>{% endfor %}</ul>
+{% endif %}
+<p style="margin:0">We look forward to seeing you. For any question, call <b>{{ cfg.contact_phone }}</b> or reply to this email.</p>
+{% endblock %}

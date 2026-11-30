@@ -1,0 +1,28 @@
+{% extends "erp/base.html" %}
+{% block title %}My attendance{% endblock %}
+{% block heading %}My attendance{% endblock %}
+{% block content %}
+{% if closed %}<div class="msg warning"><span class="mi">lock</span><div><b>Check in first.</b> Until you check in for your duty (and after you check out) you can view your pages but not change anything.</div></div>{% endif %}
+{% include "erp/_checkin_card.html" %}
+
+<div class="grid" style="margin:14px 0">
+  <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">event_available</span></span></div><div class="n">{{ summary.days }}</div><div class="l">Days present in {{ month|date:"F" }}</div></div>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">schedule</span></span></div><div class="n">{{ summary.hours }}</div><div class="l">Hours worked in {{ month|date:"F" }}</div></div>
+  <div class="tile t-amber{% if not summary.late %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">alarm</span></span></div><div class="n">{{ summary.late }}</div><div class="l">Late days</div></div>
+  <div class="tile t-red{% if not summary.no_out %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">logout</span></span></div><div class="n">{{ summary.no_out }}</div><div class="l">Days without check-out</div></div>
+</div>
+
+<h2>My last days</h2>
+{% if recs %}
+<div class="tablewrap"><table>
+  <tr><th>Day</th><th>Status</th><th>Check-in</th><th>Check-out</th><th class="num">Hours</th></tr>
+  {% for r in recs %}<tr>
+    <td><b>{{ r.work_date|date:"D, d M" }}</b><div class="help">Duty {{ r.duty_start|date:"h:i A" }} – {{ r.duty_end|date:"h:i A" }}</div></td>
+    <td><span class="kind tone-{{ r.st.1 }}">{{ r.st.0 }}</span></td>
+    <td>{{ r.check_in_at|date:"h:i A" }}{% if r.late_minutes %} <span class="help">({{ r.late_minutes }} min late)</span>{% endif %}<div class="help">{% if r.in_location %}{{ r.in_location.name }} · {{ r.in_distance_m }} m{% else %}<a href="{{ r.in_map }}" target="_blank" rel="noopener">map</a>{% endif %}</div></td>
+    <td>{% if r.check_out_at %}{{ r.check_out_at|date:"h:i A" }}<div class="help">{% if r.out_location %}{{ r.out_location.name }}{% else %}<a href="{{ r.out_map }}" target="_blank" rel="noopener">map</a>{% endif %}</div>{% else %}<span class="help">—</span>{% endif %}</td>
+    <td class="num"><b>{% if r.check_out_at %}{{ r.hours_text }}{% else %}—{% endif %}</b></td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}<div class="card empty"><span class="mi">event</span>No attendance yet.</div>{% endif %}
+{% endblock %}

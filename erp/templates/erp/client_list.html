@@ -1,0 +1,38 @@
+{% extends "erp/base.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<h1>Clients <span class="help" style="font-weight:400">· {{ page.paginator.count }} found</span></h1>
+<form class="card filters" method="get">
+  <div><label for="c-q">Search</label><input id="c-q" type="search" name="q" value="{{ q }}" placeholder="Name, phone, PIN or executive code"></div>
+  <div><label for="c-st">Status</label><select id="c-st" name="status"><option value="">All</option>
+    {% for key, label in statuses %}<option value="{{ key }}" {% if status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div><button class="btn" type="submit">Filter</button></div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Client</th><th>Cameras</th><th>Status</th><th>Received</th></tr>
+  {% for j in page.object_list %}<tr>
+    <td><a href="{% url 'erp:client_detail' j.pk %}"><b>{{ j.subscription.name }}</b></a><div class="help">{{ j.subscription.phone }} · PIN {{ j.subscription.pin_code }}{% if j.executive %} · {{ j.executive.code }}{% endif %}</div></td>
+    <td>{{ j.subscription.camera_count }}</td>
+    <td><span class="badge {% if j.status == 'live' %}ok{% elif j.status == 'payment_rejected' or j.status == 'waiting_observer' %}off{% else %}low{% endif %}" style="white-space:normal">{{ j.get_status_display }}</span></td>
+    <td>{{ j.created_at|date:"d M Y, h:i A" }}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?status={{ status }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?status={{ status }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}<div class="card help">No clients here yet. New clients appear as soon as a Subscription form is sent from the website.</div>{% endif %}
+
+{% if legacy %}
+<h2>Older subscriptions (sent before the ERP)</h2>
+<p class="help">Only you see this. Start the workflow for any that still need it; Accounts will be told.</p>
+<div class="tablewrap"><table>
+  <tr><th>Client</th><th>Cameras</th><th>Received</th><th></th></tr>
+  {% for s in legacy %}<tr><td>{{ s.name }}<div class="help">{{ s.phone }} · {{ s.executive_code }}</div></td><td>{{ s.camera_count }}</td>
+    <td>{{ s.created_at|date:"d M Y" }}</td>
+    <td><form method="post" action="{% url 'erp:client_start' s.pk %}">{% csrf_token %}<button class="btn ghost" type="submit">Start workflow</button></form></td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}

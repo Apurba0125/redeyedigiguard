@@ -1,0 +1,11 @@
+{% autoescape off %}Dear {{ v.contact_person|default:v.name }},
+
+Thank you for your time. We are not going ahead with proposal {{ p.ref }}, so please do not supply or install anything for it.{% if p.cancel_note %} Reason: {{ p.cancel_note }}{% endif %}
+
+We look forward to working with you on the next installation in your area.
+
+Warm regards,
+Operations & Purchase Team
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

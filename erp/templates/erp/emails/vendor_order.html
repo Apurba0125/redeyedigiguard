@@ -1,0 +1,18 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Work order {{ ref }}{% endblock %}
+{% block team %}Operations &amp; Purchase Team{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ v.contact_person|default:v.name }}</b>,</p>
+<p style="margin:0 0 14px">Your proposal <b>{{ p.ref }}</b> has been approved. <b>Please proceed</b> with the supply and installation. The work order is attached (PDF).</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dbe3ef;border-radius:10px;background:#f6f9ff;margin:6px 0 18px">
+  <tr><td style="padding:16px 18px;font-size:14.5px;line-height:1.9">
+    <b style="display:inline-block;width:150px;color:#475569">Work order no.</b> {{ ref }}<br>
+    <b style="display:inline-block;width:150px;color:#475569">Client</b> {{ sub.name }} · <a href="tel:{{ sub.phone }}" style="color:#1558d6">{{ sub.phone }}</a><br>
+    <b style="display:inline-block;width:150px;color:#475569;vertical-align:top">Site address</b> <span style="display:inline-block;max-width:380px">{{ address }}</span><br>
+    <b style="display:inline-block;width:150px;color:#475569">System</b> {{ system }}<br>
+    {% if complete_by %}<b style="display:inline-block;width:150px;color:#475569">Install by</b> {{ complete_by }}{% if sub.delivery_time %} · {{ sub.delivery_time }}{% endif %}<br>{% endif %}
+    <b style="display:inline-block;width:150px;color:#475569">Agreed total</b> <b>₹{{ total }}</b> (with GST)
+  </td></tr>
+</table>
+<p style="margin:0">Please call the client before you visit and carry this work order. Our Accounts team will release your payment for the agreed amount and email you the payment advice.</p>
+{% endblock %}

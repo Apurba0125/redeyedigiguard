@@ -1,0 +1,11 @@
+{% if moves %}<div class="tablewrap" style="margin-top:10px"><table>
+  <tr><th>When</th><th>Item</th><th>What happened</th><th class="num">Change</th><th class="num">Stock after</th><th>Details</th></tr>
+  {% for m in moves %}<tr>
+    <td>{{ m.at|date:"d M Y, h:i A" }}{% if m.by %}<div class="help">{{ m.by.get_full_name|default:m.by.get_username }}</div>{% endif %}</td>
+    <td><b>{{ m.item.name }}</b></td>
+    <td><span class="kind {% if m.change > 0 %}tone-green{% elif m.kind == 'used' %}tone-blue{% else %}tone-red{% endif %}">{{ m.get_kind_display }}</span></td>
+    <td class="num"><b class="{% if m.change > 0 %}up{% else %}down{% endif %}">{% if m.change > 0 %}+{% endif %}{{ m.change }}</b></td>
+    <td class="num">{{ m.balance }} {{ m.item.unit }}</td>
+    <td class="help">{% if m.job %}<a href="{% url 'erp:client_detail' m.job_id %}">{{ m.job.subscription.name }}</a> · {% endif %}{% if m.vendor %}{{ m.vendor.name }} · {% endif %}{% if m.reference %}Bill {{ m.reference }} · {% endif %}{{ m.note }}</td>
+  </tr>{% endfor %}
+</table></div>{% else %}<p class="help">No stock changes yet.</p>{% endif %}

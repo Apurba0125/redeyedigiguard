@@ -1,0 +1,8 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Proposal {{ p.ref }} withdrawn{% endblock %}
+{% block team %}Operations &amp; Purchase Team{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ v.contact_person|default:v.name }}</b>,</p>
+<p style="margin:0 0 14px">Thank you for your time. We are not going ahead with proposal <b>{{ p.ref }}</b>, so please do not supply or install anything for it.{% if p.cancel_note %} Reason: {{ p.cancel_note }}{% endif %}</p>
+<p style="margin:0">We look forward to working with you on the next installation in your area.</p>
+{% endblock %}

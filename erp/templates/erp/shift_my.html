@@ -1,0 +1,147 @@
+{% extends "erp/base.html" %}
+{% block title %}Night shift checks{% endblock %}
+{% block heading %}Night shift checks{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Night shift checks</h1>
+    <p class="sub" style="margin:0">Night of {{ day|date:"l, j F Y" }} · 10:30 PM – 6:30 AM · one check every hour: your photo, a photo of the cameras you are watching, and a remark. Time is taken from the server.</p></div>
+</div>
+
+{% if due %}
+  {% if due.check %}
+  <div class="card shift-due done">
+    <span class="mi big">task_alt</span>
+    <div><h2 style="margin:0">Done for {{ due.label }}</h2>
+      <p class="help" style="margin:4px 0 0">Sent at {{ due.check.submitted_at|date:"h:i A" }}{% if due.check.on_time %} — on time{% else %} — late{% endif %}. The next check opens at <b>{{ due.end|date:"h:i A" }}</b>.</p></div>
+  </div>
+  {% else %}
+  <form class="card shift-due now" method="post" enctype="multipart/form-data" id="shift-form" novalidate>{% csrf_token %}
+    <div class="shift-head">
+      <span class="mi big">photo_camera</span>
+      <div><h2 style="margin:0">Check due now: {{ due.label }}</h2>
+        <p class="help" style="margin:4px 0 0" id="shift-clock" data-now="{{ now|date:'U' }}" data-ontime="{{ due.deadline|date:'U' }}" data-close="{{ due.end|date:'U' }}">
+          On time until <b>{{ due.deadline|date:"h:i A" }}</b> · closes at <b>{{ due.end|date:"h:i A" }}</b></p></div>
+      <span class="shift-timer" id="shift-timer" aria-live="polite"></span>
+    </div>
+    <div class="shift-photos">
+      <label class="shot" for="sh-selfie"><span class="mi">face</span><b>1. Your photo</b><small>Front camera, now</small>
+        <img alt="" hidden><input id="sh-selfie" type="file" name="selfie" accept="image/*" capture="user" required></label>
+      <label class="shot" for="sh-screen"><span class="mi">videocam</span><b>2. The cameras you are watching</b><small>Photo of your screen, now</small>
+        <img alt="" hidden><input id="sh-screen" type="file" name="screen" accept="image/*" capture="environment" required></label>
+    </div>
+    <div class="radio-pills shift-status" role="radiogroup" aria-label="Status">
+      <label><input type="radio" name="status" value="ok" checked> All okay</label>
+      <label><input type="radio" name="status" value="issue"> Something is wrong</label>
+    </div>
+    <label for="sh-remarks">Remarks</label>
+    <input id="sh-remarks" type="text" name="remarks" maxlength="300" value="All okay" placeholder="e.g. Cam 03 offline since 1:10 AM">
+    <button class="btn red big" type="submit" style="margin-top:12px"><span class="mi">send</span>Send check</button>
+  </form>
+  {% endif %}
+{% else %}
+<div class="card shift-due off">
+  <span class="mi big">bedtime</span>
+  <div><h2 style="margin:0">No check due now</h2>
+    <p class="help" style="margin:4px 0 0">Checks are sent only during the night shift. Next check: <b>{{ next_check }}</b>.</p></div>
+</div>
+{% endif %}
+
+{% if upcoming_covers %}
+<div class="card cover-note">
+  <h3 style="margin:0 0 6px"><span class="mi" style="vertical-align:-5px">swap_horiz</span> Leave &amp; cover</h3>
+  {% for c in upcoming_covers %}<p style="margin:4px 0">{% if c.cover_by_id == member.pk %}<b>You cover {{ c.observer.full_name }}</b> — {{ c.when_text }} ({{ c.start|date:"h:i A" }} – {{ c.end|date:"h:i A" }}). Do the hourly checks and watch their cameras too.{% else %}<b>You are off</b> — {{ c.when_text }}; {{ c.cover_by.full_name }} covers.{% endif %}</p>{% endfor %}
+  <a href="{% url 'erp:cover_list' %}">Leave &amp; duty cover ›</a>
+</div>
+{% endif %}
+<h2>Tonight's checks</h2>
+<div class="shift-hours">
+  {% for s in slots %}
+  <div class="hour s-{{ s.state }}">
+    <div class="hl">{{ s.label }}</div>
+    {% if s.check %}
+      <div class="thumbs"><a href="{% url 'erp:shift_photo' s.check.pk 'selfie' %}" target="_blank" rel="noopener"><img src="{% url 'erp:shift_photo' s.check.pk 'selfie' %}" alt="Your photo" loading="lazy"></a><a href="{% url 'erp:shift_photo' s.check.pk 'screen' %}" target="_blank" rel="noopener"><img src="{% url 'erp:shift_photo' s.check.pk 'screen' %}" alt="Screen photo" loading="lazy"></a></div>
+      <div class="hs">{% if s.check.on_time %}On time{% else %}Late{% endif %} · {{ s.check.submitted_at|date:"h:i A" }}</div>
+      <div class="hr{% if not s.check.all_okay %} bad{% endif %}">{{ s.check.remarks }}</div>
+    {% else %}
+      <div class="hs">{% if s.state == "covered" %}Off — {{ s.cover.cover_by.full_name }} covers{% elif s.state == "now" %}Due now{% elif s.state == "missed" %}Missed{% else %}Opens {{ s.start|date:"h:i A" }}{% endif %}</div>
+    {% endif %}
+    {% for c in s.covering %}<div class="hcov"><span class="mi">swap_horiz</span>Covering {{ c.observer.full_name }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card client-msg-card" id="clients" style="margin-top:16px">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><h2 style="margin:0">Message your clients</h2>
+      <p class="help" style="margin:4px 0 0">Send “{{ default_text }}” to each client's portal <b>at least {{ per_night }} times a night</b> (one message per client per hour) so they can sleep well.</p></div>
+  </div>
+  {% if my_clients %}
+  <form method="post" action="{% url 'erp:client_message' %}">{% csrf_token %}
+    <div class="client-msg-list">
+      {% for c in my_clients %}<label class="cm{% if c.need %} need{% else %} done{% endif %}">
+        <input type="checkbox" name="job" value="{{ c.job.pk }}"{% if c.need and not c.wait_min %} checked{% endif %}{% if c.wait_min or not due %} disabled{% endif %}>
+        <span><b>{{ c.job.subscription.name }}</b><small>{{ c.cameras }} camera{{ c.cameras|pluralize }}{% if c.covering %} · covering {{ c.covering.full_name }}{% endif %}{% if c.last %} · last {{ c.last|date:"h:i A" }}{% endif %}{% if c.wait_min %} · next in {{ c.wait_min }} min{% endif %}</small></span>
+        <span class="cm-count">{{ c.sent }} / {{ per_night }}</span>
+      </label>{% endfor %}
+    </div>
+    <label for="cm-text">Message</label>
+    <input id="cm-text" type="text" name="text" maxlength="300" value="{{ default_text }}">
+    <button class="btn" type="submit" style="margin-top:10px"{% if not due %} disabled{% endif %}><span class="mi">send</span>Send to the ticked clients</button>
+    {% if not due %}<p class="help">Messages can be sent during the night shift only.</p>{% endif %}
+  </form>
+  {% else %}<p class="help">No live clients with you right now.</p>{% endif %}
+</section>
+
+<div class="two-col" style="margin-top:16px">
+  <section class="card">
+    <h2 style="margin-top:0">Cameras you are watching</h2>
+    {% for w in watching %}<p style="margin:6px 0"><span class="mi" style="font-size:18px;vertical-align:-4px;color:var(--muted)">videocam</span> <b>{{ w.client }}</b> · {{ w.cameras }} camera{{ w.cameras|pluralize }}{% if w.for %} <span class="kind tone-blue">covering {{ w.for }}</span>{% endif %}</p>
+    {% empty %}<p class="help">No cameras assigned to you yet.</p>{% endfor %}
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Last 7 nights</h2>
+    <div class="tablewrap"><table>
+      <tr><th>Night of</th><th class="num">Checks</th><th class="num">Late</th><th class="num">Not okay</th></tr>
+      {% for p in past %}<tr><td>{{ p.date|date:"D, d M" }}</td><td class="num">{% if p.done == 8 %}<span class="badge ok">8 / 8</span>{% elif p.done %}<span class="badge low">{{ p.done }} / 8</span>{% else %}<span class="help">0 / 8</span>{% endif %}</td><td class="num">{{ p.late }}</td><td class="num">{{ p.issues }}</td></tr>{% endfor %}
+    </table></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // photo previews
+  document.querySelectorAll(".shot input[type=file]").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      var img = inp.parentNode.querySelector("img"), f = inp.files && inp.files[0];
+      if (!f) { img.hidden = true; return; }
+      img.src = URL.createObjectURL(f); img.hidden = false; inp.parentNode.classList.add("has");
+    });
+  });
+  // status <-> remarks
+  var form = document.getElementById("shift-form");
+  if (form) {
+    var rem = form.querySelector("#sh-remarks");
+    form.addEventListener("change", function (e) {
+      if (e.target.name !== "status") return;
+      if (e.target.value === "issue" && rem.value === "All okay") { rem.value = ""; rem.focus(); }
+      if (e.target.value === "ok" && !rem.value) rem.value = "All okay";
+    });
+    form.addEventListener("submit", function (e) {
+      if (!form.selfie.files.length || !form.screen.files.length) { e.preventDefault(); alert("Take both photos first."); return; }
+      var b = form.querySelector("button[type=submit]"); b.disabled = true; b.textContent = "Sending…";
+    });
+  }
+  // countdown using the server's clock (the phone's clock may be wrong)
+  var clock = document.getElementById("shift-clock"), timer = document.getElementById("shift-timer");
+  if (!clock || !timer) return;
+  var skew = clock.dataset.now * 1000 - Date.now(), ontime = clock.dataset.ontime * 1000, close = clock.dataset.close * 1000;
+  function mmss(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
+  function tick() {
+    var now = Date.now() + skew;
+    if (now >= close) { timer.textContent = "Closed"; timer.className = "shift-timer late"; location.reload(); return; }
+    if (now < ontime) { timer.textContent = mmss(ontime - now) + " left on time"; timer.className = "shift-timer"; }
+    else { timer.textContent = "Late · closes in " + mmss(close - now); timer.className = "shift-timer late"; }
+  }
+  tick(); setInterval(tick, 1000);
+})();
+</script>{% endblock %}

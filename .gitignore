@@ -1,0 +1,27 @@
+# secrets and local data — never commit
+.env
+*.pem
+*.key
+db.sqlite3
+db.sqlite3-*
+media/
+private_media/
+staticfiles/
+cache/
+*.log
+
+# server details (AWS account, distribution, certificates) — kept privately
+deploy/cloudfront-config-*.json
+
+# old static site and local files
+img/
+/index.html
+/logo.jpeg
+/redeye-digiguard-film.mp4
+.claude/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/

@@ -1,0 +1,69 @@
+{% extends "erp/base.html" %}
+{% block title %}Logins &amp; passwords{% endblock %}
+{% block heading %}Logins &amp; passwords{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Logins &amp; passwords</h1>
+    <p class="sub" style="margin:0">Every staff login and client portal login. Everyone starts with the first password <b>{{ default_password }}</b> and must set their own at the first login; after that only you (Super Admin) can reset it.</p></div>
+  {% if kind == "staff" %}<a class="btn" href="{% url 'erp:staff_new' %}"><span class="mi">person_add</span>New staff login</a>{% endif %}
+</div>
+
+<nav class="hr-tabs" aria-label="Logins">
+  <a href="?kind=staff"{% if kind == "staff" %} class="on"{% endif %}><span class="mi">badge</span>Staff<b>{{ counts.staff }}</b></a>
+  <a href="?kind=client"{% if kind == "client" %} class="on"{% endif %}><span class="mi">storefront</span>Clients<b>{{ counts.client }}</b></a>
+  {% if counts.blocked %}<a href="?kind={{ kind }}&amp;status=blocked"><span class="mi">block</span>Blocked<b class="hot">{{ counts.blocked }}</b></a>{% endif %}
+</nav>
+
+{% if kind == "client" and missing %}
+<form class="msg info" method="post" action="{% url 'erp:client_logins_create' %}">{% csrf_token %}<span class="mi">info</span>
+  <div>{{ missing }} client{{ missing|pluralize }} with a Subscription form {{ missing|pluralize:"has,have" }} no portal login yet (made automatically at their first login).
+    <button class="btn ghost sm" type="submit" style="margin-left:8px">Create them now</button></div></form>
+{% endif %}
+
+<form class="card filters" method="get"><input type="hidden" name="kind" value="{{ kind }}">
+  <div><label for="l-q">Search</label><input id="l-q" type="search" name="q" value="{{ q }}" placeholder="Name, mobile{% if kind == 'staff' %}, code{% endif %}, email"></div>
+  {% if kind == "staff" %}<div><label for="l-r">Role</label><select id="l-r" name="role"><option value="">All roles</option>{% for r in roles %}<option value="{{ r.pk }}"{% if role == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>{% endif %}
+  <div><label for="l-s">Status</label><select id="l-s" name="status">
+    <option value="">Any</option>
+    <option value="active"{% if status == "active" %} selected{% endif %}>Active</option>
+    <option value="first"{% if status == "first" %} selected{% endif %}>Still on the first password</option>
+    <option value="blocked"{% if status == "blocked" %} selected{% endif %}>Blocked</option>
+    <option value="inactive"{% if status == "inactive" %} selected{% endif %}>Deactivated</option></select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Filter</button>{% if q or status or role %}<a class="btn ghost" href="?kind={{ kind }}">Clear</a>{% endif %}</div>
+</form>
+
+{% if page.object_list %}
+<div class="tablewrap logins-table"><table>
+  <tr><th>{% if kind == "staff" %}Staff member{% else %}Client{% endif %}</th><th>Login (mobile)</th><th>Status</th><th>Last login</th><th>Actions</th></tr>
+  {% for o in page.object_list %}<tr>
+    <td>{% if kind == "staff" %}<b>{{ o.full_name }}</b><div class="help">{{ o.code }} · {{ o.role.name }}</div>
+        {% else %}<b>{{ o.name }}</b><div class="help">{{ o.email|default:"no email" }}</div>{% endif %}</td>
+    <td>{{ o.mobile }}</td>
+    <td><span class="kind tone-{{ o.state.1 }}">{{ o.state.0 }}</span>{% if o.login_blocked and o.blocked_reason %}<div class="help">{{ o.blocked_reason }}</div>{% endif %}</td>
+    <td class="help">{{ o.user.last_login|date:"d M Y, h:i A"|default:"Never" }}</td>
+    <td class="login-actions">
+      <a class="btn ghost sm" href="{% if kind == 'staff' %}{% url 'erp:staff_detail' o.pk %}{% else %}{% url 'erp:client_login_edit' o.pk %}{% endif %}"><span class="mi">edit</span>Edit</a>
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'reset' %}" onsubmit="return confirm('Reset the password of {{ o|escapejs }} to {{ default_password }}?')">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset password</button></form>
+      {% if o.login_blocked %}
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'unblock' %}">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">lock_open</span>Unblock</button></form>
+      {% else %}
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'block' %}" onsubmit="var r=prompt('Block this login? Reason (optional):','');if(r===null)return false;this.reason.value=r;return true;">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><input type="hidden" name="reason"><button class="btn ghost sm" type="submit" style="color:var(--warn)"><span class="mi">block</span>Block login</button></form>
+      {% endif %}
+      {% if o.user.is_active %}
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'deactivate' %}" onsubmit="return confirm('Deactivate this account?')">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit" style="color:var(--bad)"><span class="mi">person_off</span>Deactivate</button></form>
+      {% else %}
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'activate' %}">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">how_to_reg</span>Activate</button></form>
+      {% endif %}
+    </td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?kind={{ kind }}&amp;q={{ q|urlencode }}&amp;status={{ status }}&amp;page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?kind={{ kind }}&amp;q={{ q|urlencode }}&amp;status={{ status }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">manage_accounts</span>No logins match.</div>
+{% endif %}
+<p class="help"><b>Block login</b> stops the person logging in (they are signed out at once) but keeps the account, its work and data — for example while something is checked. <b>Deactivate</b> closes the account (staff who left, a client whose service ended); a deactivated CCTV Observer gets no new cameras.</p>
+{% endblock %}

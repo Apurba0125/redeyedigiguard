@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>Page expired · RedEye Digi Guard</title>
+</head>
+<body>
+<main style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="max-width:460px;width:100%;text-align:center">
+    <span class="mi" style="font-size:44px;color:#257de0">refresh</span>
+    <h1 style="margin:8px 0 6px">Page expired</h1>
+    <p class="sub">{{ message }}</p>
+    <p class="help">Nothing was saved. If you are switching between staff logins, use a private window for the second login.</p>
+    <div class="row" style="justify-content:center;gap:10px;margin-top:16px">
+      <a class="btn" href="{{ back }}"><span class="mi">arrow_back</span>Go back and reload</a>
+      <a class="btn ghost" href="{{ home }}">Home</a>
+    </div>
+  </div>
+</main>
+</body>
+</html>

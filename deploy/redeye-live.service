@@ -1,0 +1,22 @@
+# Live stream: the MediaMTX streaming server (free, open source) next to the Django app.
+# Settings: /etc/mediamtx/redeye.yml (written by `manage.py live_config` in server-setup.sh).
+# The browsers reach it through nginx (/live-hls/, /live-rtc/); the camera picture arrives on port 8189 (UDP/TCP).
+[Unit]
+Description=RedEye Digi Guard live stream (MediaMTX)
+After=network-online.target redeye.service
+Wants=network-online.target
+
+[Service]
+User=redeye
+Group=redeye
+WorkingDirectory=/etc/mediamtx
+ExecStart=/usr/local/bin/mediamtx /etc/mediamtx/redeye.yml
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

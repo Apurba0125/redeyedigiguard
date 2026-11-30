@@ -1,0 +1,33 @@
+{% extends "erp/base.html" %}{% load static erp_static %}
+{% block title %}{% if emp %}Edit {{ emp.full_name }}{% else %}Add employee{% endif %} · HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:hr_list' %}">HR Section</a><span class="mi">chevron_right</span>{% if emp %}<a href="{% url 'erp:hr_detail' emp.pk %}">{{ emp.full_name }}</a><span class="mi">chevron_right</span>Edit{% else %}Add employee{% endif %}</nav>
+<div class="page-head">
+  <div><h1>{% if emp %}Edit {{ emp.full_name }} <span class="badge">{{ emp.code }}</span>{% else %}Add employee{% endif %}</h1>
+    <p class="sub" style="margin:0">{% if emp %}Update the record and documents.{% else %}The executive code (REDG-EMP-FIRSTNAME-number) is created automatically when you save.{% endif %} Fields marked <span class="req">*</span> are required.</p></div>
+</div>
+
+{% if application %}<div class="msg info"><span class="mi">inbox</span><div>Filled in from the job application of <a href="{% url 'erp:job_application' application.pk %}">{{ application.name }}</a> ({{ application.position }}). Their police station on the form was “{{ application.police_station }}” — choose it from the list. When you save, the application is marked <b>Done</b>.</div></div>{% endif %}
+<form class="hr-form" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
+  <div class="hr-sections">
+  {% for title, icon, rows in sections %}
+    <section class="card hr-sec" id="sec-{{ forloop.counter }}">
+      <h2><span class="chip"><span class="mi">{{ icon }}</span></span>{{ title }}</h2>
+      {% for row in rows %}<div class="hr-row{% if row|length > 1 %} two{% endif %}">
+        {% for f in row %}{% include "erp/_hr_field.html" %}{% endfor %}
+      </div>{% endfor %}
+    </section>
+  {% endfor %}
+  </div>
+  <div class="savebar">
+    <a class="btn ghost" href="{% if emp %}{% url 'erp:hr_detail' emp.pk %}{% else %}{% url 'erp:hr_list' %}{% endif %}">Cancel</a>
+    <button class="btn" type="submit"><span class="mi">save</span>{% if emp %}Save changes{% else %}Save employee{% endif %}</button>
+  </div>
+</form>
+{{ police_map|json_script:"police-map" }}
+{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/hr.js' %}" defer></script>{% endblock %}

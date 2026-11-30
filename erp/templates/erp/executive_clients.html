@@ -1,0 +1,31 @@
+{% extends "erp/base.html" %}
+{% block title %}{{ name.0 }} · clients{% endblock %}
+{% block content %}
+<h1>{{ name.0 }} <span class="badge">{{ code }}</span> <span class="help" style="font-weight:400">· {{ total }} client{{ total|pluralize }}</span></h1>
+<form class="card filters" method="get">
+  <div><label for="e-from">From</label><input id="e-from" type="date" name="from" value="{{ f.from }}"></div>
+  <div><label for="e-to">To</label><input id="e-to" type="date" name="to" value="{{ f.to }}"></div>
+  <div class="row"><button class="btn" type="submit">Filter</button>
+    {% if office %}<a class="btn ghost" href="?from={{ f.from }}&amp;to={{ f.to }}&amp;export=csv">Download CSV</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Received</th><th>Client (Subscription form)</th><th>Address</th><th>Plan / cameras</th>{% if pay %}<th>Amount (₹)</th>{% endif %}<th>Status</th></tr>
+  {% for s in page.object_list %}<tr>
+    <td>{{ s.created_at|date:"d M Y" }}<div class="help">{{ s.created_at|date:"h:i A" }}</div></td>
+    <td>{% if s.erp_job %}<a href="{% url 'erp:client_detail' s.erp_job.pk %}"><b>{{ s.name }}</b></a>{% else %}<b>{{ s.name }}</b>{% endif %}
+      <div class="help">{{ s.phone }}{% if s.email %} · {{ s.email }}{% endif %}<br>{{ s.property_type }}</div></td>
+    <td>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<div class="help">{{ s.landmark }} · PIN {{ s.pin_code }} · PS {{ s.police_station }}</div></td>
+    <td>{{ s.plan }}<div class="help">{{ s.camera_count }} camera{{ s.camera_count|pluralize }} · {{ s.asset_type|truncatechars:40 }}</div></td>
+    {% if pay %}<td>{{ s.amount }} + {{ s.asset_amount }}</td>{% endif %}
+    <td>{% if s.erp_job %}<span class="badge {% if s.erp_job.status == 'live' %}ok{% elif s.erp_job.status == 'payment_rejected' %}off{% else %}low{% endif %}" style="white-space:normal">{{ s.erp_job.get_status_display }}</span>{% else %}<span class="help">Before the ERP</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?from={{ f.from }}&amp;to={{ f.to }}&amp;page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?from={{ f.from }}&amp;to={{ f.to }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}<div class="card help">No clients for these dates.</div>{% endif %}
+<a class="btn ghost" href="{% url 'erp:executive_sales' %}">‹ Sales by executive</a>
+{% endblock %}

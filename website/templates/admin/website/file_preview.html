@@ -1,0 +1,69 @@
+{% extends "admin/base_site.html" %}
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .fp-bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;
+    padding:16px 18px;border:1px solid var(--hairline-color);border-radius:8px;background:var(--darkened-bg);margin:0 0 18px}
+  .fp-name{font-size:1.05rem;font-weight:600;color:var(--body-fg);word-break:break-all}
+  .fp-meta{color:var(--body-quiet-color);font-size:.85rem;margin-top:4px}
+  .fp-meta a{font-weight:600}
+  .fp-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .fp-btn{display:inline-block;padding:10px 18px;border-radius:6px;font-weight:600;font-size:.9rem;
+    background:var(--button-bg);color:var(--button-fg)!important;text-decoration:none!important}
+  .fp-btn:hover{background:var(--button-hover-bg)}
+  .fp-btn.ghost{background:transparent;color:var(--link-fg)!important;border:1px solid var(--hairline-color)}
+  .fp-view{border:1px solid var(--hairline-color);border-radius:8px;background:var(--body-bg);overflow:hidden}
+  .fp-view img{display:block;max-width:100%;max-height:80vh;margin:0 auto}
+  .fp-view iframe{display:block;width:100%;height:82vh;border:0}
+  .fp-view video{display:block;width:100%;max-height:80vh;background:#000}
+  .fp-text{white-space:pre-wrap;font:14px/1.6 system-ui,Segoe UI,Arial,sans-serif;padding:22px 26px;margin:0;max-height:78vh;overflow:auto}
+  .fp-empty{padding:48px 20px;text-align:center;color:var(--body-quiet-color)}
+  .fp-empty strong{display:block;font-size:1.05rem;color:var(--body-fg);margin-bottom:6px}
+  .fp-note{color:var(--body-quiet-color);font-size:.8rem;margin:8px 0 14px}
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a>
+  {% if info.owner_url %}&rsaquo; <a href="{{ info.owner_url }}">{{ info.owner }}</a>{% endif %}
+  &rsaquo; File preview
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <div class="fp-bar">
+    <div>
+      <div class="fp-name">{{ info.name }}</div>
+      <div class="fp-meta">
+        {{ ext }} · {{ size }} · uploaded {{ modified|date:"d M Y, H:i" }}
+        {% if private %} · <span title="Only logged-in staff can open this file">Private file</span>{% endif %}
+        {% if info.owner_url %}<br>Belongs to <a href="{{ info.owner_url }}">{{ info.owner }}</a>{% endif %}
+      </div>
+    </div>
+    <div class="fp-actions">
+      <a class="fp-btn" href="{{ download_url }}">Download</a>
+      {% if info.owner_url %}<a class="fp-btn ghost" href="{{ info.owner_url }}">Back to record</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="fp-view">
+    {% if kind == "image" %}
+      <img src="{{ file_url }}" alt="{{ info.name }}">
+    {% elif kind == "pdf" %}
+      <iframe src="{{ file_url }}" title="{{ info.name }}"></iframe>
+    {% elif kind == "video" %}
+      <video src="{{ file_url }}" controls preload="metadata"></video>
+    {% elif kind == "docx" and docx_text %}
+      <pre class="fp-text">{{ docx_text }}</pre>
+    {% elif kind == "docx" %}
+      <div class="fp-empty"><strong>This Word file has no readable text.</strong>Use Download to open it in Word.</div>
+    {% else %}
+      <div class="fp-empty"><strong>No preview for {{ ext }} files.</strong>Use Download to open it on your computer.</div>
+    {% endif %}
+  </div>
+  {% if kind == "docx" %}<p class="fp-note">Text-only preview of the Word file — formatting and pictures are shown after download.</p>{% endif %}
+</div>
+{% endblock %}

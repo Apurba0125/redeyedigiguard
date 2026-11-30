@@ -1,0 +1,67 @@
+{% extends "erp/base.html" %}
+{% block title %}Vendors{% endblock %}
+{% block heading %}Vendors{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Vendors</h1>
+    <p class="sub" style="margin:0">Firms the Manager can order material, installation or manpower from — with the districts and areas they serve.</p></div>
+  <a class="btn" href="{% url 'erp:vendor_new' %}"><span class="mi">add</span>Add vendor</a>
+</div>
+
+<div class="grid" style="margin-bottom:16px">
+  <a class="tile t-blue" href="?status=active"><div class="top"><span class="chip"><span class="mi">local_shipping</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.active }}</div><div class="l">Active vendors</div></a>
+  <a class="tile t-teal" href="?kind=supplies_material"><div class="top"><span class="chip"><span class="mi">inventory_2</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.material }}</div><div class="l">Supply CCTV material</div></a>
+  <a class="tile t-amber" href="?kind=does_installation"><div class="top"><span class="chip"><span class="mi">construction</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.install }}</div><div class="l">Do installation</div></a>
+  <a class="tile t-violet" href="?kind=supplies_manpower"><div class="top"><span class="chip"><span class="mi">group</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.manpower }}</div><div class="l">Supply manpower</div></a>
+  <a class="tile {% if totals.no_email %}t-red{% else %}t-green zero{% endif %}" href="?email=missing"><div class="top"><span class="chip"><span class="mi">{% if totals.no_email %}mail_off{% else %}mark_email_read{% endif %}</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.no_email }}</div><div class="l">{% if totals.no_email %}Need an email (no proposals){% else %}All have an email{% endif %}</div></a>
+</div>
+{% if email == "missing" %}<div class="msg warning"><span class="mi">mail</span><div>These active vendors supply material or installation but have <b>no email</b>, so the Manager cannot send them a proposal. Open each one and add the email.</div></div>{% endif %}
+
+<form class="card filters" method="get">
+  <div><label for="v-q">Search</label><input id="v-q" type="search" name="q" value="{{ q }}" placeholder="Firm, mobile, email, town, police station or PIN"></div>
+  {% if email %}<input type="hidden" name="email" value="{{ email }}">{% endif %}
+  <div><label for="v-d">District</label><select id="v-d" name="district"><option value="">All districts</option>
+    {% for d in districts %}<option value="{{ d.pk }}"{% if district == d.pk|stringformat:"d" %} selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div><label for="v-k">Supplies</label><select id="v-k" name="kind"><option value="">Anything</option>
+    <option value="supplies_material"{% if kind == "supplies_material" %} selected{% endif %}>CCTV material</option>
+    <option value="does_installation"{% if kind == "does_installation" %} selected{% endif %}>Installation</option>
+    <option value="supplies_manpower"{% if kind == "supplies_manpower" %} selected{% endif %}>Manpower</option></select></div>
+  <div><label for="v-s">Status</label><select id="v-s" name="status">
+    <option value="active"{% if status == "active" %} selected{% endif %}>Active ({{ totals.active }})</option>
+    <option value="off"{% if status == "off" %} selected{% endif %}>Off ({{ totals.off }})</option>
+    <option value="all"{% if status == "all" %} selected{% endif %}>All</option></select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Filter</button>{% if q or district or kind or email or status != "active" %}<a class="btn ghost" href="?">Clear</a>{% endif %}</div>
+</form>
+
+{% if vendors %}
+<div class="job-grid">
+{% for v in vendors %}
+  <article class="card job-card{% if not v.is_active %} hidden-job{% endif %}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+      <div style="min-width:0"><h2><a href="{% url 'erp:vendor_edit' v.pk %}">{{ v.name }}</a></h2>
+        <div class="help" style="margin:2px 0 0">{{ v.contact_person|default:"—" }}</div></div>
+      {% if v.is_active %}<span class="badge ok">Active</span>{% else %}<span class="badge off">Off</span>{% endif %}
+    </div>
+    <div class="job-tags">
+      {% if v.supplies_material %}<span class="kind tone-teal">CCTV material</span>{% endif %}
+      {% if v.does_installation %}<span class="kind tone-amber">Installation</span>{% endif %}
+      {% if v.supplies_manpower %}<span class="kind tone-violet">Manpower</span>{% endif %}
+    </div>
+    <dl class="job-meta">
+      <div><dt><span class="mi">mail</span>Email</dt><dd>{% if v.email %}<a href="mailto:{{ v.email }}" style="overflow-wrap:anywhere">{{ v.email }}</a>{% elif v.supplies_material or v.does_installation %}<a class="kind tone-red" href="{% url 'erp:vendor_edit' v.pk %}#id_email" title="Needed to send proposals">No email — add it</a>{% else %}<span class="help" style="margin:0">—</span>{% endif %}</dd></div>
+      <div><dt><span class="mi">map</span>Districts</dt><dd>{% for d in v.districts.all %}{{ d.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd></div>
+      <div style="align-items:flex-start"><dt><span class="mi">location_on</span>Areas</dt><dd>{% with groups=v.area_groups %}{% if groups %}<span class="area-chips grouped">{% for label, icon, values in groups %}<span class="grp" title="{{ label }}"><span class="mi" aria-label="{{ label }}">{{ icon }}</span>{% for a in values %}<span class="{% if icon == 'pin_drop' %}pin{% elif icon == 'local_police' %}ps{% endif %}">{{ a }}</span>{% endfor %}</span>{% endfor %}</span>{% else %}<span class="help" style="margin:0">Not added yet</span>{% endif %}{% endwith %}</dd></div>
+    </dl>
+    <div class="job-foot">
+      <a class="job-apps" href="tel:{{ v.mobile }}"><span class="mi">call</span>{{ v.mobile }}</a>
+      <span class="job-apps"><span class="mi">construction</span><b>{{ v.n_jobs }}</b> job{{ v.n_jobs|pluralize }}</span>
+      <span class="sp"></span>
+      <a class="btn ghost sm" href="{% url 'erp:vendor_edit' v.pk %}"><span class="mi">edit</span>Edit</a>
+    </div>
+  </article>
+{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="mi">local_shipping</span>{% if email %}Every active vendor that supplies material or installation has an email.{% elif q or district or kind or status != "active" %}No vendors match these filters.{% else %}No vendors yet. <a href="{% url 'erp:vendor_new' %}">Add the vendors the Manager can order from</a>.{% endif %}</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% autoescape off %}Dear {{ v.contact_person|default:v.name }},
+
+Your proposal {{ p.ref }} has been approved. Please proceed with the supply and installation. The work order is attached (PDF).
+
+Work order no.: {{ ref }}
+Client:         {{ sub.name }}, {{ sub.phone }}
+Site address:   {{ address }}
+System:         {{ system }}
+{% if complete_by %}Install by:     {{ complete_by }}{% if sub.delivery_time %} ({{ sub.delivery_time }}){% endif %}
+{% endif %}Agreed total:   Rs. {{ total }} (with GST)
+
+Please call the client before you visit and carry this work order. Our Accounts team will release your payment for the agreed amount and email you the payment advice.
+
+Warm regards,
+Operations & Purchase Team
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

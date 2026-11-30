@@ -1,0 +1,19 @@
+{% autoescape off %}Dear {{ a.name }},
+
+Thank you for accepting our offer. We are happy to confirm your appointment as {{ rec.designation }}. Your joining letter is attached (PDF).
+
+Joining date:   {{ joining }}
+Reporting time: {{ time }}
+Report at:      {{ rec.reporting_address }}
+{% if documents %}
+Please bring these on your joining day:
+{% for d in documents %}  - {{ d }}
+{% endfor %}{% endif %}
+We look forward to seeing you. For any question, call {{ cfg.contact_phone }} or reply to this email.
+
+Warm regards,
+HR Team
+{{ cfg.company_name }}
+{{ cfg.office_address }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }} | www.redeyedigiguard.com
+{% endautoescape %}

@@ -1,0 +1,31 @@
+{% load erp_hr %}<div class="hf hf-{{ f.name }}{% if f.errors %} has-err{% endif %}" data-field="{{ f.name }}">
+{% if f.name in documents %}{% with d=documents|get_item:f.name current=f.value %}
+  <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="req">*</span>{% endif %}</label>
+  <div class="upload{% if current %} has-file{% endif %}">
+    {% if current and f.name == "photo" and emp %}<img class="up-photo" src="{% url 'erp:hr_file' emp.pk 'photo' %}" alt="Current photo">
+    {% else %}<span class="up-ic"><span class="mi">{% if current %}task{% else %}{{ d.1 }}{% endif %}</span></span>{% endif %}
+    <div class="up-body">
+      {% if current and emp %}<div class="up-now"><span class="badge ok"><span class="mi" style="font-size:15px">check_circle</span>Uploaded</span>
+        <a href="{% url 'erp:hr_file' emp.pk f.name %}" target="_blank" rel="noopener">View</a></div>
+        <div class="help" style="margin:2px 0 6px">Choose a new file only to replace it.</div>{% endif %}
+      {{ f }}
+      <div class="up-chosen help" aria-live="polite"></div>
+      {% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}
+      {% if current and not f.field.required and emp %}<label class="inline"><input type="checkbox" name="{{ f.html_name }}-remove" value="1"> Remove this file</label>{% endif %}
+    </div>
+  </div>
+{% endwith %}
+{% elif f.name == "is_active" %}
+  <label class="switch" for="{{ f.id_for_label }}">{{ f }}<span><b>Active employee</b><small>{{ f.help_text }} The executive code is shown in the Subscription form while active.</small></span></label>
+{% elif f.name == "has_experience" or f.name == "police_verification_status" %}
+  <span class="lbl">{{ f.label }}{% if f.field.required %} <span class="req">*</span>{% endif %}</span>
+  <div class="radios{% if f.name == 'has_experience' %} two{% endif %}">{{ f }}</div>
+  {% if f.name == "police_verification_status" %}<div class="help">Mandatory for CCTV Monitoring Executive: upload it now, or choose “Will submit within 1 month” — the due date is set automatically{% if emp.police_verification_due %} (now due {{ emp.police_verification_due|date:"d M Y" }}){% endif %}.</div>{% endif %}
+{% else %}
+  <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="req">*</span>{% endif %}</label>
+  {{ f }}
+  {% if f.help_text and f.name != "police_station" %}<div class="help">{{ f.help_text }}</div>{% endif %}
+  {% if f.name == "police_station" %}<div class="help">Choose the district first; only its police stations are listed.</div>{% endif %}
+{% endif %}
+{{ f.errors }}
+</div>

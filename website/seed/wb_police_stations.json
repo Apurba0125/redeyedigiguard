@@ -1,0 +1,892 @@
+{
+ "_source": {
+  "west_bengal_police": "https://wbpolice.gov.in/WBP/common/WBP_SubUnit_List.aspx?IsKYP=True (Know Your Police Station/Unit; Commissionerates + Districts, type 'Police Station')",
+  "kolkata_police": "https://kolkatapolice.gov.in/wp-json/wp/v2/policestation (official Kolkata Police site)",
+  "retrieved": "2026-11-19",
+  "excluded": "Cyber crime, women and traffic units (not territorial); GRP railway police stations"
+ },
+ "districts": [
+  "Alipurduar",
+  "Bankura",
+  "Birbhum",
+  "Cooch Behar",
+  "Dakshin Dinajpur",
+  "Darjeeling",
+  "Hooghly",
+  "Howrah",
+  "Jalpaiguri",
+  "Jhargram",
+  "Kalimpong",
+  "Kolkata",
+  "Malda",
+  "Murshidabad",
+  "Nadia",
+  "North 24 Parganas",
+  "Paschim Bardhaman",
+  "Paschim Medinipur",
+  "Purba Bardhaman",
+  "Purba Medinipur",
+  "Purulia",
+  "South 24 Parganas",
+  "Uttar Dinajpur"
+ ],
+ "units": [
+  {
+   "unit": "Asansol-Durgapur Police Commissionerate",
+   "source_unit": "Asansol-Durgapur Police Commissionerate",
+   "districts": [
+    "Paschim Bardhaman",
+    "Purba Bardhaman"
+   ],
+   "stations": [
+    "Andal PS",
+    "Asansol North PS",
+    "Asansol South PS",
+    "Barabani PS",
+    "Budbud PS",
+    "Chittaranjan PS",
+    "Coke Oven PS",
+    "Durgapur PS",
+    "Faridpur PS",
+    "Hirapur PS",
+    "Jamuria PS",
+    "Kanksa PS",
+    "Kulti PS",
+    "Lauda(Faridpur) PS",
+    "New Town Ship PS",
+    "Pandabeswar PS",
+    "Raniganj PS",
+    "Salanpur PS"
+   ]
+  },
+  {
+   "unit": "Barrackpore Police Commissionerate",
+   "source_unit": "Barrackpore Police Commissionerate",
+   "districts": [
+    "North 24 Parganas"
+   ],
+   "stations": [
+    "Baranagar PS",
+    "Barrackpore PS",
+    "Basudebpur PS",
+    "Belghoria PS",
+    "Bhatpara PS",
+    "Bizpore PS",
+    "Dakshinewar PS",
+    "Dumdum PS",
+    "Ghola PS",
+    "Halisahar PS",
+    "Jagaddal PS",
+    "Jetia PS",
+    "Kamarhati PS",
+    "Khardah PS",
+    "Mohanpur PS",
+    "Nagerbazar PS",
+    "Naihati PS",
+    "New Barrackpore PS",
+    "Nimta PS",
+    "Noapara PS",
+    "Rahara PS",
+    "Shibdaspur PS",
+    "Titagarh PS"
+   ]
+  },
+  {
+   "unit": "Bidhannagar Police Commissionerate",
+   "source_unit": "Bidhannagar Police Commissionerate",
+   "districts": [
+    "North 24 Parganas"
+   ],
+   "stations": [
+    "Airport PS",
+    "Baguiati PS",
+    "Bidhannagor East PS",
+    "Bidhannagor North PS",
+    "Bidhannagor South PS",
+    "Eco Park PS",
+    "Electronic Complex PS",
+    "Lake Town PS",
+    "Narayanpur PS",
+    "New Town PS",
+    "NSCBI Airport PS",
+    "Rajarhat PS",
+    "Technocity PS"
+   ]
+  },
+  {
+   "unit": "Chandannagar Police Commissionerate",
+   "source_unit": "Chandannagar Police Commissionerate",
+   "districts": [
+    "Hooghly"
+   ],
+   "stations": [
+    "Bhadreswar PS",
+    "Chandernagore PS",
+    "Chinsurah PS",
+    "Dankuni PS",
+    "Rishra PS",
+    "Serampore PS",
+    "Uttarpara PS"
+   ]
+  },
+  {
+   "unit": "Howrah Police Commissionerate",
+   "source_unit": "Howrah Police Commissionerate",
+   "districts": [
+    "Howrah"
+   ],
+   "stations": [
+    "A.J.C. Bose Botanic Garden PS",
+    "Bally PS",
+    "Bantra PS",
+    "Belur PS",
+    "Chatterjeehat PS",
+    "Dasnagar PS",
+    "Domjur PS",
+    "Golabari PS",
+    "Howrah PS",
+    "Jagacha PS",
+    "Liluah PS",
+    "Mallipanchghora PS",
+    "Nischinda PS",
+    "Sankrail PS",
+    "Santragachi PS",
+    "Shibpur PS"
+   ]
+  },
+  {
+   "unit": "Siliguri Police Commissionerate",
+   "source_unit": "Siliguri Police Commissionerate",
+   "districts": [
+    "Darjeeling",
+    "Jalpaiguri"
+   ],
+   "stations": [
+    "Bagdogra PS",
+    "Bhaktinagar PS",
+    "Matigara PS",
+    "New Jalpaiguri PS",
+    "Pradhannagar PS",
+    "Siliguri PS"
+   ]
+  },
+  {
+   "unit": "Alipurduar Police District",
+   "source_unit": "Alipurduar",
+   "districts": [
+    "Alipurduar"
+   ],
+   "stations": [
+    "Alipurduar PS",
+    "Birpara PS",
+    "Falakata PS",
+    "Jaigaon PS",
+    "Kalchini PS",
+    "Kumargam PS",
+    "Madarihat PS",
+    "Samuktala PS"
+   ]
+  },
+  {
+   "unit": "Bangaon Police District",
+   "source_unit": "Bangaon Police District",
+   "districts": [
+    "North 24 Parganas"
+   ],
+   "stations": [
+    "Bagdah PS",
+    "Bongaon PS",
+    "Gaighata PS",
+    "Gopalnagar PS",
+    "Petrapole PS"
+   ]
+  },
+  {
+   "unit": "Bankura Police District",
+   "source_unit": "Bankura",
+   "districts": [
+    "Bankura"
+   ],
+   "stations": [
+    "Bankura PS",
+    "Barikul PS",
+    "Barjora PS",
+    "Beliatore PS",
+    "Bishnupur PS",
+    "Chhatna PS",
+    "Gangajalghati PS",
+    "Hirbandh PS",
+    "Indpur PS",
+    "Indus PS",
+    "Joypur PS",
+    "Khatra PS",
+    "Kotulpur PS",
+    "Mejia PS",
+    "Onda PS",
+    "Patrasayer PS",
+    "Raipur PS",
+    "Ranibandh PS",
+    "Saltora PS",
+    "Saranga PS",
+    "Simlapal PS",
+    "Sonamukhi PS",
+    "Taldangra PS"
+   ]
+  },
+  {
+   "unit": "Barasat Police District",
+   "source_unit": "Barasat Police District",
+   "districts": [
+    "North 24 Parganas"
+   ],
+   "stations": [
+    "Amdanga PS",
+    "Ashokenagar PS",
+    "Barasat PS",
+    "Deganga PS",
+    "Duttapukur PS",
+    "Gobardanga PS",
+    "Habra PS",
+    "Madhyamgram PS",
+    "Shasan PS"
+   ]
+  },
+  {
+   "unit": "Baruipur Police District",
+   "source_unit": "Baruipur Police District",
+   "districts": [
+    "South 24 Parganas"
+   ],
+   "stations": [
+    "Bakultala PS",
+    "Baruipur PS",
+    "Basanti PS",
+    "Bhangore PS",
+    "Canning PS",
+    "Gosaba PS",
+    "Jharkhali Coastal PS",
+    "Jibantala PS",
+    "Joynagar PS",
+    "Kashipur PS",
+    "Kultali PS",
+    "Maipith Coastal PS",
+    "Narendrapur PS",
+    "Sonarpur PS",
+    "Sundarban Haldibari Coastal PS"
+   ]
+  },
+  {
+   "unit": "Basirhat Police District",
+   "source_unit": "Basirhat Police District",
+   "districts": [
+    "North 24 Parganas"
+   ],
+   "stations": [
+    "Baduria PS",
+    "Basirhat PS",
+    "Haroa PS",
+    "Hasnabad PS",
+    "Hemnagar Coastal PS",
+    "Hingalganj PS",
+    "Matia PS",
+    "Minakhan PS",
+    "Nazat PS",
+    "Sandeshkhali PS",
+    "Swarupnagar PS"
+   ]
+  },
+  {
+   "unit": "Birbhum Police District",
+   "source_unit": "Birbhum",
+   "districts": [
+    "Birbhum"
+   ],
+   "stations": [
+    "Bolpur PS",
+    "Chandrapur PS",
+    "Dubrajpur PS",
+    "Illambazar PS",
+    "Kankartala PS",
+    "Khayrasole PS",
+    "Kirnahar PS",
+    "Labpur PS",
+    "Lokpur PS",
+    "Mallarpur PS",
+    "Mayureswar PS",
+    "MD Bazar PS",
+    "Moregram PS",
+    "Murarai PS",
+    "Nalhati PS",
+    "Nanoor PS",
+    "Paikar PS",
+    "Panrui PS",
+    "Rajnagar PS",
+    "Rampurhat PS",
+    "Sadaipur PS",
+    "Sainthia PS",
+    "Shantiniketan PS",
+    "Suri PS",
+    "Tarapith PS"
+   ]
+  },
+  {
+   "unit": "Cooch Behar Police District",
+   "source_unit": "Coochbehar",
+   "districts": [
+    "Cooch Behar"
+   ],
+   "stations": [
+    "Baxirhat PS",
+    "Dinhata PS",
+    "Ghogshadanga PS",
+    "Haldibari PS",
+    "kotwali PS",
+    "Kuchlibari PS",
+    "Mathabhanga PS",
+    "Mekhliganj PS",
+    "Pundibari PS",
+    "Sahebganj PS",
+    "Sitai PS",
+    "Sitalkuchi PS",
+    "Tufanganj PS"
+   ]
+  },
+  {
+   "unit": "Dakshin Dinajpur Police District",
+   "source_unit": "Dakshin Dinajpur",
+   "districts": [
+    "Dakshin Dinajpur"
+   ],
+   "stations": [
+    "Balurghat PS",
+    "Bansihari PS",
+    "Gangarampur PS",
+    "Harirampur PS",
+    "Hili PS",
+    "Kumarganj PS",
+    "Kushmandi PS",
+    "Patiram PS",
+    "Tapan PS"
+   ]
+  },
+  {
+   "unit": "Darjeeling Police District",
+   "source_unit": "Darjeeling",
+   "districts": [
+    "Darjeeling"
+   ],
+   "stations": [
+    "Darjeeling PS",
+    "Darjeeling Sadar PS",
+    "Jorebunglow PS",
+    "Khoribari PS",
+    "Kurseong PS",
+    "Lodhaoma PS",
+    "Mirik PS",
+    "Naxalbari PS",
+    "Phansidewa PS",
+    "Pulbazar PS",
+    "Rangli Rangliot PS",
+    "Sukhiapokhri PS"
+   ]
+  },
+  {
+   "unit": "Diamond Harbour Police District",
+   "source_unit": "Diamond Harbour Police District",
+   "districts": [
+    "South 24 Parganas"
+   ],
+   "stations": [
+    "Bishnupur PS",
+    "Budge Budge PS",
+    "Diamond Harbour PS",
+    "Falta PS",
+    "Kalitala PS",
+    "Magrahat PS",
+    "Maheshtala PS",
+    "Nodakhali PS",
+    "Parulia Coastal PS",
+    "Pujali PS",
+    "Rabindranagar PS",
+    "Ramnagar PS",
+    "Usthi PS"
+   ]
+  },
+  {
+   "unit": "Hooghly Rural Police District",
+   "source_unit": "Hooghly Rural",
+   "districts": [
+    "Hooghly"
+   ],
+   "stations": [
+    "Arambagh PS",
+    "Balagarh PS",
+    "Chanditala PS",
+    "Dadpur PS",
+    "Dhaniakhali PS",
+    "Goghat PS",
+    "Gurap PS",
+    "Haripal PS",
+    "Jangipara PS",
+    "Khanakul PS",
+    "Mogra PS",
+    "Pandua PS",
+    "Polba PS",
+    "Pursurah PS",
+    "Singur PS",
+    "Tarakeswar PS"
+   ]
+  },
+  {
+   "unit": "Howrah Rural Police District",
+   "source_unit": "Howrah Rural",
+   "districts": [
+    "Howrah"
+   ],
+   "stations": [
+    "Amta PS",
+    "Bagnan PS",
+    "Bauria PS",
+    "Jagatballavpur PS",
+    "Joypur PS",
+    "Panchla PS",
+    "Penro PS",
+    "Rajapur PS",
+    "Shyampur PS",
+    "Udayanarayanpur PS",
+    "Uluberia PS"
+   ]
+  },
+  {
+   "unit": "Islampur Police District",
+   "source_unit": "Islampur Police District",
+   "districts": [
+    "Uttar Dinajpur"
+   ],
+   "stations": [
+    "Chakulia PS",
+    "Chopra PS",
+    "Dalkhola PS",
+    "Goalpokhar PS",
+    "Islampur PS"
+   ]
+  },
+  {
+   "unit": "Jalpaiguri Police District",
+   "source_unit": "Jalpaiguri",
+   "districts": [
+    "Jalpaiguri"
+   ],
+   "stations": [
+    "Banarhat PS",
+    "Dhupguri PS",
+    "Jalpaiguri Kotwali PS",
+    "Kranti PS",
+    "Malbazar PS",
+    "Mateli PS",
+    "Maynaguri PS",
+    "Nagrakata PS",
+    "Rajganj PS"
+   ]
+  },
+  {
+   "unit": "Jangipur Police District",
+   "source_unit": "Jangipur Police District",
+   "districts": [
+    "Murshidabad"
+   ],
+   "stations": [
+    "Farakka PS",
+    "Raghunathganj PS",
+    "Sagardighi PS",
+    "Samsherganj PS",
+    "Suti PS"
+   ]
+  },
+  {
+   "unit": "Jhargram Police District",
+   "source_unit": "Jhargram",
+   "districts": [
+    "Jhargram"
+   ],
+   "stations": [
+    "Beliabera PS",
+    "Belpahari PS",
+    "Binpur PS",
+    "Gopiballavpur PS",
+    "Jamboni PS",
+    "Jhargram PS",
+    "Lalgarh PS",
+    "Nayagram PS",
+    "Sankrail PS"
+   ]
+  },
+  {
+   "unit": "Kalimpong Police District",
+   "source_unit": "Kalimpong",
+   "districts": [
+    "Kalimpong"
+   ],
+   "stations": [
+    "Gorubathan PS",
+    "Jaldhaka PS",
+    "Kalimpong PS",
+    "Kurseong PS",
+    "Lava PS",
+    "Pedong PS",
+    "Reang PS"
+   ]
+  },
+  {
+   "unit": "Krishnanagar Police District",
+   "source_unit": "Krishnanagar Police District",
+   "districts": [
+    "Nadia"
+   ],
+   "stations": [
+    "Bhimpur PS",
+    "Chapra PS",
+    "Dhubulia PS",
+    "Hogalberia PS",
+    "Kaliganj PS",
+    "Karimpur PS",
+    "Kotwali PS",
+    "Krishnaganj PS",
+    "Krishnanagar PS",
+    "Murutia PS",
+    "Nabadwip PS",
+    "Nakashipara PS",
+    "Palashipara PS",
+    "Tehatta PS",
+    "Thanarpara PS"
+   ]
+  },
+  {
+   "unit": "Malda Police District",
+   "source_unit": "Malda",
+   "districts": [
+    "Malda"
+   ],
+   "stations": [
+    "Baishnabnagar PS",
+    "Bamongola PS",
+    "Bhutni PS",
+    "Chanchal PS",
+    "English Bazar PS",
+    "Gazol PS",
+    "Habibpur PS",
+    "Harishchandrapur PS",
+    "Kaliachak PS",
+    "Malda (old) PS",
+    "Manikchak PS",
+    "Mothabari PS",
+    "Pukhuria PS",
+    "Ratua PS"
+   ]
+  },
+  {
+   "unit": "Murshidabad Police District",
+   "source_unit": "Murshidabad Police District",
+   "districts": [
+    "Murshidabad"
+   ],
+   "stations": [
+    "Beldanga PS",
+    "Berhampore PS",
+    "Bhagwangola PS",
+    "Bharatpur PS",
+    "Burwan PS",
+    "Daulatabad PS",
+    "Domkal PS",
+    "Hariharpara PS",
+    "Islampur PS",
+    "Jalangi PS",
+    "Jiaganj PS",
+    "Kandi PS",
+    "Khargram PS",
+    "Lalgola PS",
+    "Murshidabad PS",
+    "Nabagram PS",
+    "Nowda PS",
+    "Raninagar PS",
+    "Ranitala PS",
+    "Rejinagar PS",
+    "Sagarpara PS",
+    "Saktipur PS",
+    "Salar PS"
+   ]
+  },
+  {
+   "unit": "Paschim Medinipur Police District",
+   "source_unit": "Paschim Medinipur",
+   "districts": [
+    "Paschim Medinipur"
+   ],
+   "stations": [
+    "Anandapur PS",
+    "Belda PS",
+    "Chandrakona PS",
+    "Dantan PS",
+    "Daspur PS",
+    "Debra PS",
+    "Garhbeta PS",
+    "Ghatal PS",
+    "Goaltore PS",
+    "Gurguripal PS",
+    "Keshiary PS",
+    "Keshpur PS",
+    "Kharagpur Local PS",
+    "Kharagpur Town PS",
+    "kotwali PS",
+    "Mohanpur PS",
+    "Narayangarh PS",
+    "Paschim Medinipur Kotwali PS",
+    "Pingla PS",
+    "Sabang PS",
+    "Salboni PS"
+   ]
+  },
+  {
+   "unit": "Purba Bardhaman Police District",
+   "source_unit": "Purba Burdwan",
+   "districts": [
+    "Purba Bardhaman"
+   ],
+   "stations": [
+    "Aushgram PS",
+    "Bhatar PS",
+    "Burdwan PS",
+    "Dewandigh PS",
+    "Galsi PS",
+    "Gushkara PS",
+    "Jamalpur PS",
+    "Kalna PS",
+    "Katwa PS",
+    "Ketugram PS",
+    "Khandaghosh PS",
+    "Madhabdihi PS",
+    "Memari PS",
+    "Mongalkote PS",
+    "Monteswar PS",
+    "Nadanghat PS",
+    "Purbasthali PS",
+    "Raina PS",
+    "Saktigarh PS"
+   ]
+  },
+  {
+   "unit": "Purba Medinipur Police District",
+   "source_unit": "Purba Medinipur",
+   "districts": [
+    "Purba Medinipur"
+   ],
+   "stations": [
+    "Bhabanipur PS",
+    "Bhagwanpur PS",
+    "Bhupatinagar PS",
+    "Chandipur PS",
+    "Contai PS",
+    "Digha Mohana Coastal PS",
+    "Digha PS",
+    "Durgachak PS",
+    "Egra PS",
+    "Haldia PS",
+    "Heria PS",
+    "Junput Coastal PS",
+    "Khajuri PS",
+    "Kolaghat PS",
+    "Mahishadal PS",
+    "Mandarmoni PS",
+    "Marishda PS",
+    "Moyna PS",
+    "Nandakumar PS",
+    "Nandigram PS",
+    "Nayachar PS",
+    "Panskura PS",
+    "Patashpur PS",
+    "Ramnagar PS",
+    "Reapara PS",
+    "Sutahata PS",
+    "Talpatighat Coastal PS",
+    "Tamluk PS"
+   ]
+  },
+  {
+   "unit": "Purulia Police District",
+   "source_unit": "Purulia",
+   "districts": [
+    "Purulia"
+   ],
+   "stations": [
+    "Adra PS",
+    "Arsha PS",
+    "Baghmundi PS",
+    "Baglata PS",
+    "Balarampur PS",
+    "Bandwan PS",
+    "Barabazar PS",
+    "Boro PS",
+    "Hura PS",
+    "Jhalda PS",
+    "Joypur PS",
+    "Kashipur PS",
+    "Kenda PS",
+    "Kotshila PS",
+    "Manbazar PS",
+    "Neturia PS",
+    "Para PS",
+    "Puncha PS",
+    "Purulia Muffasil PS",
+    "Purulia Town PS",
+    "Raghunathpur PS",
+    "Santaldih PS",
+    "Santuri PS",
+    "Tamna PS"
+   ]
+  },
+  {
+   "unit": "Raiganj Police District",
+   "source_unit": "Raiganj Police District",
+   "districts": [
+    "Uttar Dinajpur"
+   ],
+   "stations": [
+    "Hemtabad PS",
+    "Itahar PS",
+    "Kaliyaganj PS",
+    "Karandighi PS",
+    "Raiganj PS"
+   ]
+  },
+  {
+   "unit": "Ranaghat Police District",
+   "source_unit": "Ranaghat Police District",
+   "districts": [
+    "Nadia"
+   ],
+   "stations": [
+    "Chakdah PS",
+    "Dhantala PS",
+    "Gangnapur PS",
+    "Hanskhali PS",
+    "Haringhata PS",
+    "Kalyani PS",
+    "Mohanpur PS",
+    "Ranaghat PS",
+    "Santipur PS",
+    "Taherpur PS"
+   ]
+  },
+  {
+   "unit": "Sundarban Police District",
+   "source_unit": "Sundarban Police District",
+   "districts": [
+    "South 24 Parganas"
+   ],
+   "stations": [
+    "Dholahat PS",
+    "Frezerganj Coastal PS",
+    "Gangasagar Coastal PS",
+    "Gobardhanpur Coastal PS",
+    "Hard Wood Point Costal PS",
+    "Kakdwip PS",
+    "Kulpi PS",
+    "Mandirbazar PS",
+    "Mathurapur PS",
+    "Namkhana PS",
+    "Pathar Pratima PS",
+    "Raidighi PS",
+    "Sagar PS"
+   ]
+  },
+  {
+   "unit": "Kolkata Police",
+   "source_unit": "Kolkata Police",
+   "districts": [
+    "Kolkata"
+   ],
+   "stations": [
+    "Alipore PS",
+    "Amherst Street PS",
+    "Anandapur PS",
+    "Ballygunge PS",
+    "Bansdroni PS",
+    "Behala PS",
+    "Beliaghata PS",
+    "Beniapukur PS",
+    "Bhangar PS",
+    "Bhowanipur PS",
+    "Bijoyganj Bazar PS",
+    "Bodra PS",
+    "Bowbazar PS",
+    "Burrabazar PS",
+    "Burtolla PS",
+    "Chandaneswar PS",
+    "Charu Market PS",
+    "Chetla PS",
+    "Chitpur PS",
+    "Cossipore PS",
+    "Ekbalpur PS",
+    "Entally PS",
+    "Garden Reach PS",
+    "Garfa PS",
+    "Gariahat PS",
+    "Girish Park PS",
+    "Golf Green PS",
+    "Hare Street PS",
+    "Haridevpur PS",
+    "Hastings PS",
+    "Hatishala PS",
+    "Jadavpur PS",
+    "Jorabagan PS",
+    "Jorasanko PS",
+    "Kalighat PS",
+    "Karaya PS",
+    "Kasba PS",
+    "Kolkata Leather Complex PS",
+    "Lake PS",
+    "Madhabpur PS",
+    "Maidan PS",
+    "Manicktala PS",
+    "Metiabruz PS",
+    "Muchipara PS",
+    "Nadial PS",
+    "Narkeldanga PS",
+    "Netaji Nagar PS",
+    "New Alipore PS",
+    "New Market PS",
+    "North Port PS",
+    "Panchasayar PS",
+    "Park Street PS",
+    "Parnashree PS",
+    "Patuli PS",
+    "Phoolbagan PS",
+    "Polerhat PS",
+    "Posta PS",
+    "Pragati Maidan PS",
+    "Purba Jadavpur PS",
+    "Rabindra Sarobar PS",
+    "Rajabagan PS",
+    "Regent Park PS",
+    "Sarsuna PS",
+    "Shakespeare Sarani PS",
+    "Shyampukur PS",
+    "Sinthee PS",
+    "South Port PS",
+    "Survey Park PS",
+    "Tala PS",
+    "Taltala PS",
+    "Tangra PS",
+    "Taratala PS",
+    "Thakurpukur PS",
+    "Tiljala PS",
+    "Tollygunge PS",
+    "Topsia PS",
+    "Ultadanga PS",
+    "Uttar Kashipur PS",
+    "Watgunge PS",
+    "West Port PS"
+   ]
+  }
+ ]
+}

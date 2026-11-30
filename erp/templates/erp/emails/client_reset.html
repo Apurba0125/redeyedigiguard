@@ -1,0 +1,10 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Reset your password{% endblock %}
+{% block team %}Customer Care{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ acc.name }}</b>,</p>
+<p style="margin:0 0 14px">We received a request to reset the password of your RedEye client portal (mobile {{ acc.mobile }}). Press the button to choose a new password:</p>
+<p style="margin:0 0 18px"><a href="{{ link }}" style="display:inline-block;background:#1558d6;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">Choose a new password</a></p>
+<p style="margin:0 0 10px;font-size:13px;color:#64748b">The link works once and expires in 3 days. If you did not ask for it, ignore this email — your password stays the same.</p>
+<p style="margin:0;font-size:13px;color:#64748b">If the button does not work, open: <a href="{{ link }}" style="color:#1558d6;word-break:break-all">{{ link }}</a></p>
+{% endblock %}

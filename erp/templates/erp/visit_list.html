@@ -1,0 +1,37 @@
+{% extends "erp/base.html" %}
+{% block title %}{% if own %}My visits{% else %}All visits{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if own %}My visits{% else %}All field visits{% endif %} <span class="help" style="font-weight:400">· {{ total }} found</span></h1>
+
+<form class="card filters" method="get">
+  <div><label for="f-from">From</label><input id="f-from" type="date" name="from" value="{{ f.from }}"></div>
+  <div><label for="f-to">To</label><input id="f-to" type="date" name="to" value="{{ f.to }}"></div>
+  {% if not own %}<div><label for="f-exec">Executive</label><select id="f-exec" name="exec"><option value="">All</option>
+    {% for e in execs %}<option value="{{ e.pk }}" {% if f.exec == e.pk|stringformat:"d" %}selected{% endif %}>{{ e.full_name }} ({{ e.code }})</option>{% endfor %}</select></div>{% endif %}
+  <div><label for="f-type">Type</label><select id="f-type" name="type"><option value="">All</option>
+    {% for t in types %}<option {% if f.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  <div><label for="f-q">Search</label><input id="f-q" type="search" name="q" value="{{ f.q }}" placeholder="Owner, remarks, address"></div>
+  <div class="row"><button class="btn" type="submit">Filter</button>
+    {% if not own %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv">Download CSV</a>{% endif %}</div>
+</form>
+
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Photo</th><th>Date &amp; time</th>{% if not own %}<th>Executive</th>{% endif %}<th>Owner / type</th><th>Location</th><th>Remarks</th></tr>
+  {% for v in page.object_list %}<tr>
+    <td><a href="{% url 'erp:visit_detail' v.pk %}"><img class="thumb" loading="lazy" src="{% url 'erp:visit_photo' v.pk %}" alt=""></a></td>
+    <td><a href="{% url 'erp:visit_detail' v.pk %}">{{ v.visited_at|date:"d M Y" }}<br>{{ v.visited_at|date:"h:i A" }}</a></td>
+    {% if not own %}<td>{{ v.executive.full_name }}<div class="help">{{ v.executive.code }}</div></td>{% endif %}
+    <td><b>{{ v.owner_name }}</b><div class="help">{{ v.property_type }}</div></td>
+    <td><a href="{{ v.maps_url }}" target="_blank" rel="noopener">Map</a>{% if v.low_accuracy %} <span class="badge low">±{{ v.accuracy_m }} m</span>{% endif %}
+      {% if v.address %}<div class="help">{{ v.address|truncatechars:60 }}</div>{% endif %}</td>
+    <td>{{ v.remarks|truncatechars:80 }}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}<div class="card help">No visits match these filters.</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "erp/base.html" %}
+{% block title %}Job openings · HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<div class="page-head">
+  <div><h1>Job openings</h1>
+    <p class="sub" style="margin:0">The positions shown in the Careers table on the website. Hidden ones stay here for HR records.</p></div>
+  <div class="row">
+    <a class="btn ghost" href="/careers/" target="_blank" rel="noopener"><span class="mi">open_in_new</span>Careers page</a>
+    <a class="btn" href="{% url 'erp:job_opening_new' %}"><span class="mi">add</span>Add opening</a>
+  </div>
+</div>
+
+<div class="note-filter" role="group" aria-label="Show">
+  <a class="kind{% if not show %} on{% endif %}" href="?">All ({{ live|add:hidden }})</a>
+  <a class="kind tone-green{% if show == 'live' %} on{% endif %}" href="?show=live">On website ({{ live }})</a>
+  <a class="kind tone-slate{% if show == 'hidden' %} on{% endif %}" href="?show=hidden">Hidden ({{ hidden }})</a>
+</div>
+
+{% if openings %}
+<div class="job-grid">
+{% for j in openings %}
+  <article class="card job-card{% if not j.is_active %} hidden-job{% endif %}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px">
+      <div style="min-width:0"><h2><a href="{% url 'erp:job_opening_edit' j.pk %}">{{ j.title }}</a></h2>
+        <div class="help" style="margin:2px 0 0">{{ j.department }}</div></div>
+      {% if j.is_active %}<span class="badge ok"><span class="mi" style="font-size:15px">public</span>On website</span>{% else %}<span class="badge"><span class="mi" style="font-size:15px">visibility_off</span>Hidden</span>{% endif %}
+    </div>
+    {% if j.summary %}<p class="job-sum">{{ j.summary }}</p>{% endif %}
+    <div class="job-tags">
+      <span class="kind tone-blue">{{ j.job_type }}</span>
+      <span class="kind tone-slate">{{ j.get_level_display }}</span>
+      {% if j.shift %}<span class="kind tone-violet">{{ j.shift }}</span>{% endif %}
+      {% if j.salary_text %}<span class="kind tone-green">{{ j.salary_text }}</span>{% endif %}
+    </div>
+    <dl class="job-meta">
+      {% if j.duty_timing %}<div><dt><span class="mi">schedule</span>Timing</dt><dd>{{ j.duty_timing }}</dd></div>{% endif %}
+      <div><dt><span class="mi">event</span>Posted</dt><dd>{{ j.posted_on|date:"d M Y" }}</dd></div>
+      <div><dt><span class="mi">description</span>JD PDF</dt><dd>{% if j.description_pdf %}<a href="{{ j.description_pdf.url }}" target="_blank" rel="noopener">View</a>{% else %}—{% endif %}</dd></div>
+    </dl>
+    <div class="job-foot">
+      <a class="job-apps" href="{% url 'erp:job_applications' %}?job={{ j.pk }}"><span class="mi">inbox</span><b>{{ j.apps }}</b> application{{ j.apps|pluralize }}{% if j.new_apps %} <span class="tag-new">{{ j.new_apps }} new</span>{% endif %}</a>
+      {% if j.staff %}<a class="job-apps" href="{% url 'erp:hr_list' %}?post={{ j.pk }}"><span class="mi">badge</span><b>{{ j.staff }}</b> employee{{ j.staff|pluralize }}</a>{% endif %}
+      <span class="sp"></span>
+      <form method="post" action="{% url 'erp:job_opening_action' j.pk 'toggle' %}">{% csrf_token %}
+        <button class="btn ghost sm" type="submit" title="{% if j.is_active %}Hide from the website{% else %}Show on the website{% endif %}"><span class="mi">{% if j.is_active %}visibility_off{% else %}visibility{% endif %}</span>{% if j.is_active %}Hide{% else %}Show{% endif %}</button></form>
+      <a class="btn ghost sm" href="{% url 'erp:job_opening_edit' j.pk %}"><span class="mi">edit</span>Edit</a>
+    </div>
+  </article>
+{% endfor %}
+</div>
+{% else %}
+<div class="card empty"><span class="mi">work</span>{% if show %}No openings here.{% else %}No job openings yet. <a href="{% url 'erp:job_opening_new' %}">Add the first one</a>.{% endif %}</div>
+{% endif %}
+{% endblock %}

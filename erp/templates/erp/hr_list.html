@@ -1,0 +1,58 @@
+{% extends "erp/base.html" %}
+{% block title %}HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<div class="page-head">
+  <div><h1>HR Section</h1>
+    <p class="sub" style="margin:0">Employee records, identity documents and police verification.</p></div>
+  <div class="row">
+    <a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}export=csv"><span class="mi">download</span>CSV</a>
+    <a class="btn" href="{% url 'erp:hr_new' %}"><span class="mi">person_add</span>Add employee</a>
+  </div>
+</div>
+
+<div class="grid" style="margin-bottom:16px">
+  <a class="tile t-blue" href="?status=active"><div class="top"><span class="chip"><span class="mi">group</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.active }}</div><div class="l">Active employees</div></a>
+  <a class="tile t-{% if totals.overdue %}red{% else %}green{% endif %}" href="?status=active&amp;pv=overdue"><div class="top"><span class="chip"><span class="mi">local_police</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.overdue }}</div><div class="l">Police verification overdue</div></a>
+  <a class="tile t-amber" href="?status=active&amp;pv=pending"><div class="top"><span class="chip"><span class="mi">hourglass_top</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.due }}</div><div class="l">Police verification due</div></a>
+  <div class="tile t-{% if totals.incomplete %}amber{% else %}teal{% endif %}"><div class="top"><span class="chip"><span class="mi">folder_shared</span></span></div><div class="n">{{ totals.incomplete }}</div><div class="l">Documents incomplete</div></div>
+</div>
+
+<form class="card filters" method="get">
+  <div><label for="h-q">Search</label><input id="h-q" type="search" name="q" value="{{ q }}" placeholder="Name, code, mobile, PAN, PIN…"></div>
+  <div><label for="h-status">Status</label><select id="h-status" name="status">
+    <option value="active"{% if status == "active" %} selected{% endif %}>Active ({{ totals.active }})</option>
+    <option value="left"{% if status == "left" %} selected{% endif %}>Left ({{ totals.left }})</option>
+    <option value="all"{% if status == "all" %} selected{% endif %}>All</option></select></div>
+  <div><label for="h-post">Post</label><select id="h-post" name="post"><option value="">All posts</option>
+    {% for p in posts %}<option value="{{ p.pk }}"{% if post == p.pk|stringformat:"d" %} selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></div>
+  <div><label for="h-pv">Police verification</label><select id="h-pv" name="pv">
+    <option value="">Any</option>
+    {% for v, l in pv_choices %}<option value="{{ v }}"{% if pv == v %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Filter</button>{% if q or post or pv or status != "active" %}<a class="btn ghost" href="?">Clear</a>{% endif %}</div>
+</form>
+
+{% if rows %}
+<div class="tablewrap"><table class="hr-table">
+  <tr><th>Employee</th><th>Post</th><th>Contact</th><th>District</th><th>Police verification</th><th>Documents</th></tr>
+  {% for r in rows %}{% with e=r.e %}<tr{% if not e.is_active %} class="dim"{% endif %}>
+    <td><a class="person" href="{% url 'erp:hr_detail' e.pk %}">
+      {% if e.photo %}<img src="{% url 'erp:hr_file' e.pk 'photo' %}" alt="" loading="lazy">{% else %}<span class="ph">{{ e.first_name|slice:":1"|upper }}</span>{% endif %}
+      <span><b>{{ e.full_name }}</b><small>{{ e.code }}{% if not e.is_active %} · <span class="badge off">Left</span>{% endif %}</small></span></a></td>
+    <td>{{ e.post|default:"—" }}</td>
+    <td><a href="tel:{{ e.mobile }}">{{ e.mobile }}</a><div class="help" style="margin:0">{{ e.email }}</div></td>
+    <td>{{ e.district|default:"—" }}<div class="help" style="margin:0">{% if e.pin_code %}PIN {{ e.pin_code }}{% endif %}</div></td>
+    <td><span class="badge {{ r.pv.1 }}">{{ r.pv.0 }}</span></td>
+    <td><span class="badge {% if r.have == r.need %}ok{% else %}low{% endif %}">{{ r.have }}/{{ r.need }}</span></td>
+  </tr>{% endwith %}{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} records</span>
+  {% if page.has_next %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">folder_shared</span>{% if q or post or pv or status != "active" %}No HR records match these filters.{% else %}No HR records yet. <a href="{% url 'erp:hr_new' %}">Add the first employee</a>.{% endif %}</div>
+{% endif %}
+{% endblock %}

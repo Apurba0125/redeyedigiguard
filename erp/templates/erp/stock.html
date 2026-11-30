@@ -1,0 +1,146 @@
+{% extends "erp/base.html" %}
+{% block title %}Stock{% endblock %}
+{% block heading %}Stock{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Stock</h1>
+    <p class="sub" style="margin:0">One central store, counted by the Subscription form's kits: <b>Type A</b> (wired IP) and <b>Type B</b> (Wi-Fi).</p></div>
+  <div class="row">
+    <a class="btn ghost" href="{% url 'erp:stock_history' %}"><span class="mi">history</span>Stock history</a>
+    <a class="btn" href="#update"><span class="mi">add_box</span>Update stock</a>
+  </div>
+</div>
+
+{% if low %}<div class="msg warning"><span class="mi">warning</span><div><b>Low stock:</b> {% for i in low %}{{ i.name }} ({{ i.quantity }} {{ i.unit }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div></div>{% endif %}
+
+<h2>What the store can build now</h2>
+<div class="kit-grid">
+  {% for c in caps %}
+  <section class="card kit-card kit-{{ c.key|lower }}" aria-labelledby="kit-{{ c.key }}">
+    <div class="kit-head">
+      <span class="kind {% if c.key == 'A' %}tone-blue{% else %}tone-teal{% endif %}">Type {{ c.key }}</span>
+      <h3 id="kit-{{ c.key }}">{{ c.label }}</h3>
+    </div>
+    {% if c.empty %}
+      <p class="help">No kit recipe yet. Add the items below under <a href="#kits">Kit recipes</a>.</p>
+    {% else %}
+    <div class="kit-sum">
+      <div class="kit-n{% if not c.sets %} zero{% endif %}">{{ c.sets }}</div>
+      <div>
+        <b>complete client set{{ c.sets|pluralize }}</b>
+        <div class="help">of {{ c.cameras }} camera{{ c.cameras|pluralize }} each{% if c.sets %} · {{ c.cameras_total }} cameras in all{% endif %}</div>
+        {% if c.limit %}<div class="kit-limit">Limited by {% for n in c.limit %}<span class="kind tone-amber">{{ n }}</span>{% endfor %}</div>{% endif %}
+      </div>
+      <form class="kit-cams" method="get">
+        {% for o in caps %}{% if o.key != c.key %}<input type="hidden" name="cams_{{ o.key|lower }}" value="{{ o.cameras }}">{% endif %}{% endfor %}
+        <label for="cams-{{ c.key }}">Cameras per client</label>
+        <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cams-{{ c.key }}" type="number" min="1" max="200" name="cams_{{ c.key|lower }}" value="{{ c.cameras }}"><button class="btn ghost" type="submit" title="Recalculate"><span class="mi">calculate</span></button></div>
+      </form>
+    </div>
+    <div class="tablewrap kit-table"><table>
+      <tr><th>Item</th><th>Per client</th><th class="num">In stock</th><th>Enough for</th></tr>
+      {% for ln in c.lines %}<tr{% if ln.limits %} class="limit"{% endif %}>
+        <td><b>{{ ln.item.name }}</b><div class="help">{{ ln.part.qty }} {{ ln.part.rule }}</div></td>
+        <td>{{ ln.need }} {{ ln.item.unit }}</td>
+        <td class="num">{{ ln.have }}</td>
+        <td><div class="kit-bar"><i style="width:{{ ln.pct }}%"></i></div><span class="help">{{ ln.sets }} set{{ ln.sets|pluralize }}{% if ln.spare %} · {{ ln.spare }} spare{% endif %}</span></td>
+      </tr>{% endfor %}
+    </table></div>
+    {% if c.buy_next %}<p class="help kit-buy"><span class="mi">shopping_cart</span><span>For one more set, buy: {% for ln in c.buy_next %}<b>{{ ln.buy_next }} {{ ln.item.unit }} {{ ln.item.name }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></p>{% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+<p class="help">“Cameras per client” starts at the usual camera count in the Subscription forms for that type. Wire is shared by both kits, so the two numbers are each “if all the stock went to this type”.</p>
+
+{% if demand.clients %}
+<section class="card">
+  <h2 style="margin-top:0">Clients waiting for material ({{ demand.clients|length }})</h2>
+  <p class="help">{% for j in demand.clients %}<a href="{% url 'erp:client_detail' j.pk %}">{{ j.subscription.name }}</a> ({{ j.subscription.camera_count }} cam){% if not forloop.last %} · {% endif %}{% endfor %}</p>
+  <div class="tablewrap"><table>
+    <tr><th>Item</th><th class="num">Needed by them</th><th class="num">In stock</th><th>Short</th></tr>
+    {% for r in demand.rows %}<tr><td>{{ r.item }}</td><td class="num">{{ r.need }}</td><td class="num">{{ r.have }}</td>
+      <td>{% if r.short %}<span class="badge off">{{ r.short }} {{ r.unit }} short</span>{% else %}<span class="badge ok">Enough</span>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+
+<h2>Items in the store</h2>
+<div class="tablewrap"><table>
+  <tr><th>Item</th><th>Used in</th><th class="num">In stock</th><th class="num">Warn at</th><th></th></tr>
+  {% for i in items %}<tr>
+    <td><b>{{ i.name }}</b></td>
+    <td>{% if i.kits %}{% for k in i.kits %}{% if k != "+" %}<span class="kind {% if k == 'A' %}tone-blue{% else %}tone-teal{% endif %}" style="margin-right:4px">Type {{ k }}</span>{% endif %}{% endfor %}{% else %}<span class="help">Not in a kit</span>{% endif %}</td>
+    <td class="num">{% if i.low %}<span class="badge off">{{ i.quantity }} {{ i.unit }}</span>{% else %}<span class="badge ok">{{ i.quantity }} {{ i.unit }}</span>{% endif %}</td>
+    <td class="num">{{ i.min_level }}</td>
+    <td class="row-actions"><a href="?item={{ i.pk }}&amp;kind=received#update">Receive</a><a href="?item={{ i.pk }}&amp;kind=damaged#update">Damaged</a><a href="?item={{ i.pk }}&amp;kind=count#update">Count</a><a href="{% url 'erp:stock_history' %}?item={{ i.pk }}">History</a><a href="?edit={{ i.pk }}#item">Settings</a></td>
+  </tr>{% endfor %}
+</table></div>
+
+<div class="two-col">
+<form class="card" id="update" method="post" novalidate>{% csrf_token %}<input type="hidden" name="form" value="move">
+  <h2 style="margin-top:0">Update stock</h2>
+  <p class="help">Every change is saved in the stock history with your name. Material used for a client is taken off automatically when the Manager uses stock for the client.</p>
+  {{ move_form.non_field_errors }}
+  <label for="{{ move_form.item.id_for_label }}">{{ move_form.item.label }}</label>{{ move_form.item }}{{ move_form.item.errors }}
+  <label>{{ move_form.kind.label }}</label><div class="radio-pills">{{ move_form.kind }}</div>{{ move_form.kind.errors }}
+  <label for="{{ move_form.quantity.id_for_label }}">{{ move_form.quantity.label }}</label>{{ move_form.quantity }}<p class="help">{{ move_form.quantity.help_text }}</p>{{ move_form.quantity.errors }}
+  <div class="move-in">
+    <label for="{{ move_form.vendor.id_for_label }}">{{ move_form.vendor.label }}</label>{{ move_form.vendor }}{{ move_form.vendor.errors }}
+    <label for="{{ move_form.reference.id_for_label }}">{{ move_form.reference.label }}</label>{{ move_form.reference }}{{ move_form.reference.errors }}
+  </div>
+  <label for="{{ move_form.note.id_for_label }}">{{ move_form.note.label }}</label>{{ move_form.note }}{{ move_form.note.errors }}
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save stock change</button>
+</form>
+
+<form class="card" id="item" method="post" novalidate>{% csrf_token %}<input type="hidden" name="form" value="item">
+  <h2 style="margin-top:0">{% if item %}Settings: {{ item.name }}{% else %}Add a stock item{% endif %}</h2>
+  {{ item_form.non_field_errors }}
+  {% for field in item_form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{{ field.errors }}{% endfor %}
+  {% if item %}<p class="help">To change the quantity, use <a href="?item={{ item.pk }}&amp;kind=count#update">Update stock → Physical count</a>; it is kept in the history.</p>{% endif %}
+  <button class="btn" type="submit" style="margin-top:12px">Save item</button>{% if item %} <a class="btn ghost" href="{% url 'erp:stock' %}">Cancel</a>{% endif %}
+</form>
+</div>
+
+<form class="card" id="kits" method="post">{% csrf_token %}<input type="hidden" name="form" value="kit">
+  <h2 style="margin-top:0">Kit recipes</h2>
+  <p class="help">What one client of each type needs. The client page and the set counts above use these. Example: “1 for every 8 cameras” means 9–16 cameras need 2.</p>
+  <div class="kit-grid">
+  {% for key, label, kit in kit_rows %}
+    <div>
+      <h3 style="margin:6px 0 8px"><span class="kind {% if key == 'A' %}tone-blue{% else %}tone-teal{% endif %}">Type {{ key }}</span> {{ label|cut:"Type A — "|cut:"Type B — " }}</h3>
+      <div class="tablewrap"><table class="kit-edit">
+        <tr><th>Item</th><th>Qty</th><th>Rule</th><th>Group of</th><th></th></tr>
+        {% for p in kit %}<tr>
+          <td><b>{{ p.item.name }}</b></td>
+          <td><input type="number" min="1" name="p{{ p.pk }}-qty" value="{{ p.qty }}" aria-label="Quantity of {{ p.item.name }}"></td>
+          <td><select name="p{{ p.pk }}-per" aria-label="Rule for {{ p.item.name }}">{% for k, l in per_choices %}<option value="{{ k }}"{% if p.per == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
+          <td><input type="number" min="1" name="p{{ p.pk }}-group" value="{{ p.group_size }}" aria-label="Cameras per group for {{ p.item.name }}"></td>
+          <td><label class="chk" title="Remove from the kit"><input type="checkbox" name="p{{ p.pk }}-remove" value="1"> Remove</label></td>
+        </tr>{% empty %}<tr><td colspan="5" class="help">No items yet.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+  {% endfor %}
+  </div>
+  <fieldset class="kit-add"><legend>Add an item to a kit</legend>
+    <div class="filters">
+      <div><label for="add-type">Kit</label><select id="add-type" name="add-type"><option value="">—</option><option value="A">Type A</option><option value="B">Type B</option></select></div>
+      <div><label for="add-item">Item</label><select id="add-item" name="add-item"><option value="">—</option>{% for i in all_items %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
+      <div><label for="add-qty">Qty</label><input id="add-qty" type="number" min="1" name="add-qty" value="1"></div>
+      <div><label for="add-per">Rule</label><select id="add-per" name="add-per">{% for k, l in per_choices %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <div><label for="add-group">Group of (cameras)</label><input id="add-group" type="number" min="1" name="add-group" value="8"></div>
+    </div>
+  </fieldset>
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save kit recipes</button>
+</form>
+
+<section class="card" id="history">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Latest stock changes</h2><a href="{% url 'erp:stock_history' %}">Full history ›</a></div>
+  {% include "erp/_stock_moves.html" with moves=history %}
+</section>
+{% endblock %}
+{% block scripts %}<script>
+(function(){var f=document.getElementById("update");if(!f)return;var box=f.querySelector(".move-in");
+function sync(){var k=f.querySelector('input[name="kind"]:checked');box.hidden=!(k&&k.value==="received");}
+f.addEventListener("change",sync);sync();})();
+</script>{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "erp/base.html" %}
+{% block title %}Job applications · HR Section{% endblock %}
+{% block heading %}HR Section{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<div class="page-head">
+  <div><h1>Job applications</h1>
+    <p class="sub" style="margin:0">Applications from the website's Careers page. Opening a new one moves it to “In progress”.</p></div>
+</div>
+
+<div class="note-filter" role="group" aria-label="Status">
+  <a class="kind{% if not status %} on{% endif %}" href="?{{ base_query }}">All ({{ total }})</a>
+  {% for k, l, n in status_tabs %}<a class="kind tone-{% if k == 'new' %}blue{% elif k == 'in_progress' %}amber{% elif k == 'done' %}green{% else %}red{% endif %}{% if status == k %} on{% endif %}" href="?{{ base_query }}{% if base_query %}&amp;{% endif %}status={{ k }}">{{ l }} ({{ n }})</a>{% endfor %}
+</div>
+
+<form class="card filters" method="get">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <div><label for="a-q">Search</label><input id="a-q" type="search" name="q" value="{{ q }}" placeholder="Name, phone, email, address…"></div>
+  <div><label for="a-job">Position</label><select id="a-job" name="job"><option value="">All positions</option>
+    {% for j in jobs %}<option value="{{ j.pk }}"{% if job == j.pk|stringformat:"d" %} selected{% endif %}>{{ j.title }}</option>{% endfor %}</select></div>
+  <div><label for="a-exp">Experience</label><select id="a-exp" name="exp"><option value="">Any</option>
+    <option value="Fresher"{% if exp == "Fresher" %} selected{% endif %}>Fresher</option>
+    <option value="Experienced"{% if exp == "Experienced" %} selected{% endif %}>Experienced</option></select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Filter</button>{% if q or job or exp %}<a class="btn ghost" href="?{% if status %}status={{ status }}{% endif %}">Clear</a>{% endif %}</div>
+</form>
+
+{% if page.object_list %}
+<ul class="app-list">
+{% for a in page.object_list %}
+  <li class="card app-card{% if a.status == 'new' %} is-new{% endif %}">
+    <a class="app-main" href="{% url 'erp:job_application' a.pk %}">
+      <span class="app-av">{{ a.name|slice:":1"|upper }}</span>
+      <span class="app-body">
+        <span class="meta"><b class="app-name">{{ a.name }}</b>{% if a.status == 'new' %}<span class="tag-new">New</span>{% endif %}</span>
+        <span class="app-pos">{{ a.position }}</span>
+        <span class="app-tags">
+          <span class="kind tone-{% if a.experience == 'Experienced' %}violet{% else %}teal{% endif %}">{{ a.experience }}{% if a.experience_years %} · {{ a.experience_years|floatformat:"-1" }} yrs{% endif %}</span>
+          <span class="kind tone-{% if a.status == 'new' %}blue{% elif a.status == 'in_progress' %}amber{% elif a.status == 'done' %}green{% else %}red{% endif %}">{{ a.get_status_display }}</span>
+          {% with r=a.recruitment %}{% if r and r.stage != "applied" %}<span class="kind tone-{% if r.stage == 'rejected' or r.stage == 'declined' %}red{% elif r.stage == 'accepted' or r.stage == 'joining_sent' %}green{% else %}blue{% endif %}"><span class="mi" style="font-size:14px;margin-right:3px">how_to_reg</span>{{ r.get_stage_display }}{% if r.stage == "interview" and r.interview_date %} · {{ r.interview_date|date:"j M" }}{% endif %}</span>{% endif %}{% endwith %}
+          {% if a.no_criminal_record %}<span class="kind tone-slate">No criminal record declared</span>{% endif %}
+        </span>
+      </span>
+      <span class="app-side"><span class="when">{{ a.created_at|date:"d M Y" }}</span><span class="help" style="margin:0">{{ a.phone }}</span></span>
+    </a>
+  </li>
+{% endfor %}
+</ul>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} applications</span>
+  {% if page.has_next %}<a class="btn ghost" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">inbox</span>{% if q or job or exp or status %}No applications match these filters.{% else %}No job applications yet. They arrive from the website's Careers page.{% endif %}</div>
+{% endif %}
+{% endblock %}

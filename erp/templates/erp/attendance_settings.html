@@ -1,0 +1,53 @@
+{% extends "erp/base.html" %}
+{% block title %}Attendance settings{% endblock %}
+{% block heading %}Attendance{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:attendance_all' %}">Attendance</a><span class="mi">chevron_right</span>Times &amp; locations</nav>
+<h1>Working hours &amp; check-in places</h1>
+<p class="sub">Set the duty hours of each role and where they may check in. A role with no place ticked can check in anywhere (the location is still recorded). An end time earlier than the start is a night shift.</p>
+
+<form class="card" method="post">{% csrf_token %}<input type="hidden" name="form" value="rules">
+  <h2 style="margin-top:0">Working hours per role</h2>
+  <div class="tablewrap"><table class="att-rules">
+    <tr><th>Role</th><th>Duty starts</th><th>Duty ends</th><th>Late after (min)</th><th>Check in near</th><th>Check-in required</th></tr>
+    {% for r in rules %}<tr>
+      <td><b>{{ r.role.name }}</b>{% if r.overnight %}<div class="help">Night shift</div>{% endif %}</td>
+      <td><input type="time" name="r{{ r.pk }}-start" value="{{ r.start_time|time:'H:i' }}" aria-label="{{ r.role.name }} start"></td>
+      <td><input type="time" name="r{{ r.pk }}-end" value="{{ r.end_time|time:'H:i' }}" aria-label="{{ r.role.name }} end"></td>
+      <td><input type="number" min="0" max="180" name="r{{ r.pk }}-grace" value="{{ r.grace_minutes }}" aria-label="{{ r.role.name }} late after"></td>
+      <td>{% for p in locations %}{% if p.is_active %}<label class="chk"><input type="checkbox" name="r{{ r.pk }}-loc" value="{{ p.pk }}"{% if p in r.locations.all %} checked{% endif %}> {{ p.name }}</label><br>{% endif %}{% empty %}<span class="help">Anywhere (add a place below)</span>{% endfor %}</td>
+      <td><label class="chk"><input type="checkbox" name="r{{ r.pk }}-active"{% if r.is_active %} checked{% endif %}> Yes</label></td>
+    </tr>{% endfor %}
+  </table></div>
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save working hours</button>
+</form>
+
+<div class="two-col">
+<section class="card">
+  <h2 style="margin-top:0">Work places</h2>
+  {% for p in locations %}<div class="att-place{% if not p.is_active %} off{% endif %}">
+    <div><b>{{ p.name }}</b>{% if not p.is_active %} <span class="kind tone-slate">off</span>{% endif %}<div class="help">{{ p.address|default:"" }} · {{ p.latitude }}, {{ p.longitude }} · within {{ p.radius_m }} m · <a href="https://www.google.com/maps?q={{ p.latitude }},{{ p.longitude }}" target="_blank" rel="noopener">map</a></div></div>
+    <div class="row" style="gap:6px"><a class="btn ghost sm" href="?loc={{ p.pk }}">Edit</a>{% if p.is_active %}<form method="post" action="{% url 'erp:location_delete' p.pk %}">{% csrf_token %}<button class="btn ghost sm" type="submit" style="color:var(--bad)">Switch off</button></form>{% endif %}</div>
+  </div>{% empty %}<p class="help">No work places yet — everyone can check in anywhere and their location is recorded.</p>{% endfor %}
+</section>
+<form class="card" method="post" id="loc-form" novalidate>{% csrf_token %}<input type="hidden" name="form" value="loc">
+  <h2 style="margin-top:0">{% if loc %}Edit {{ loc.name }}{% else %}Add a work place{% endif %}</h2>
+  {% for field in form %}{% if field.name != "is_active" %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}{% endif %}{% endfor %}
+  <label class="chk" style="margin-top:10px">{{ form.is_active }} Active</label>
+  <p class="help">Stand at the place and press <b>Use my location</b>, or copy the latitude / longitude from Google Maps (right-click on the place).</p>
+  <div class="row" style="margin-top:8px"><button class="btn ghost" type="button" id="use-here"><span class="mi">my_location</span>Use my location</button>
+    <button class="btn" type="submit"><span class="mi">save</span>Save place</button>{% if loc %}<a class="btn ghost" href="{% url 'erp:attendance_settings' %}">Cancel</a>{% endif %}</div>
+</form>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.getElementById("use-here").addEventListener("click", function () {
+  var b = this; if (!navigator.geolocation) return alert("This browser cannot share the location.");
+  b.disabled = true;
+  navigator.geolocation.getCurrentPosition(function (p) {
+    document.getElementById("id_latitude").value = p.coords.latitude.toFixed(6);
+    document.getElementById("id_longitude").value = p.coords.longitude.toFixed(6);
+    b.disabled = false;
+  }, function () { b.disabled = false; alert("Allow location access and try again."); }, {enableHighAccuracy: true, timeout: 20000});
+});
+</script>{% endblock %}

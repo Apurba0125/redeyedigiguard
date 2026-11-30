@@ -1,0 +1,13 @@
+{% autoescape off %}Dear {{ v.contact_person|default:v.name }},
+
+Thank you for your prices for proposal {{ p.ref }} ({{ system }}, {{ area }}). We have accepted them; the revised bill is attached (PDF).
+
+Agreed total (with GST): Rs. {{ total }} ({{ words }})
+
+Our Technical Head and System Administrator will now approve it. Please wait for our work order before starting - it will carry the full site address and the client's contact details.
+
+Warm regards,
+Operations & Purchase Team
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

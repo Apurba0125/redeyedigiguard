@@ -1,0 +1,39 @@
+{% extends "erp/base.html" %}
+{% load static erp_static %}
+{% block title %}New visit{% endblock %}
+{% block content %}
+<h1>New visit <span class="badge {% if done >= target %}ok{% else %}low{% endif %}">Today {{ done }} / {{ target }}</span></h1>
+
+{% if saved %}
+<div class="msg success">Visit saved: {{ saved.owner_name }} at {{ saved.visited_at|date:"h:i A" }}. {% if done < target %}{{ done }} of {{ target }} done — add the next one below.{% else %}Today's target is reached!{% endif %}</div>
+{% endif %}
+
+<form id="visit-form" class="card" method="post" enctype="multipart/form-data" novalidate>
+  {% csrf_token %}
+  {{ form.token }}{{ form.latitude }}{{ form.longitude }}{{ form.accuracy }}{{ form.address }}
+  {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+  <label for="photo">Photo of the shop / property *</label>
+  <input id="photo" name="photo" type="file" accept="image/*" capture="environment" required>
+  <div class="help">Opens the camera. Take a clear photo of the front of the shop or property.</div>
+  {% if photo_error %}<p class="err">{{ photo_error }}</p>{% endif %}
+  <img id="photo-preview" class="photo-preview" alt="Photo preview">
+
+  <label for="id_owner_name">Owner name *</label>{{ form.owner_name }}{{ form.owner_name.errors }}
+  <label for="id_property_type">Shop / property type *</label>{{ form.property_type }}{{ form.property_type.errors }}
+
+  <label>Location (filled in automatically)</label>
+  <div class="ro" id="loc-box">Finding your location…<small>Allow location access when the phone asks.</small></div>
+  {% if form.latitude.errors %}<p class="err">{{ form.latitude.errors|first }}</p>{% elif form.longitude.errors %}<p class="err">{{ form.longitude.errors|first }}</p>{% endif %}
+  <button type="button" class="btn ghost" id="loc-retry" style="margin-top:8px">Refresh location</button>
+
+  <label>Date &amp; time (set automatically)</label>
+  <div class="ro" id="clock" data-start="{{ now|date:'c' }}">{{ now|date:"d M Y, h:i:s A" }}<small>Saved with the server's time when you submit; it cannot be changed.</small></div>
+
+  <label for="id_remarks">Remarks *</label>{{ form.remarks }}{{ form.remarks.errors }}
+
+  <button class="btn big red" id="submit-btn" type="submit" style="margin-top:18px" disabled>Save visit</button>
+  <p class="help" id="submit-help">The button turns on when the photo and location are ready.</p>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/visit.js' %}" defer></script>{% endblock %}

@@ -1,0 +1,9 @@
+{% with k=n.kind %}<li class="{% if n.is_read %}seen{% else %}new{% endif %}"><form method="post" action="{% url 'erp:notification_open' n.pk %}">{% csrf_token %}
+  <button type="submit" title="{{ n.message }}">
+    <span class="ic tone-{{ k.tone }}"><span class="mi">{{ k.icon }}</span></span>
+    <span class="body">
+      <span class="meta"><span class="kind tone-{{ k.tone }}">{{ k.label }}</span>{% if not n.is_read %}<span class="tag-new">New</span>{% endif %}<span class="when">{{ n.created_at|date:"d M, h:i A" }}</span></span>
+      <span class="txt">{{ n.text }}</span>
+    </span>
+    {% if n.link and not compact %}<span class="mi go">chevron_right</span>{% endif %}
+  </button></form></li>{% endwith %}

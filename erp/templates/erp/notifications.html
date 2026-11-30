@@ -1,0 +1,23 @@
+{% extends "erp/base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Notifications</h1>
+    <p class="sub" style="margin:0">{% if unread %}{{ unread }} new — open one to mark it as seen.{% else %}You're all caught up.{% endif %}</p></div>
+  {% if unread %}<form method="post" action="{% url 'erp:notifications_read_all' %}">{% csrf_token %}<button class="btn ghost" type="submit"><span class="mi">done_all</span>Mark all as read</button></form>{% endif %}
+</div>
+{% if kinds|length > 1 %}<div class="note-filter" role="group" aria-label="Filter by tag">
+  <a class="kind {% if not kind %}on{% endif %}" href="?">All</a>
+  {% for k in kinds %}<a class="kind tone-{{ k.tone }}{% if kind == k.key %} on{% endif %}" href="?kind={{ k.key }}">{{ k.label }}</a>{% endfor %}
+</div>{% endif %}
+{% if page.object_list %}
+<ul class="notes">
+{% for n in page.object_list %}{% include "erp/_note_item.html" %}{% endfor %}
+</ul>
+{% else %}<div class="card empty"><span class="mi">notifications</span>No notifications yet.</div>{% endif %}
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?{% if kind %}kind={{ kind }}&amp;{% endif %}page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?{% if kind %}kind={{ kind }}&amp;{% endif %}page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% endblock %}

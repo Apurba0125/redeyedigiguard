@@ -1,0 +1,44 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>Client login · RedEye Digi Guard</title>
+</head>
+<body>
+<div class="auth">
+  <div class="art">
+    <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+    <div>
+      <h2>Sleep well. We are watching.</h2>
+      <p>Your RedEye Digi Guard client portal — your plan, your cameras, and the night messages from the CCTV Observer watching them.</p>
+      <ul>
+        <li><span class="mi">videocam</span>See which CCTV Observer watches your cameras</li>
+        <li><span class="mi">nights_stay</span>“All okay, we are watching” messages every night</li>
+        <li><span class="mi">receipt_long</span>Your plan, cameras and installation status</li>
+      </ul>
+    </div>
+    <small style="color:#7f93b4">© RedEye Digi Guard Pvt. Ltd.</small>
+  </div>
+  <div class="panel">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <img class="mobile-logo" src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <h1>Client login</h1>
+      <p class="sub">Log in with the mobile number you gave in the Subscription form.</p>
+      {% if error %}<div class="msg error" role="alert"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="id_mobile">Mobile number</label>
+      <div class="field-icon"><span class="mi">call</span>{{ form.mobile }}</div>
+      {{ form.mobile.errors }}
+      <label for="id_password">Password</label>
+      <div class="field-icon"><span class="mi">lock</span>{{ form.password }}</div>
+      {{ form.password.errors }}
+      <p class="help">First time? Use the first password we gave you — you will set your own next. <a href="{% url 'client_forgot' %}">Forgot your password?</a></p>
+      <button class="btn big" type="submit" style="margin-top:16px">Log in<span class="mi">arrow_forward</span></button>
+      <p class="help" style="text-align:center;margin-top:18px"><a href="/"><span class="mi" style="font-size:16px;vertical-align:-3px">arrow_back</span> Back to the website</a></p>
+    </form>
+  </div>
+</div>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

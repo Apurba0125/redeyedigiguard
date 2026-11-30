@@ -1,0 +1,102 @@
+{% extends "erp/base.html" %}
+{% load static erp_static %}
+{% block title %}Live stream{% endblock %}
+{% block heading %}Live stream{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Live stream</h1>
+    <p class="sub" style="margin:0">One live picture from the control room to every client. Clients join with one click from their portal, during the night ({{ status.hours }}). It stops by itself at {{ status.closes }}.</p></div>
+</div>
+
+{% if not enabled %}<div class="msg warning"><span class="mi">warning</span><div>The live stream is switched off on this server (setting <b>LIVE_ENABLED</b>).</div></div>{% endif %}
+{% if server_up is False %}<div class="msg error"><span class="mi">error</span><div><b>The streaming server is not running.</b> The picture cannot go out until it is started. On this computer: open the <b>mediamtx</b> folder (next to the project) and run <b>start-live-server.bat</b>. On the server it runs by itself.</div></div>{% endif %}
+
+<section class="card live-hero" id="live-app">
+  <div class="live-stage" id="live-stage">
+    <video id="live-video" playsinline muted autoplay></video>
+    <div class="live-overlay" id="live-overlay">
+      <span class="mi" id="live-ov-icon">{% if sess %}live_tv{% else %}videocam_off{% endif %}</span>
+      <p id="live-ov-text">{% if sess %}The stream is on{% if status.started_by %} — started by {{ status.started_by }}{% endif %}. Press “Check the picture” to see what clients see.{% else %}The stream is off. Press <b>Start live</b> to turn on the camera.{% endif %}</p>
+    </div>
+    <span class="live-badge" id="live-badge"{% if not sess %} hidden{% endif %}><i></i>LIVE</span>
+    <span class="live-viewers" id="live-viewers"{% if not sess %} hidden{% endif %}><span class="mi">visibility</span><b id="live-viewers-n">{{ status.watching_now|default:0 }}</b> watching</span>
+    <button class="live-full iconbtn" id="live-full" type="button" aria-label="Full screen" title="Full screen"><span class="mi">fullscreen</span></button>
+  </div>
+
+  <div class="live-side">
+    <div class="live-state {% if sess %}on{% else %}off{% endif %}" id="live-state">
+      <span class="dot"></span>
+      <div><b id="live-state-text">{% if sess %}On air{% else %}Off air{% endif %}</b>
+        <small id="live-state-sub">{% if sess %}{% if status.window_open %}Clients can watch now, until {{ status.closes }}.{% else %}Clients can watch from {{ status.opens }}.{% endif %}{% else %}Clients can watch {{ status.hours }}.{% endif %}</small></div>
+    </div>
+
+    <dl class="live-facts" id="live-facts"{% if not sess %} hidden{% endif %}>
+      <div><dt>Started by</dt><dd id="lf-by">{{ status.started_by }}</dd></div>
+      <div><dt>On air since</dt><dd id="lf-since">{{ status.since }}</dd></div>
+      <div><dt>Stops by itself</dt><dd id="lf-ends">{{ status.ends_at }}</dd></div>
+      <div><dt>Clients so far</dt><dd id="lf-total">{{ status.clients_total|default:0 }}</dd></div>
+    </dl>
+
+    <div class="live-settings" id="live-settings">
+      <div><label for="live-camera">Camera</label>
+        <select id="live-camera"><option value="">Default camera</option></select></div>
+      <div><label for="live-quality">Picture</label>
+        <select id="live-quality">{% for k, label in qualities %}<option value="{{ k }}"{% if sess and sess.quality == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <label class="live-check"><input type="checkbox" id="live-mic"> Send sound from the microphone</label>
+    </div>
+
+    <div class="live-actions">
+      <button class="btn red big" id="live-start" type="button"{% if sess %} hidden{% endif %}{% if request.erp_view_only or not enabled %} disabled title="Check in first to start the stream"{% endif %}><span class="mi">sensors</span>Start live</button>
+      <button class="btn big" id="live-here" type="button"{% if not sess %} hidden{% endif %}><span class="mi">videocam</span>Broadcast from this computer</button>
+      <button class="btn ghost big" id="live-check" type="button"{% if not sess %} hidden{% endif %}><span class="mi">visibility</span>Check the picture</button>
+      <form method="post" action="{% url 'erp:live_stop' %}" id="live-stop-form"{% if not sess %} hidden{% endif %}>{% csrf_token %}
+        <button class="btn ghost big danger" id="live-stop" type="submit"><span class="mi">stop_circle</span>Stop live for everyone</button></form>
+    </div>
+    <p class="help live-note" id="live-note" aria-live="polite">{% if request.erp_view_only %}You have not checked in: you can stop the stream or check the picture, but starting it needs a check-in.{% else %}Keep this page open on the broadcasting computer for the whole night. The screen stays on by itself.{% endif %}</p>
+  </div>
+</section>
+
+<div class="two-col live-cols">
+  <section class="card">
+    <h2 style="margin-top:0"><span class="mi h-ico">groups</span> Watching this stream</h2>
+    {% if viewers %}
+    <div class="tablewrap"><table class="table">
+      <thead><tr><th>Who</th><th>Joined</th><th>Watched</th><th>Now</th></tr></thead>
+      <tbody>{% for v in viewers %}<tr><td>{{ v.who }}{% if v.devices > 1 %} <span class="help">· {{ v.devices }} devices</span>{% endif %}</td><td>{{ v.joined_at|date:"h:i A" }}</td><td>{{ v.watched_text }}</td>
+        <td>{% if v.now %}<span class="kind tone-green">Watching</span>{% else %}<span class="help">left {{ v.last_seen|date:"h:i A" }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% elif sess %}<p class="help">Nobody has joined yet. Clients see a <b>Watch live</b> button on their portal{% if not status.window_open %} from {{ status.opens }}{% endif %}.</p>
+    {% else %}<p class="help">When the stream is on, the clients who watch are listed here.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0"><span class="mi h-ico">help</span> How it works</h2>
+    <ol class="live-steps">
+      <li><b>Start live</b> on the control-room computer and allow the camera. Point it at the <b>control room</b> (the observers at work) — not at the monitors: every client sees the same picture.</li>
+      <li>Clients with a live subscription get a red <b>Watch live</b> button on their portal, {{ status.hours }}. One click and they watch (about 5 seconds behind).</li>
+      <li>If the internet drops, this page reconnects by itself. From another computer use <b>Broadcast from this computer</b> to take over.</li>
+      <li>The Manager, the System Admin and the Super Admin can stop it any time; at {{ status.closes }} it stops by itself.</li>
+    </ol>
+  </section>
+</div>
+
+<section class="card">
+  <h2 style="margin-top:0"><span class="mi h-ico">history</span> Earlier streams</h2>
+  {% if history %}
+  <div class="tablewrap"><table class="table">
+    <thead><tr><th>Started</th><th>By</th><th>Length</th><th>Stopped</th><th>Clients</th></tr></thead>
+    <tbody>{% for h in history %}<tr><td>{{ h.started_at|date:"d M, h:i A" }}</td><td>{{ h.by_name }}</td>
+      <td>{{ h.duration_text }}</td>
+      <td>{% if h.end_reason == "auto" %}Automatically{% elif h.ended_by %}{{ h.end_name }}{% else %}Stopped{% endif %}, {{ h.ended_at|date:"h:i A" }}</td>
+      <td>{{ h.clients }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="help">No streams yet.</p>{% endif %}
+</section>
+
+{{ cfg|json_script:"live-cfg" }}
+{% endblock %}
+{% block scripts %}
+<script src="{% vstatic 'erp/vendor/hls.light.min.js' %}" defer></script>
+<script src="{% vstatic 'erp/live_player.js' %}" defer></script>
+<script src="{% vstatic 'erp/live_publish.js' %}" defer></script>
+{% endblock %}

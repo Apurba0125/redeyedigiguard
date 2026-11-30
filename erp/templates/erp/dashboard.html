@@ -1,0 +1,144 @@
+{% extends "erp/base.html" %}
+{% load static humanize erp_static %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if member %}Welcome, {{ member.first_name }}{% else %}Welcome back{% endif %}</h1>
+    <p class="sub" style="margin:0">{{ today|date:"l, j F Y" }}{% if member %} · {{ member.role.name }}{% endif %}</p>
+  </div>
+  {% if "submit_visit" in caps and member %}<a class="btn red" href="{% url 'erp:visit_new' %}"><span class="mi">add_location_alt</span>Add a visit</a>{% endif %}
+</div>
+
+{% include "erp/_checkin_card.html" %}
+{% if hiring.need %}
+<div class="msg warning"><span class="mi">warning</span><div><b>Hiring needed.</b> {% if hiring.last %}The last CCTV Observer ({{ hiring.last.full_name }}) has {{ hiring.load }} of 20 cameras.{% else %}There is no active CCTV Observer yet.{% endif %} {% if "manage_staff" in caps %}<a href="{% url 'erp:staff_new' %}">Create an observer login</a>{% endif %}</div></div>
+{% endif %}
+{% if unread %}<div class="msg info"><span class="mi">notifications_active</span><div>
+  <span class="tag-new" style="margin-right:6px">New</span><a href="{% url 'erp:notifications' %}"><b>{{ unread }}</b> unread</a>
+  <div class="note-chips">{% for c in bell_chips %}<a class="tone-{{ c.tone }}" href="{% url 'erp:notifications' %}?kind={{ c.key }}"><span class="mi">{{ c.icon }}</span>{{ c.label }}<b>{{ c.n }}</b></a>{% endfor %}</div>
+</div></div>{% endif %}
+
+{% if "submit_visit" in caps and member %}
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div><b style="font-size:15px">Today's visits</b><div class="help">Target: at least {{ target }} visits a day</div></div>
+    <div style="font-size:30px;font-weight:800">{{ my_today }} / {{ target }}</div>
+  </div>
+  <div class="progress{% if my_today < target %} low{% endif %}"><i style="width:{{ my_pct }}%"></i></div>
+  {% if my_today >= target %}<span class="badge ok"><span class="mi" style="font-size:16px">check_circle</span>Target reached for today</span>
+  {% else %}<span class="help">{{ my_today }} done · {{ target|add:0 }} needed today</span>{% endif %}
+</div>
+{% if my_incentive %}
+<div class="card incentive-card">
+  <div class="row" style="justify-content:space-between">
+    <div><b style="font-size:15px">My incentive — {{ my_incentive.month|date:"F Y" }}</b>
+      <div class="help">₹{{ my_incentive.rate }} for every client whose payment Accounts approved this month. Visits are not counted.</div></div>
+    <div style="text-align:right"><div style="font-size:30px;font-weight:800">₹{{ my_incentive.amount }}</div>
+      <span class="help">{{ my_incentive.clients }} client{{ my_incentive.clients|pluralize }} × ₹{{ my_incentive.rate }}</span></div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+{% if work_tiles %}
+<h2>Waiting for you</h2>
+<div class="grid">
+  {% for t in work_tiles %}
+  <a class="tile t-{{ t.tone }}{% if not t.n %} zero{% endif %}" href="{{ t.href }}">
+    <div class="top"><span class="chip"><span class="mi">{{ t.icon }}</span></span><span class="mi go">arrow_forward</span></div>
+    <div class="n">{{ t.n }}</div><div class="l">{{ t.label }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if stat_tiles %}
+<h2>At a glance</h2>
+<div class="grid">
+  {% for t in stat_tiles %}
+  {% if t.href %}<a class="tile t-{{ t.tone }}{% if not t.n %} zero{% endif %}" href="{{ t.href }}">{% else %}<div class="tile t-{{ t.tone }}{% if not t.n %} zero{% endif %}">{% endif %}
+    <div class="top"><span class="chip"><span class="mi">{{ t.icon }}</span></span>{% if t.href %}<span class="mi go">arrow_forward</span>{% endif %}</div>
+    <div class="n">{{ t.n }}</div><div class="l">{{ t.label }}</div>
+  {% if t.href %}</a>{% else %}</div>{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if charts %}
+<div class="row" style="justify-content:space-between;margin-top:26px;margin-bottom:12px">
+  <h2 style="margin:0">Business insights</h2><span class="help" id="charts-updated">Live data · refreshes every 2 minutes</span>
+</div>
+<div class="charts">
+  {% for c in charts %}
+  <section class="viz" data-chart="{{ c.id }}" aria-labelledby="t-{{ c.id }}">
+    <div class="viz-head">
+      <div><h3 id="t-{{ c.id }}">{{ c.title }}</h3><p>{{ c.subtitle }}</p></div>
+      <div class="viz-total"><b>{% if c.money %}₹{{ c.total|intcomma }}{% else %}{{ c.total|intcomma }}{% endif %}</b><small>{% if c.total_label %}{{ c.total_label }}{% else %}{{ c.unit }} in total{% endif %}</small></div>
+    </div>
+    {% if c.series %}<div class="viz-legend">{% for s in c.series %}<span><i class="viz-key" style="background:{{ s.color }}"></i>{{ s.name }}</span>{% endfor %}</div>{% endif %}
+    <div class="viz-plot"></div>
+    <div class="viz-tip" role="status"></div>
+    <details><summary>Show as table</summary>
+      <table>
+        <tr><th>{% if c.kind == "hbar" %}Name{% else %}Period{% endif %}</th>{% if c.series %}{% for s in c.series %}<th>{{ s.name }}</th>{% endfor %}{% else %}<th>{{ c.unit }}</th>{% endif %}</tr>
+        {% for d in c.data %}<tr><td>{{ d.label }}</td>{% if c.series %}{% for v in d.values %}<td>{{ v }}</td>{% endfor %}{% else %}<td>{% if c.money %}₹{{ d.value|intcomma }}{% else %}{{ d.value }}{% endif %}</td>{% endif %}</tr>{% endfor %}
+      </table>
+    </details>
+    {{ c|json_script:c.id }}
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if "view_all_visits" in caps %}
+<h2>Field Marketing today</h2>
+{% if exec_rows %}
+<div class="tablewrap"><table>
+  <tr><th>Executive</th><th>Today</th><th>Last visit</th></tr>
+  {% for r in exec_rows %}<tr>
+    <td><b>{{ r.full_name }}</b><div class="help">{{ r.code }} · {{ r.mobile }}</div></td>
+    <td><span class="badge {% if r.today >= target %}ok{% else %}low{% endif %}">{{ r.today }} / {{ target }}</span></td>
+    <td>{% if r.last %}<a href="{% url 'erp:visits' %}?exec={{ r.pk }}">{{ r.last|date:"d M, h:i A" }}</a>{% else %}<span class="help">No visits yet</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}<div class="card empty"><span class="mi">group</span>No active Field Marketing logins yet.</div>{% endif %}
+{% endif %}
+
+{% if "observe_cameras" in caps and member %}
+<h2>My cameras</h2>
+<div class="card">
+  <div class="row" style="justify-content:space-between"><b>Cameras I watch</b><span style="font-size:26px;font-weight:800">{{ my_cameras }} / {{ camera_limit }}</span></div>
+  <div class="progress"><i style="width:{% widthratio my_cameras camera_limit 100 %}%"></i></div>
+  {% for a in my_assignments %}<p style="margin:8px 0"><span class="mi" style="font-size:18px;vertical-align:-4px;color:var(--muted)">videocam</span> <a href="{% url 'erp:client_detail' a.job.pk %}"><b>{{ a.job.subscription.name }}</b></a> · {{ a.cameras }} camera{{ a.cameras|pluralize }} <span class="help">since {{ a.assigned_at|date:"d M" }}</span></p>
+  {% empty %}<p class="help">No cameras assigned yet.</p>{% endfor %}
+</div>
+{% endif %}
+
+{% if "submit_visit" in caps and member and my_recent %}
+<h2>My latest visits</h2>
+<div class="tablewrap"><table>
+  <tr><th>Photo</th><th>Owner / type</th><th>Date &amp; time</th></tr>
+  {% for v in my_recent %}<tr>
+    <td><a href="{% url 'erp:visit_detail' v.pk %}"><img class="thumb" loading="lazy" src="{% url 'erp:visit_photo' v.pk %}" alt=""></a></td>
+    <td><a href="{% url 'erp:visit_detail' v.pk %}"><b>{{ v.owner_name }}</b></a><div class="help">{{ v.property_type }}</div></td>
+    <td>{{ v.visited_at|date:"d M Y, h:i A" }}</td>
+  </tr>{% endfor %}
+</table></div>
+{% endif %}
+
+{% if "manage_staff" in caps %}
+<h2>Staff logins</h2>
+<div class="card">
+  <div class="row">{% for row in staff_by_role %}<span class="badge">{{ row.role__name }} · {{ row.n }}</span>{% empty %}<span class="help">No staff logins yet.</span>{% endfor %}</div>
+  {% if waiting_first_login %}<p class="help">{{ waiting_first_login }} login(s) have not set their own password yet.</p>{% endif %}
+  <p style="margin:14px 0 0"><a class="btn" href="{% url 'erp:staff_new' %}"><span class="mi">badge</span>Create a staff login</a></p>
+</div>
+{% endif %}
+
+{% if not caps %}
+<div class="card empty"><span class="mi">construction</span><b>Welcome, {{ member.full_name }}.</b><p class="help">The {{ member.role.name }} tools will appear here as each ERP module is switched on.</p></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if charts %}<script src="{% vstatic 'erp/charts.js' %}" defer></script>{% endif %}{% endblock %}

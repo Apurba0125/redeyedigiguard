@@ -1,0 +1,10 @@
+{% load erp_money %}<div class="decide">
+  <h3 style="margin:0 0 4px">{{ who }}: approve this vendor proposal?</h3>
+  <p class="help">{{ proposal.vendor.name }} accepted ₹{{ proposal.total|inr }} (with GST){% if proposal.price_change %} — first offer was ₹{{ proposal.first_total|inr }}{% endif %}. Check the items, quantities and prices above.</p>
+  <form method="post" action="{% url 'erp:proposal_action' job.pk side|add:'_yes' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ proposal.pk }}">
+    <label for="d-{{ side }}-ok">Note (optional)</label><input id="d-{{ side }}-ok" type="text" name="note" maxlength="300">
+    <button class="btn" type="submit" style="margin-top:8px"><span class="mi">verified</span>Approve</button></form>
+  <form method="post" action="{% url 'erp:proposal_action' job.pk side|add:'_no' %}" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="proposal" value="{{ proposal.pk }}">
+    <label for="d-{{ side }}-no">Reason for not approving *</label><input id="d-{{ side }}-no" type="text" name="note" maxlength="300" placeholder="e.g. NVR model does not support 8 cameras">
+    <button class="btn ghost" type="submit" style="margin-top:8px;color:var(--bad)">Do not approve</button></form>
+</div>

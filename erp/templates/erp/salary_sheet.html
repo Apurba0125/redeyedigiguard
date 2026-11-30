@@ -1,0 +1,89 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Salary sheet {{ sheet.label }}{% endblock %}
+{% block heading %}{% if hr %}HR Section{% else %}Salary sheets{% endif %}{% endblock %}
+{% block content %}
+{% include "erp/_hr_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:salary_list' %}">Salary sheets</a><span class="mi">chevron_right</span>{{ sheet.label }}</nav>
+<div class="page-head">
+  <div><h1>Salary sheet — {{ sheet.label }} <span class="kind {% if sheet.status == 'paid' %}tone-green{% elif sheet.status == 'approved' %}tone-amber{% else %}tone-slate{% endif %}" style="vertical-align:middle">{{ sheet.get_status_display }}</span></h1>
+    <p class="sub" style="margin:0">{{ sheet.days }} days in the month{% if sheet.approved_at %} · approved by {{ sheet.approved_by.get_full_name|default:sheet.approved_by.get_username }} on {{ sheet.approved_at|date:"d M Y" }}{% endif %}{% if sheet.paid_at %} · paid on {{ sheet.paid_on|date:"d M Y" }} ({{ sheet.paid_mode }}{% if sheet.paid_reference %}, {{ sheet.paid_reference }}{% endif %}){% endif %}</p></div>
+  <a class="btn ghost" href="{% url 'erp:salary_csv' sheet.pk %}"><span class="mi">download</span>Download CSV</a>
+</div>
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">group</span></span></div><div class="n">{{ t.people }}</div><div class="l">Employees</div></div>
+  <div class="tile t-teal"><div class="top"><span class="chip"><span class="mi">work</span></span></div><div class="n">₹{{ t.earned|inr }}</div><div class="l">Salary for days paid</div></div>
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">₹{{ t.incentive|inr }}</div><div class="l">Incentive · {{ t.clients }} client{{ t.clients|pluralize }} × ₹{{ sheet.incentive_rate }}</div></div>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ t.net|inr }}</div><div class="l">Net pay{% if t.deduction %} (after ₹{{ t.deduction|inr }} deductions){% endif %}</div></div>
+</div>
+
+<div class="msg info"><span class="mi">info</span><div><b>Field Marketing incentive:</b> ₹{{ sheet.incentive_rate }} for each client whose <b>payment Accounts approved in {{ sheet.label }}</b>, counted from the Subscription form data with the executive's code. Field visits are not counted; a payment still to check or rejected does not count.{% if editable %} The count updates by itself until the sheet is approved.{% endif %}</div></div>
+
+<form method="post" id="salary-form">{% csrf_token %}
+<div class="tablewrap salary-table"><table>
+  <tr><th>Employee</th><th class="num">Monthly salary (₹)</th><th class="num">Days paid</th><th class="num">Salary for days</th><th class="num">Clients closed</th><th class="num">Incentive</th><th class="num">Allowance (₹)</th><th class="num">Deductions (₹)</th><th class="num">Net pay</th>{% if editable %}<th></th>{% endif %}</tr>
+  {% for ln in lines %}<tr{% if not ln.monthly_salary and not ln.incentive %} class="missing"{% endif %}>
+    <td><b>{{ ln.name }}</b><div class="help">{{ ln.code }} · {{ ln.designation }}</div></td>
+    {% if editable %}
+    <td class="num"><input type="number" min="0" step="100" name="l{{ ln.pk }}-salary" value="{{ ln.monthly_salary }}" aria-label="Monthly salary of {{ ln.name }}"></td>
+    <td class="num"><input type="number" min="0" max="{{ sheet.days }}" step="0.5" name="l{{ ln.pk }}-days" value="{{ ln.paid_days|floatformat:'-1' }}" aria-label="Days paid for {{ ln.name }}"></td>
+    {% else %}
+    <td class="num">{{ ln.monthly_salary|inr }}</td><td class="num">{{ ln.paid_days|floatformat:"-1" }} / {{ sheet.days }}</td>
+    {% endif %}
+    <td class="num">{{ ln.earned|inr }}</td>
+    <td class="num">{% if ln.is_fme %}{% if ln.clients %}<details class="clients-closed"><summary><b>{{ ln.clients_closed }}</b></summary><ul>{% for j in ln.clients %}<li>{{ j.subscription.name }} <span class="help">payment approved {{ j.payment_checked_at|date:"d M" }}</span></li>{% endfor %}</ul></details>{% else %}0{% endif %}{% else %}<span class="help">—</span>{% endif %}</td>
+    <td class="num">{% if ln.incentive %}<b class="up">+{{ ln.incentive|inr }}</b>{% else %}—{% endif %}</td>
+    {% if editable %}
+    <td class="num"><input type="number" min="0" name="l{{ ln.pk }}-allowance" value="{{ ln.other_allowance }}" aria-label="Allowance for {{ ln.name }}"></td>
+    <td class="num"><input type="number" min="0" name="l{{ ln.pk }}-deduction" value="{{ ln.deduction }}" aria-label="Deductions for {{ ln.name }}"><input type="text" name="l{{ ln.pk }}-deduction_note" value="{{ ln.deduction_note }}" maxlength="120" placeholder="for…" aria-label="Deduction reason for {{ ln.name }}" style="margin-top:4px"></td>
+    {% else %}
+    <td class="num">{{ ln.other_allowance|inr }}</td><td class="num">{{ ln.deduction|inr }}{% if ln.deduction_note %}<div class="help">{{ ln.deduction_note }}</div>{% endif %}</td>
+    {% endif %}
+    <td class="num"><b>₹{{ ln.net_pay|inr }}</b></td>
+    {% if editable %}<td><label class="chk" title="Leave this person out of the sheet"><input type="checkbox" name="l{{ ln.pk }}-remove" value="1"> Remove</label></td>{% endif %}
+  </tr>{% endfor %}
+  <tr class="bill-total"><td>Total</td><td></td><td></td><td class="num">{{ t.earned|inr }}</td><td class="num">{{ t.clients }}</td><td class="num">{{ t.incentive|inr }}</td><td class="num">{{ t.allowance|inr }}</td><td class="num">{{ t.deduction|inr }}</td><td class="num"><b>₹{{ t.net|inr }}</b></td>{% if editable %}<td></td>{% endif %}</tr>
+</table></div>
+
+{% if editable %}
+<div class="card" style="margin-top:14px">
+  <div class="two-col">
+    <div><label for="s-rate">Incentive per client (₹)</label><input id="s-rate" type="number" min="0" name="incentive_rate" value="{{ sheet.incentive_rate }}"></div>
+    <div><label for="s-note">Note for Accounts (optional)</label><input id="s-note" type="text" name="note" value="{{ sheet.note }}" maxlength="2000"></div>
+  </div>
+  <p class="help">Salary for days paid = monthly salary × days paid ÷ {{ sheet.days }}. Net pay = that + incentive + allowance − deductions. The salary starts from last month's sheet (or the offer letter).</p>
+  <div class="row" style="margin-top:10px">
+    <button class="btn ghost" type="submit" name="do" value="save"><span class="mi">save</span>Save &amp; recalculate</button>
+    <button class="btn ghost" type="submit" name="do" value="refresh"><span class="mi">person_add</span>Add new employees</button>
+    <button class="btn" type="submit" name="do" value="approve" onclick="return confirm('Approve the {{ sheet.label }} salary sheet? Accounts will be asked to pay ₹{{ t.net|inr }}.')"><span class="mi">verified</span>Approve sheet — ask Accounts to pay</button>
+  </div>
+</div>
+{% endif %}
+</form>
+
+{% if sheet.note and not editable %}<div class="card"><b>Note from HR:</b> {{ sheet.note }}</div>{% endif %}
+
+{% if hr and sheet.status == "approved" %}
+<form class="card" method="post">{% csrf_token %}<input type="hidden" name="do" value="reopen">
+  <h3 style="margin-top:0">Need a correction?</h3>
+  <p class="help">Reopening tells Accounts not to pay until you approve again.</p>
+  <label for="r-note">What needs correcting</label><input id="r-note" type="text" name="note" maxlength="200">
+  <button class="btn ghost" type="submit" style="margin-top:8px">Reopen the sheet</button>
+</form>
+{% endif %}
+
+{% if pay and sheet.status == "approved" %}
+<form class="card pay-form" method="post" style="border-color:var(--primary)">{% csrf_token %}<input type="hidden" name="do" value="paid">
+  <h2 style="margin-top:0">Pay the salaries — ₹{{ t.net|inr }}</h2>
+  <p class="help">Approved by HR. After paying through the bank, record it here; HR and each employee are told.</p>
+  <div class="filters">
+    <div><label for="p-on">Paid on</label><input id="p-on" type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+    <div><label for="p-mode">Mode</label><select id="p-mode" name="paid_mode">{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+    <div><label for="p-ref">Bank batch / reference</label><input id="p-ref" type="text" name="paid_reference" maxlength="60"></div>
+  </div>
+  <label for="p-note">Note (optional)</label><input id="p-note" type="text" name="paid_note" maxlength="300">
+  <button class="btn" type="submit" style="margin-top:10px" onclick="return confirm('Mark the {{ sheet.label }} salaries as paid?')"><span class="mi">paid</span>Mark as paid</button>
+</form>
+{% endif %}
+{% endblock %}

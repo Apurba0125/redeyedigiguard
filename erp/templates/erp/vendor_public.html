@@ -1,0 +1,75 @@
+{% load static erp_money erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<meta name="robots" content="noindex, nofollow">
+<title>Proposal {{ p.ref }} · RedEye Digi Guard</title>
+</head>
+<body class="offer-page">
+<main class="offer-wrap">
+  <div class="offer-card vendor-card">
+    <div class="offer-top">
+      <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <div><b>{{ cfg.company_name }}</b><small>Purchase proposal {{ p.ref }}</small></div>
+    </div>
+    <h1>Hello {{ v.contact_person|default:v.name }},</h1>
+
+    {% if p.status == "sent" and not p.reply_expired %}
+    <p class="lead">We would like <b>{{ v.name }}</b> to supply and install the system below. Please accept our prices, send your own prices, or decline{% if reply_by %} by <b>{{ reply_by }}</b>{% endif %}.</p>
+    {% elif p.status == "sent" %}
+    <div class="msg warning"><span class="mi">schedule</span><div>The reply date ({{ reply_by }}) has passed. Please call {{ cfg.contact_phone }}.</div></div>
+    {% elif p.status == "counter" %}
+    <div class="msg info"><span class="mi">price_change</span><div><b>Thank you — we have your prices (₹{{ p.vendor_total|inr }}).</b> Our Manager will reply soon.</div></div>
+    {% elif p.status == "accepted" or p.status == "approved" %}
+    <div class="msg success"><span class="mi">handshake</span><div><b>Thank you — the proposal is accepted at ₹{{ p.total|inr }}.</b> It is now with our Technical Head and System Administrator. Please wait for our work order before you start.</div></div>
+    {% elif p.status == "ordered" %}
+    <div class="msg success"><span class="mi">local_shipping</span><div><b>Work order {{ p.order_ref }} has been emailed to you — please proceed.</b> {% if p.payment_status == "paid" %}Payment of ₹{{ p.paid_amount|inr }} was released on {{ p.paid_on|date:"j F Y" }}.{% else %}Our Accounts team will release the payment.{% endif %}</div></div>
+    {% elif p.status == "declined" %}
+    <div class="msg info"><span class="mi">info</span><div>You declined this proposal. Thank you for letting us know.</div></div>
+    {% else %}
+    <div class="msg info"><span class="mi">info</span><div>This proposal is no longer open. Please call {{ cfg.contact_phone }} if you have questions.</div></div>
+    {% endif %}
+    {% if error %}<div class="msg error"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
+
+    <dl class="offer-terms">
+      <div><dt>Site area</dt><dd>{{ area }}</dd></div>
+      <div><dt>System</dt><dd>{{ system }}</dd></div>
+      {% if complete_by %}<div><dt>Supply &amp; install by</dt><dd>{{ complete_by }}{% if p.job.subscription.delivery_time %}<small>{{ p.job.subscription.delivery_time }}</small>{% endif %}</dd></div>{% endif %}
+      <div><dt>Total (with GST)</dt><dd>₹{{ p.total|inr }}<small>{{ words }}</small></dd></div>
+    </dl>
+    {% if p.message %}<p class="help" style="white-space:pre-line">{{ p.message }}</p>{% endif %}
+
+    {% if p.status == "sent" and not p.reply_expired %}
+    <form method="post" class="offer-form" id="vendor-form">{% csrf_token %}
+      <div class="tablewrap"><table class="bill">
+        <tr><th>Item</th><th class="num">Qty</th><th class="num">Our price (₹)</th><th class="num vp-col">Your price (₹)</th></tr>
+        {% for ln in lines %}<tr><td>{{ ln.item }}</td><td class="num">{{ ln.qty }} {{ ln.unit }}</td><td class="num">{{ ln.rate|inr }}</td>
+          <td class="num vp-col"><input type="number" min="0" inputmode="numeric" name="rate-{{ forloop.counter0 }}" value="{{ ln.mine }}" aria-label="Your price for {{ ln.item }}"></td></tr>{% endfor %}
+        <tr><td colspan="2">Installation charge</td><td class="num">{{ p.installation_charge|inr }}</td><td class="num vp-col"><input type="number" min="0" name="installation" value="{{ mine_install }}" aria-label="Your installation charge"></td></tr>
+        <tr><td colspan="2">Transport / other</td><td class="num">{{ p.transport_charge|inr }}</td><td class="num vp-col"><input type="number" min="0" name="transport" value="{{ mine_transport }}" aria-label="Your transport charge"></td></tr>
+        <tr class="bill-total"><td colspan="2">Total with GST {{ p.gst_percent }}%</td><td class="num"><b>₹{{ t.total|inr }}</b></td><td class="num vp-col"></td></tr>
+      </table></div>
+      <a class="btn ghost" href="{% url 'vendor_proposal_pdf' p.token %}" target="_blank" rel="noopener" style="margin-top:10px"><span class="mi">picture_as_pdf</span>Open the bill (PDF)</a>
+      <label for="note">Message for our Manager (optional)</label>
+      <input id="note" type="text" name="note" maxlength="300" placeholder="e.g. NVR price went up this month; can install on the 12th">
+      <div class="vendor-btns">
+        <button class="btn big" type="submit" name="choice" value="accept" onclick="return confirm('Accept at our prices (₹{{ t.total|inr }})?')"><span class="mi">thumb_up</span>Accept ₹{{ t.total|inr }}</button>
+        <button class="btn ghost big" type="submit" name="choice" value="counter" id="vp-counter" title="Change the prices in “Your price”, then press this"><span class="mi">price_change</span>Send my prices</button>
+        <button class="btn ghost big" type="submit" name="choice" value="decline" onclick="return confirm('Decline this proposal?')"><span class="mi">thumb_down</span>Decline</button>
+      </div>
+      <p class="help">To send your own prices: change them in “Your price”, then press <b>Send my prices</b>.</p>
+    </form>
+    {% else %}
+    <div class="tablewrap" style="margin-top:12px"><table class="bill">
+      <tr><th>Item</th><th class="num">Qty</th><th class="num">Price (₹)</th><th class="num">Amount (₹)</th></tr>
+      {% for ln in lines %}<tr><td>{{ ln.item }}</td><td class="num">{{ ln.qty }} {{ ln.unit }}</td><td class="num">{{ ln.rate|inr }}</td><td class="num">{{ ln.amount|inr }}</td></tr>{% endfor %}
+      <tr class="bill-total"><td colspan="3">Total with GST {{ p.gst_percent }}%</td><td class="num"><b>₹{{ t.total|inr }}</b></td></tr>
+    </table></div>
+    <a class="btn ghost big" href="{% url 'vendor_proposal_pdf' p.token %}{% if p.status == 'ordered' %}?doc=order{% endif %}" target="_blank" rel="noopener" style="margin-top:12px"><span class="mi">picture_as_pdf</span>{% if p.status == "ordered" %}Open the work order (PDF){% else %}Open the bill (PDF){% endif %}</a>
+    {% endif %}
+    <p class="help" style="text-align:center;margin-top:18px">Questions? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>.</p>
+  </div>
+</main>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

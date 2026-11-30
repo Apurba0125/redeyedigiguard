@@ -1,0 +1,15 @@
+{% extends "admin/base.html" %}{% load static erp_static %}
+{% comment %}Same as Django's admin/base_site.html, plus erp/csrf.js so admin pages left open in
+another tab still submit after someone signs in or out elsewhere.{% endcomment %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block extrahead %}{{ block.super }}<script src="{% vstatic 'erp/csrf.js' %}" defer></script>{% endblock %}
+
+{% block branding %}
+<h1 id="site-name"><a href="{% url 'admin:index' %}">{{ site_header|default:_('Django administration') }}</a></h1>
+{% if user.is_anonymous %}
+  {% include "admin/color_theme_toggle.html" %}
+{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

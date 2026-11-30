@@ -1,0 +1,18 @@
+{% autoescape off %}Dear {{ v.contact_person|default:v.name }},
+
+We have released your payment for work order {{ p.order_ref }}.
+
+Amount paid:      Rs. {{ amount }} ({{ words }})
+Paid on:          {{ paid_on }}
+Mode:             {{ p.paid_mode }}{% if p.paid_reference %} - Ref. {{ p.paid_reference }}{% endif %}
+Work order total: Rs. {{ total }}
+{% if p.paid_note %}
+{{ p.paid_note }}
+{% endif %}
+Please reply to this email if anything does not match your records.
+
+Warm regards,
+Accounts Team
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

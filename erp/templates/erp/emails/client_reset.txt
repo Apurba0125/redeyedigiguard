@@ -1,0 +1,11 @@
+{% autoescape off %}Dear {{ acc.name }},
+
+We received a request to reset the password of your RedEye client portal (mobile {{ acc.mobile }}).
+Choose a new password here: {{ link }}
+
+The link works once and expires in 3 days. If you did not ask for it, ignore this email - your password stays the same.
+
+Customer Care
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

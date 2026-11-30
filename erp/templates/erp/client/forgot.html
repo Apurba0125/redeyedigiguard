@@ -1,0 +1,30 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>Forgot password · RedEye client portal</title>
+</head>
+<body class="offer-page">
+<main class="offer-wrap">
+  <form class="offer-card" method="post" novalidate style="max-width:460px">{% csrf_token %}
+    <div class="offer-top">
+      <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <div><b>{{ cfg.company_name }}</b><small>Client portal</small></div>
+    </div>
+    <h1>Forgot your password?</h1>
+    {% if sent_to %}
+    <div class="msg success"><span class="mi">mark_email_read</span><div><b>Check your email.</b> We sent a link to <b>{{ sent_to }}</b>. Open it within 3 days to choose a new password.</div></div>
+    <p class="help">No email? Check the spam folder, or call {{ cfg.contact_phone }}.</p>
+    {% else %}
+    <p class="lead">Type the mobile number of your Subscription form. We will email a link to the email address you gave us.</p>
+    {% if error %}<div class="msg error"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
+    <label for="f-mobile">Mobile number</label>
+    <input id="f-mobile" type="text" name="mobile" inputmode="tel" autocomplete="username" value="{{ mobile }}" placeholder="10-digit mobile number" required>
+    <button class="btn big" type="submit" style="margin-top:14px;width:100%"><span class="mi">mail</span>Email me a reset link</button>
+    {% endif %}
+    <p class="help" style="text-align:center;margin-top:18px"><a href="{% url 'client_login' %}">‹ Back to login</a></p>
+  </form>
+</main>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

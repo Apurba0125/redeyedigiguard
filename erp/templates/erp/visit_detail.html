@@ -1,0 +1,19 @@
+{% extends "erp/base.html" %}
+{% block title %}Visit · {{ v.owner_name }}{% endblock %}
+{% block content %}
+<h1>{{ v.owner_name }} <span class="badge">{{ v.property_type }}</span></h1>
+<div class="card">
+  <a href="{% url 'erp:visit_photo' v.pk %}" target="_blank"><img src="{% url 'erp:visit_photo' v.pk %}" alt="Visit photo" style="width:100%;max-height:480px;object-fit:contain;border-radius:10px;background:#0b1220"></a>
+</div>
+<div class="card"><div class="tablewrap" style="border:0"><table>
+  <tr><th style="width:38%">Date &amp; time</th><td>{{ v.visited_at|date:"l, d M Y, h:i:s A" }} <span class="help">(server time, not editable)</span></td></tr>
+  <tr><th>Field Marketing Executive</th><td>{{ v.executive.full_name }} · {{ v.executive.code }}</td></tr>
+  <tr><th>Owner name</th><td>{{ v.owner_name }}</td></tr>
+  <tr><th>Shop / property type</th><td>{{ v.property_type }}</td></tr>
+  <tr><th>Location</th><td>{{ v.latitude }}, {{ v.longitude }}{% if v.accuracy_m is not None %} · accuracy about {{ v.accuracy_m }} m{% endif %}
+    {% if v.low_accuracy %} <span class="badge low">weak GPS</span>{% endif %}<br><a href="{{ v.maps_url }}" target="_blank" rel="noopener">Open in Google Maps</a></td></tr>
+  {% if v.address %}<tr><th>Address (from location)</th><td>{{ v.address }}</td></tr>{% endif %}
+  <tr><th>Remarks</th><td>{{ v.remarks|linebreaksbr }}</td></tr>
+</table></div></div>
+<a class="btn ghost" href="{% if 'view_all_visits' in caps %}{% url 'erp:visits' %}{% else %}{% url 'erp:my_visits' %}{% endif %}">‹ Back to visits</a>
+{% endblock %}

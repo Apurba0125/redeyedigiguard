@@ -1,0 +1,92 @@
+{% extends "erp/base.html" %}
+{% block title %}Leave &amp; duty cover{% endblock %}
+{% block heading %}Leave &amp; duty cover{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Leave &amp; duty cover</h1>
+    <p class="sub" style="margin:0">A CCTV Observer going off duty — leave for whole nights, or a short time within a shift — and the observer / standby observer who covers. The cover does the same duties for those hours: the hourly checks and the absent observer's cameras.</p></div>
+</div>
+
+<form class="card cover-form" method="post" id="cover-form" novalidate>{% csrf_token %}
+  <h2 style="margin-top:0"><span class="mi" style="vertical-align:-5px;color:var(--primary)">swap_horiz</span> {% if manage %}Record leave / short time{% else %}Ask for leave / short time{% endif %}</h2>
+  <div class="two-col">
+    <div>
+      <label for="cv-obs">Observer going off duty</label>
+      {% if manage %}
+      <select id="cv-obs" name="observer" required><option value="">Choose…</option>
+        {% for m, load in observers %}<option value="{{ m.pk }}"{% if form.observer == m.pk|stringformat:"d" %} selected{% endif %}>{{ m.full_name }} ({{ m.code }}) · {{ load }} cameras</option>{% endfor %}</select>
+      {% else %}<input type="text" value="{{ member.full_name }} (you)" disabled>{% endif %}
+    </div>
+    <div>
+      <label for="cv-by">Covered by (observer / standby observer)</label>
+      <select id="cv-by" name="cover_by" required><option value="">Choose…</option>
+        {% for m, load in observers %}{% if manage or m.pk != member.pk %}<option value="{{ m.pk }}"{% if form.cover_by == m.pk|stringformat:"d" %} selected{% endif %}>{{ m.full_name }} ({{ m.code }}) · {% if load %}{{ load }} cameras{% else %}standby — free{% endif %}</option>{% endif %}{% endfor %}</select>
+    </div>
+  </div>
+
+  <label>What kind of time off</label>
+  <div class="radio-pills" role="radiogroup">
+    <label><input type="radio" name="kind" value="leave"{% if form.kind != "short" %} checked{% endif %}> Leave / holiday — whole night(s)</label>
+    <label><input type="radio" name="kind" value="short"{% if form.kind == "short" %} checked{% endif %}> Short time — part of a shift</label>
+  </div>
+
+  <div class="two-col" data-kind="leave">
+    <div><label for="cv-from">First night off</label><input id="cv-from" type="date" name="date_from" value="{{ form.date_from }}"><p class="help">Shift starts 10:30 PM that evening.</p></div>
+    <div><label for="cv-to">Last night off</label><input id="cv-to" type="date" name="date_to" value="{{ form.date_to }}"><p class="help">Back on duty the next evening.</p></div>
+  </div>
+  <div data-kind="short">
+    <div class="filters" style="margin-top:6px">
+      <div><label for="cv-night">Night of</label><input id="cv-night" type="date" name="night" value="{{ form.night }}"></div>
+      <div><label for="cv-tf">Off from</label><input id="cv-tf" type="time" name="time_from" value="{{ form.time_from }}"></div>
+      <div><label for="cv-tt">Back at</label><input id="cv-tt" type="time" name="time_to" value="{{ form.time_to }}"></div>
+    </div>
+    <p class="help">Inside the night shift (10:30 PM – 6:30 AM). Times after midnight are the next morning, e.g. night of 5 Dec, 1:30 AM – 3:30 AM.</p>
+  </div>
+
+  <label for="cv-reason">Reason</label>
+  <input id="cv-reason" type="text" name="reason" maxlength="300" value="{{ form.reason|default:'' }}" placeholder="e.g. Sick leave · Sister's wedding · Doctor's visit">
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save — tell the cover and the managers</button>
+</form>
+
+<div class="note-filter" role="group" aria-label="Show" style="margin-top:6px">
+  <a class="kind{% if tab == 'upcoming' %} on{% endif %}" href="?tab=upcoming">Upcoming &amp; now</a>
+  <a class="kind{% if tab == 'now' %} on{% endif %}" href="?tab=now">Off duty right now</a>
+  <a class="kind{% if tab == 'past' %} on{% endif %}" href="?tab=past">Past</a>
+  <a class="kind{% if tab == 'cancelled' %} on{% endif %}" href="?tab=cancelled">Cancelled</a>
+  <a class="kind{% if tab == 'all' %} on{% endif %}" href="?tab=all">All</a>
+</div>
+
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Off duty</th><th>Kind</th><th>When</th><th>Covered by</th><th>Reason</th><th>Recorded</th><th></th></tr>
+  {% for c in page.object_list %}<tr{% if c.cancelled_at %} style="opacity:.6"{% endif %}>
+    <td><b>{{ c.observer.full_name }}</b><div class="help">{{ c.observer.code }}</div></td>
+    <td><span class="kind {% if c.kind == 'leave' %}tone-violet{% else %}tone-amber{% endif %}">{% if c.kind == 'leave' %}Leave{% else %}Short time{% endif %}</span>
+      {% if not c.cancelled_at and c.start <= now and c.end > now %}<span class="kind tone-red" style="margin-left:4px">Now</span>{% endif %}</td>
+    <td>{{ c.when_text }}<div class="help">{{ c.start|date:"d M, h:i A" }} → {{ c.end|date:"d M, h:i A" }} · {{ c.hours }} h</div></td>
+    <td><b>{{ c.cover_by.full_name }}</b><div class="help">{{ c.cover_by.code }}</div></td>
+    <td>{{ c.reason }}{% if c.cancelled_at %}<div class="help">Cancelled {{ c.cancelled_at|date:"d M, h:i A" }}{% if c.cancelled_by %} by {{ c.cancelled_by.get_full_name|default:c.cancelled_by.get_username }}{% endif %}{% if c.cancel_note %}: {{ c.cancel_note }}{% endif %}</div>{% endif %}</td>
+    <td class="help">{{ c.created_at|date:"d M, h:i A" }}{% if c.created_by %}<br>{{ c.created_by.get_full_name|default:c.created_by.get_username }}{% endif %}</td>
+    <td>{% if not c.cancelled_at and c.end > now %}{% if manage or c.observer_id == member.pk and c.start > now %}
+      <form method="post" action="{% url 'erp:cover_cancel' c.pk %}" onsubmit="return confirm('Cancel this cover?')">{% csrf_token %}<button class="btn ghost sm" type="submit" style="color:var(--bad)">Cancel</button></form>{% endif %}{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;page={{ page.next_page_number }}">Next ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">event_available</span>Nothing here.</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var f = document.getElementById("cover-form"); if (!f) return;
+  function sync() {
+    var k = (f.querySelector('input[name="kind"]:checked') || {}).value || "leave";
+    f.querySelectorAll("[data-kind]").forEach(function (el) { el.hidden = el.getAttribute("data-kind") !== k; });
+  }
+  f.addEventListener("change", sync); sync();
+})();
+</script>{% endblock %}

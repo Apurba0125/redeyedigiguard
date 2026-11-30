@@ -1,0 +1,24 @@
+{% autoescape off %}Dear {{ a.name }},
+
+{% if again %}Your interview for the post of {{ a.position }} has been RESCHEDULED. The new details are below.{% else %}Thank you for applying for the post of {{ a.position }} at {{ cfg.company_name }}. We are pleased to invite you for an interview.{% endif %}
+
+Date:      {{ date }}
+Time:      {{ time }}
+Interview: {{ rec.get_interview_mode_display }}
+{% if rec.interview_mode == "online" %}Meeting link: {{ rec.meeting_link }}
+Please join 5 minutes early from a quiet place with a working camera and microphone.{% else %}Address:   {{ rec.interview_address }}
+Please arrive 10-15 minutes early.{% endif %}
+{% if documents %}
+{% if rec.interview_mode == "online" %}Please keep these documents ready to show:{% else %}Please bring these documents:{% endif %}
+{% for d in documents %}  - {{ d }}
+{% endfor %}{% endif %}{% if rec.interview_note %}
+Note: {{ rec.interview_note }}
+{% endif %}
+Please reply to this email or call {{ cfg.contact_phone }} to confirm, or if you need a different time.
+
+Warm regards,
+HR Team
+{{ cfg.company_name }}
+{{ cfg.office_address }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }} | www.redeyedigiguard.com
+{% endautoescape %}

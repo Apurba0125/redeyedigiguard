@@ -1,0 +1,13 @@
+{
+  "name": "RedEye Digi Guard",
+  "short_name": "RedEye",
+  "description": "Overnight remote CCTV monitoring in Kolkata, 11 PM to 6 AM.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#0d3b8c",
+  "icons": [
+    {"src": "/static/website/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/website/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

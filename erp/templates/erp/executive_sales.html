@@ -1,0 +1,29 @@
+{% extends "erp/base.html" %}
+{% block title %}Sales by executive{% endblock %}
+{% block content %}
+<h1>{% if office %}Sales by executive{% else %}My sales{% endif %}</h1>
+<p class="help">Clients closed through the website Subscription form, by the executive code chosen in the form.</p>
+<form class="card filters" method="get">
+  <div><label for="s-from">From</label><input id="s-from" type="date" name="from" value="{{ f.from }}"></div>
+  <div><label for="s-to">To</label><input id="s-to" type="date" name="to" value="{{ f.to }}"></div>
+  <div><button class="btn" type="submit">Filter</button> {% if f.from or f.to %}<a class="btn ghost" href="?">All time</a>{% endif %}</div>
+</form>
+<div class="grid">
+  <div class="stat"><div class="n">{{ totals.total }}</div><div class="l">Clients closed{% if f.from or f.to %} (filtered){% endif %}</div></div>
+  <div class="stat"><div class="n">{{ totals.month }}</div><div class="l">This month</div></div>
+  <div class="stat"><div class="n">{{ totals.live }}</div><div class="l">Live</div></div>
+  <div class="stat"><div class="n">{{ totals.cameras }}</div><div class="l">Cameras</div></div>
+  {% if pay %}<div class="stat"><div class="n">₹{{ totals.amount|add:totals.asset }}</div><div class="l">Subscription + asset amount</div></div>{% endif %}
+</div>
+<h2>By executive</h2>
+{% if rows %}
+<div class="tablewrap"><table>
+  <tr><th>Executive</th><th>Clients</th><th>This month</th><th>Live</th><th>In progress</th><th>Rejected</th><th>Cameras</th>{% if pay %}<th>Amount (₹)</th>{% endif %}</tr>
+  {% for r in rows %}<tr>
+    <td><a href="{% url 'erp:executive_clients' r.executive_code %}{% if f.from or f.to %}?from={{ f.from }}&amp;to={{ f.to }}{% endif %}"><b>{{ r.name }}</b></a><div class="help">{{ r.executive_code }}{% if r.mobile %} · {{ r.mobile }}{% endif %}</div></td>
+    <td><b>{{ r.total }}</b></td><td>{{ r.month }}</td><td>{{ r.live }}</td><td>{{ r.in_progress }}</td><td>{{ r.rejected }}</td><td>{{ r.cameras|default:0 }}</td>
+    {% if pay %}<td>{{ r.amount|default:0|add:r.asset|default:0 }}</td>{% endif %}
+  </tr>{% endfor %}
+</table></div>
+{% else %}<div class="card help">No clients closed{% if f.from or f.to %} in these dates{% endif %} yet.</div>{% endif %}
+{% endblock %}

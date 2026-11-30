@@ -1,0 +1,42 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}{{ title }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ title }}</h1>
+    <p class="sub" style="margin:0">Manager sends the bill → vendor accepts or sends prices → Technical Head &amp; System Admin approve → work order → Accounts pays.</p></div>
+</div>
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-amber{% if not sums.to_pay %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">account_balance</span></span></div><div class="n">₹{{ sums.to_pay|inr }}</div><div class="l">Waiting to be paid to vendors</div></div>
+  <div class="tile t-green{% if not sums.paid_month %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">paid</span></span></div><div class="n">₹{{ sums.paid_month|inr }}</div><div class="l">Paid to vendors this month</div></div>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l, n in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }} ({{ n }})</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="p-q">Search</label><input id="p-q" type="search" name="q" value="{{ q }}" placeholder="Vendor, client, proposal or work order no."></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Proposal</th><th>Client</th><th>Vendor</th><th>Status</th><th class="num">Total</th><th>Payment</th></tr>
+  {% for p in page.object_list %}<tr>
+    <td><a href="{% url 'erp:client_detail' p.job_id %}#proposal"><b>{{ p.ref }}</b></a><div class="help">{{ p.sent_at|date:"d M Y" }}{% if p.order_ref %} · {{ p.order_ref }}{% endif %}</div></td>
+    <td>{{ p.job.subscription.name }}<div class="help">{{ p.job.subscription.camera_count }} cam · PIN {{ p.job.subscription.pin_code }}</div></td>
+    <td>{{ p.vendor.name }}<div class="help">{{ p.vendor.mobile }}</div></td>
+    <td><span class="kind {% if p.status == 'ordered' or p.status == 'approved' %}tone-green{% elif p.status == 'counter' or p.status == 'accepted' %}tone-amber{% elif p.status == 'sent' %}tone-blue{% else %}tone-red{% endif %}" style="white-space:normal">{{ p.get_status_display }}</span>
+      {% if p.status == "accepted" %}<div class="help">Tech Head: {{ p.get_tech_decision_display|default:"waiting" }} · System Admin: {{ p.get_sys_decision_display|default:"waiting" }}</div>{% endif %}</td>
+    <td class="num"><b>₹{{ p.total|inr }}</b>{% if p.price_change %}<div class="help">first ₹{{ p.first_total|inr }}</div>{% endif %}</td>
+    <td>{% if p.payment_status == "paid" %}<span class="badge ok">Paid ₹{{ p.paid_amount|inr }}</span><div class="help">{{ p.paid_on|date:"d M Y" }} · {{ p.paid_mode }}</div>{% elif p.payment_status == "requested" %}<span class="badge low">To pay</span>{% else %}<span class="help">—</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">request_quote</span>Nothing here{% if q %} for “{{ q }}”{% endif %}.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>Staff login · RedEye Digi Guard ERP</title>
+</head>
+<body>
+<div class="auth">
+  <div class="art">
+    <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+    <div>
+      <h2>Every camera watched. Every client on time.</h2>
+      <p>The RedEye Digi Guard staff portal — one place for field visits, client onboarding, installations and overnight monitoring.</p>
+      <ul>
+        <li><span class="mi">add_location_alt</span>Field visits with photo and live location</li>
+        <li><span class="mi">payments</span>Payments checked before work starts</li>
+        <li><span class="mi">videocam</span>Clients go live with a CCTV Observer</li>
+      </ul>
+    </div>
+    <small style="color:#7f93b4">© RedEye Digi Guard Pvt. Ltd.</small>
+  </div>
+  <div class="panel">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <img class="mobile-logo" src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <h1>Staff login</h1>
+      <p class="sub">Log in with your registered mobile number.</p>
+      {% if expired and not error %}<div class="msg warning" role="status"><span class="mi">refresh</span><div>The login page had expired. Please log in again.</div></div>{% endif %}
+      {% if blocked and not error %}<div class="msg warning" role="status"><span class="mi">block</span><div>Your login has been blocked by the Super Admin. Please contact the office.</div></div>{% endif %}
+      {% if error %}<div class="msg error" role="alert"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <label for="id_mobile">Mobile number</label>
+      <div class="field-icon"><span class="mi">call</span>{{ form.mobile }}</div>
+      {{ form.mobile.errors }}
+      <label for="id_password">Password</label>
+      <div class="field-icon"><span class="mi">lock</span>{{ form.password }}</div>
+      {{ form.password.errors }}
+      <p class="help">First time? Use the password HR gave you — you'll set your own next.</p>
+      <button class="btn big" type="submit" style="margin-top:16px">Log in<span class="mi">arrow_forward</span></button>
+      <p class="help" style="text-align:center;margin-top:18px"><a href="/"><span class="mi" style="font-size:16px;vertical-align:-3px">arrow_back</span> Back to the website</a></p>
+    </form>
+  </div>
+</div>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+</body>
+</html>

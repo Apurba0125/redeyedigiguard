@@ -1,0 +1,70 @@
+{% extends "erp/base.html" %}
+{% block title %}Night-shift checks{% endblock %}
+{% block heading %}Night-shift checks{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Night-shift checks</h1>
+    <p class="sub" style="margin:0">CCTV Observers send a check every hour, 10:30 PM – 6:30 AM: their photo, a photo of the cameras on screen, and a remark. On time = in the first {{ on_time_minutes }} minutes of the hour (server time).</p></div>
+  <a class="btn ghost" href="?date={{ day|date:'Y-m-d' }}{% if observer %}&amp;observer={{ observer }}{% endif %}&amp;export=csv"><span class="mi">download</span>Download CSV</a>
+</div>
+
+<form class="card filters" method="get">
+  <div><label for="r-date">Night of</label><input id="r-date" type="date" name="date" value="{{ day|date:'Y-m-d' }}"></div>
+  <div><label for="r-obs">Observer</label><select id="r-obs" name="observer"><option value="">All observers</option>
+    {% for o in observers %}<option value="{{ o.pk }}"{% if observer == o.pk|stringformat:"d" %} selected{% endif %}>{{ o.full_name }}</option>{% endfor %}</select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">filter_alt</span>Show</button>
+    <a class="btn ghost" href="?date={{ prev|date:'Y-m-d' }}{% if observer %}&amp;observer={{ observer }}{% endif %}" title="Night before">‹</a>
+    {% if not is_future %}<a class="btn ghost" href="?date={{ next|date:'Y-m-d' }}{% if observer %}&amp;observer={{ observer }}{% endif %}" title="Next night">›</a>{% endif %}</div>
+</form>
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-green{% if not rep.totals.on_time %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">task_alt</span></span></div><div class="n">{{ rep.totals.on_time }}</div><div class="l">On time</div></div>
+  <div class="tile t-amber{% if not rep.totals.late %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">schedule</span></span></div><div class="n">{{ rep.totals.late }}</div><div class="l">Late (after {{ on_time_minutes }} min)</div></div>
+  <div class="tile t-red{% if not rep.totals.missed %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">cancel</span></span></div><div class="n">{{ rep.totals.missed }}</div><div class="l">Missed hours</div></div>
+  <div class="tile t-violet{% if not rep.totals.issues %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">report</span></span></div><div class="n">{{ rep.totals.issues }}</div><div class="l">Not okay (alerts)</div></div>
+</div>
+
+{% for r in rep.rows %}
+<section class="card shift-row">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <div><h2 style="margin:0">{{ r.m.full_name }}</h2><span class="help">{{ r.m.code }} · {{ r.m.mobile }}</span></div>
+    <div class="row" style="gap:6px">
+      <span class="kind tone-green">{{ r.count.on_time }} on time</span>
+      {% if r.count.late %}<span class="kind tone-amber">{{ r.count.late }} late</span>{% endif %}
+      {% if r.count.missed %}<span class="kind tone-red">{{ r.count.missed }} missed</span>{% endif %}
+      {% if r.count.covered %}<span class="kind tone-blue">{{ r.count.covered }} covered</span>{% endif %}
+      {% if r.issues %}<span class="kind tone-violet">{{ r.issues|length }} not okay</span>{% endif %}
+    </div>
+  </div>
+  <div class="shift-hours">
+    {% for s in r.slots %}
+    <div class="hour s-{{ s.state }}">
+      <div class="hl">{{ s.label }}</div>
+      {% if s.check %}
+        <div class="thumbs"><a href="{% url 'erp:shift_photo' s.check.pk 'selfie' %}" target="_blank" rel="noopener"><img src="{% url 'erp:shift_photo' s.check.pk 'selfie' %}" alt="Photo of {{ r.m.full_name }}" loading="lazy"></a><a href="{% url 'erp:shift_photo' s.check.pk 'screen' %}" target="_blank" rel="noopener"><img src="{% url 'erp:shift_photo' s.check.pk 'screen' %}" alt="Screen photo" loading="lazy"></a></div>
+        <div class="hs">{% if s.check.on_time %}On time{% else %}Late{% endif %} · {{ s.check.submitted_at|date:"h:i:s A" }}</div>
+        <div class="hr{% if not s.check.all_okay %} bad{% endif %}" title="{% for c in s.check.cameras %}{{ c.client }} ({{ c.cameras }}){% if not forloop.last %}, {% endif %}{% endfor %}">{{ s.check.remarks }}</div>
+      {% else %}
+        <div class="hs">{% if s.state == "covered" %}Off ({% if s.cover.kind == 'leave' %}leave{% else %}short time{% endif %}) — covered by {{ s.cover.cover_by.full_name }}{% elif s.state == "now" %}Due now{% elif s.state == "missed" %}Missed{% else %}Not yet{% endif %}</div>
+      {% endif %}
+      {% for c in s.covering %}<div class="hcov"><span class="mi">swap_horiz</span>Covering {{ c.observer.full_name }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% empty %}
+<div class="card empty"><span class="mi">videocam</span>No CCTV Observers{% if observer %} match{% endif %}.</div>
+{% endfor %}
+
+<section class="card" style="margin-top:16px">
+  <h2 style="margin-top:0">Messages to clients that night <span class="help" style="font-weight:400">· at least {{ per_night }} each</span></h2>
+  {% if client_msgs %}<div class="tablewrap"><table>
+    <tr><th>Client</th><th class="num">Messages</th><th>Sent at (by)</th></tr>
+    {% for r in client_msgs %}<tr>
+      <td><a href="{% url 'erp:client_detail' r.job.pk %}"><b>{{ r.job.subscription.name }}</b></a></td>
+      <td class="num">{% if r.short %}<span class="badge off">{{ r.msgs|length }} / {{ per_night }}</span>{% else %}<span class="badge ok">{{ r.msgs|length }}</span>{% endif %}</td>
+      <td class="help">{% for m in r.msgs %}{{ m.sent_at|date:"h:i A" }} ({{ m.observer.first_name }}){% if not forloop.last %} · {% endif %}{% empty %}—{% endfor %}</td>
+    </tr>{% endfor %}
+  </table></div>{% else %}<p class="help">No live clients.</p>{% endif %}
+</section>
+{% endblock %}

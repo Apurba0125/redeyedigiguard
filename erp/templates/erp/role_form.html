@@ -1,0 +1,22 @@
+{% extends "erp/base.html" %}
+{% block title %}{% if role %}{{ role.name }}{% else %}New role{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if role %}Edit role: {{ role.name }}{% else %}Create a role{% endif %}</h1>
+<form class="card" method="post" novalidate style="max-width:640px">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    {% if field.name == "capabilities" %}
+      <label>{{ field.label }}</label><div class="checks">{{ field }}</div>
+    {% elif field.name == "hr_can_assign" or field.name == "is_active" %}
+      <label style="display:flex;gap:8px;align-items:center">{{ field }} {{ field.label }}</label>
+    {% else %}
+      <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>{{ field }}
+    {% endif %}
+    {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+    {{ field.errors }}
+  {% endfor %}
+  <button class="btn big" type="submit" style="margin-top:14px">Save role</button>
+</form>
+<a class="btn ghost" href="{% url 'erp:roles' %}">‹ All roles</a>
+{% endblock %}

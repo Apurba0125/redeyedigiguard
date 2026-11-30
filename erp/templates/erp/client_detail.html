@@ -1,0 +1,154 @@
+{% extends "erp/base.html" %}
+{% load static erp_static %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block scripts %}{% if can_propose %}<script src="{% vstatic 'erp/proposal.js' %}" defer></script>{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ s.name }} <span class="badge {% if job.status == 'live' %}ok{% elif job.status == 'payment_rejected' or job.status == 'waiting_observer' %}off{% else %}low{% endif %}" style="white-space:normal">{{ job.get_status_display }}</span></h1>
+
+<div class="steps-bar">
+  {% with st=job.status %}
+  <span class="{% if st == 'new' or st == 'payment_rejected' %}now{% else %}done{% endif %}">1 Payment</span>
+  <span class="{% if st == 'payment_approved' %}now{% elif st == 'new' or st == 'payment_rejected' %}{% else %}done{% endif %}">2 Manager</span>
+  <span class="{% if st == 'forwarded' %}now{% elif st == 'installation' or st == 'photos_uploaded' or st == 'waiting_observer' or st == 'live' %}done{% endif %}">3 Material</span>
+  <span class="{% if st == 'installation' %}now{% elif st == 'photos_uploaded' or st == 'waiting_observer' or st == 'live' %}done{% endif %}">4 Installation</span>
+  <span class="{% if st == 'photos_uploaded' %}now{% elif st == 'waiting_observer' or st == 'live' %}done{% endif %}">5 Onboard</span>
+  <span class="{% if st == 'waiting_observer' %}now{% elif st == 'live' %}done{% endif %}">6 Observer</span>
+  {% endwith %}
+</div>
+
+{# ---------------- actions for the person whose turn it is ---------------- #}
+{% if act.pay %}
+<div class="card" style="border-color:var(--blue)">
+  <h2 style="margin-top:0">Check the payment</h2>
+  <p class="help">Check both payments against the bank statement (amount, date, UTR / transaction number, proof).</p>
+  <form method="post" action="{% url 'erp:client_action' job.pk 'approve' %}">{% csrf_token %}
+    <label for="n-ok">Note (optional)</label><input id="n-ok" type="text" name="note" maxlength="300">
+    <button class="btn" type="submit" style="margin-top:10px">Approve payment — tell the Manager</button></form>
+  <form method="post" action="{% url 'erp:client_action' job.pk 'reject' %}" style="margin-top:14px">{% csrf_token %}
+    <label for="n-bad">Reason for rejecting *</label><input id="n-bad" type="text" name="note" maxlength="300" placeholder="e.g. UTR not found in the bank statement">
+    <button class="btn ghost" type="submit" style="margin-top:10px;color:var(--bad)">Reject payment</button></form>
+</div>
+{% endif %}
+{% if act.reopen %}
+<div class="card"><form method="post" action="{% url 'erp:client_action' job.pk 'reopen' %}">{% csrf_token %}
+  <p>Rejected: {{ job.payment_note }}</p><button class="btn ghost" type="submit">Payment corrected — check again</button></form></div>
+{% endif %}
+{% if act.forward %}
+<div class="card" style="border-color:var(--blue)"><h2 style="margin-top:0">Payment granted — start the job</h2>
+  <form method="post" action="{% url 'erp:client_action' job.pk 'forward' %}">{% csrf_token %}
+  <button class="btn" type="submit">Send to System Admin &amp; Technical Head</button></form></div>
+{% endif %}
+{% if act.material %}
+<div class="card" style="border-color:var(--blue)">
+  <h2 style="margin-top:0">Material for this client</h2>
+  <p class="help">From the Subscription form: {{ s.asset_type }} · {{ s.camera_count }} camera(s). Quantities come from the kit recipe on the Stock page.</p>
+  {% if materials %}
+  <form method="post" action="{% url 'erp:client_action' job.pk 'stock' %}">{% csrf_token %}
+    <h3 style="margin:6px 0">Use our stock and an in-house CCTV Fitter</h3>
+    <div class="tablewrap"><table>
+      <tr><th>Item</th><th>Needed</th><th>In stock</th></tr>
+      {% for m in materials %}<tr><td>{{ m.item }}{% if m.rule %}<div class="help">{{ m.per_qty }} {{ m.rule }}</div>{% endif %}</td>
+        <td><input type="text" inputmode="numeric" name="qty-{{ m.item }}" value="{{ m.qty }}" style="max-width:90px"></td>
+        <td>{% if m.enough %}<span class="badge ok">{{ m.in_stock }}</span>{% else %}<span class="badge off">{{ m.in_stock }}</span>{% endif %}</td></tr>{% endfor %}
+    </table></div>
+    {% if all_enough %}<p class="badge ok" style="margin-top:10px">Everything is in stock</p>{% else %}<p class="msg error" style="margin-top:10px">Some items are short — send a proposal to a vendor below.</p>{% endif %}
+    <label for="fitter">CCTV Fitter (in-house)</label>
+    <select id="fitter" name="fitter"><option value="">Choose…</option>{% for f in fitters %}<option value="{{ f.pk }}">{{ f.full_name }} ({{ f.code }})</option>{% endfor %}</select>
+    {% if not fitters %}<p class="help">No CCTV Fitter logins yet — HR can create one.</p>{% endif %}
+    <button class="btn" type="submit" style="margin-top:10px" {% if not all_enough or not fitters %}disabled{% endif %}>Use stock &amp; assign the fitter</button>
+  </form>
+  {% else %}<p class="msg error">The asset type in the Subscription form is not recognised; send a proposal to a vendor below.</p>{% endif %}
+</div>
+{% endif %}
+{% if sees_bills %}{% include "erp/_proposal.html" %}{% endif %}
+{% if act.photos %}
+<div class="card" style="border-color:var(--blue)">
+  <h2 style="margin-top:0">Upload the installation photos</h2>
+  <p class="help">{{ job.installer }}. Camera positions, DVR/NVR, wiring and the signed handover. Up to 12 photos.</p>
+  <form method="post" enctype="multipart/form-data" action="{% url 'erp:client_action' job.pk 'photos' %}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Uploading…'">{% csrf_token %}
+    <input type="file" name="photos" accept="image/*" multiple required>
+    <label for="pnote">Note (optional)</label><input id="pnote" type="text" name="note" maxlength="300">
+    <button class="btn" type="submit" style="margin-top:10px">Save photos — ask the Manager to onboard</button></form>
+</div>
+{% endif %}
+{% if act.onboard %}
+<div class="card" style="border-color:var(--blue)">
+  <h2 style="margin-top:0">Check the details and onboard</h2>
+  <p class="help">Check the photos and details below. Onboarding gives the cameras to a CCTV Observer automatically (20 cameras each).</p>
+  <form method="post" action="{% url 'erp:client_action' job.pk 'onboard' %}">{% csrf_token %}
+    <button class="btn red" type="submit">Onboard client — send to CCTV Observer</button></form>
+  <form method="post" action="{% url 'erp:client_action' job.pk 'sendback' %}" style="margin-top:14px">{% csrf_token %}
+    <label for="sb">Something wrong? Send back to the Technical Head</label><input id="sb" type="text" name="note" maxlength="300" placeholder="What must be fixed">
+    <button class="btn ghost" type="submit" style="margin-top:10px">Send back</button></form>
+</div>
+{% endif %}
+{% if act.retry %}
+<div class="card"><form method="post" action="{% url 'erp:client_action' job.pk 'retry' %}">{% csrf_token %}
+  <p>No CCTV Observer had free space. This is tried again automatically when a new observer joins.</p>
+  <button class="btn ghost" type="submit">Try assigning now</button></form></div>
+{% endif %}
+
+{% if portal %}
+<div class="card" id="portal"><h2 style="margin-top:0"><span class="mi" style="vertical-align:-5px;color:var(--primary)">verified_user</span> Client portal</h2>
+  {% if portal.mobile %}
+  <p style="margin:0 0 6px">The client logs in at <b>/client/</b> with <b>{{ portal.mobile }}</b>{% if not portal.acc %} and the first password <b>{{ portal.default }}</b> (the login is made at the first login){% endif %}.
+    {% if portal.acc %}<span class="kind tone-{{ portal.state.1 }}">{{ portal.state.0 }}</span> · portal last opened {{ portal.acc.last_seen|date:"d M, h:i A"|default:"never" }}{% endif %}</p>
+  <p class="help" style="margin:0">Tonight's messages: {% for m in portal.tonight %}{{ m.sent_at|date:"h:i A" }} ({{ m.observer.first_name }}){% if not forloop.last %} · {% endif %}{% empty %}none yet{% endfor %}</p>
+  {% if is_super and portal.acc %}<div class="row" style="margin-top:10px">
+    <form method="post" action="{% url 'erp:client_portal_action' job.pk 'reset' %}" onsubmit="return confirm('Reset the client portal password to {{ portal.default }}?')">{% csrf_token %}<button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset portal password</button></form>
+    <a class="btn ghost sm" href="{% url 'erp:client_login_edit' portal.acc.pk %}"><span class="mi">manage_accounts</span>Manage login</a></div>{% endif %}
+  {% else %}<p class="help">The Subscription form's phone is not a valid Indian mobile number, so the client cannot log in. Ask the Super Admin.</p>{% endif %}
+</div>
+{% endif %}
+
+{# ---------------- details ---------------- #}
+<div class="card"><h2 style="margin-top:0">Client details (Subscription form)</h2><div class="tablewrap" style="border:0"><table class="kv">
+  <tr><th>Name</th><td>{{ s.name }}</td></tr>
+  <tr><th>Phone / emergency</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a> · {{ s.emergency_contact }}</td></tr>
+  <tr><th>Email</th><td>{{ s.email }}</td></tr>
+  <tr><th>Address</th><td>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>PIN {{ s.pin_code }} · PO {{ s.post_office }}</td></tr>
+  <tr><th>Police station / fire station</th><td>{{ s.police_station }} · {{ s.fire_station }}</td></tr>
+  <tr><th>Property type</th><td>{{ s.property_type }}</td></tr>
+  <tr><th>Asset type</th><td>{{ s.asset_type }}</td></tr>
+  <tr><th>Cameras / plan</th><td>{{ s.camera_count }} camera(s) · {{ s.plan }}</td></tr>
+  <tr><th>Delivery</th><td>{{ s.delivery_date|date:"d M Y" }} · {{ s.delivery_time }}</td></tr>
+  <tr><th>Executive</th><td>{{ s.executive_code }}{% if job.executive %} — {{ job.executive.full_name }} ({{ job.executive.mobile }}){% endif %}</td></tr>
+  <tr><th>Received</th><td>{{ s.created_at|date:"d M Y, h:i A" }}</td></tr>
+</table></div></div>
+
+{% if pay %}
+<div class="card"><h2 style="margin-top:0">Payments</h2><div class="tablewrap" style="border:0"><table class="kv">
+  <tr><th>Subscription payment</th><td><b>₹{{ s.amount }}</b> · {{ s.payment_type }} · {{ s.payment_date|date:"d M Y" }}{% if s.transaction_number %}<br>Transaction no. {{ s.transaction_number }}{% endif %}{% if s.utr_number %} · UTR {{ s.utr_number }}{% endif %}
+    <br>{% if s.payment_proof %}<a href="{% url 'erp:client_file' job.pk 'payment' %}" target="_blank">Open payment proof</a> · <a href="{% url 'erp:client_file' job.pk 'payment' %}?download=1">Download</a>{% else %}<span class="help">No proof file</span>{% endif %}</td></tr>
+  <tr><th>Asset cost payment</th><td><b>₹{{ s.asset_amount }}</b> · {{ s.asset_payment_type|default:"—" }} · {{ s.asset_payment_date|date:"d M Y" }}{% if s.asset_transaction_number %}<br>Transaction no. {{ s.asset_transaction_number }}{% endif %}{% if s.asset_utr_number %} · UTR {{ s.asset_utr_number }}{% endif %}
+    <br>{% if s.asset_payment_proof %}<a href="{% url 'erp:client_file' job.pk 'asset' %}" target="_blank">Open asset payment proof</a> · <a href="{% url 'erp:client_file' job.pk 'asset' %}?download=1">Download</a>{% else %}<span class="help">No proof file</span>{% endif %}</td></tr>
+  {% if job.payment_checked_at %}<tr><th>Checked</th><td>{{ job.payment_checked_at|date:"d M Y, h:i A" }} by {{ job.payment_checked_by.get_full_name|default:job.payment_checked_by.get_username }}{% if job.payment_note %} — {{ job.payment_note }}{% endif %}</td></tr>{% endif %}
+</table></div></div>
+{% endif %}
+
+{% if job.material_source or job.installer %}
+<div class="card"><h2 style="margin-top:0">Material &amp; installation</h2>
+  <p>{{ job.get_material_source_display }}{% if job.installer %} · {{ job.installer }}{% endif %}</p>
+  {% if job.materials %}<p class="help">{% for m in job.materials %}{{ m.qty }} × {{ m.item }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if job.vendor_note %}<p class="help">Vendor note: {{ job.vendor_note }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if photos %}
+<div class="card"><h2 style="margin-top:0">Installation photos ({{ photos|length }})</h2>
+  <div class="grid">{% for p in photos %}<a href="{% url 'erp:client_file' job.pk p.pk %}" target="_blank"><img src="{% url 'erp:client_file' job.pk p.pk %}" alt="Installation photo" style="width:100%;height:140px;object-fit:cover;border-radius:8px"></a>{% endfor %}</div>
+  {% if job.installation_note %}<p class="help">Note: {{ job.installation_note }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if assignments %}
+<div class="card"><h2 style="margin-top:0">CCTV Observer</h2>
+  {% for a in assignments %}<p style="margin:4px 0">{{ a.observer.full_name }} ({{ a.observer.code }}) · {{ a.cameras }} camera{{ a.cameras|pluralize }} · since {{ a.assigned_at|date:"d M Y, h:i A" }}</p>{% endfor %}
+</div>
+{% endif %}
+
+<div class="card"><h2 style="margin-top:0">Timeline</h2><ul class="timeline">
+  {% for e in events %}<li><b>{{ e.at|date:"d M Y, h:i A" }}</b> — {{ e.text }}{% if e.actor %} <span class="help">({{ e.actor.get_full_name|default:e.actor.get_username }})</span>{% endif %}</li>{% endfor %}
+</ul></div>
+<a class="btn ghost" href="{% url 'erp:clients' %}">‹ All clients</a>
+{% endblock %}

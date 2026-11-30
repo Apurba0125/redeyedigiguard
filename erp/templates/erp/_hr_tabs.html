@@ -1,0 +1,7 @@
+{% if tabs %}<nav class="hr-tabs" aria-label="HR Section">
+  <a href="{% url 'erp:hr_list' %}"{% if tabs.active == "employees" %} class="on" aria-current="page"{% endif %}><span class="mi">badge</span>Employees<b>{{ tabs.employees }}</b></a>
+  <a href="{% url 'erp:job_openings' %}"{% if tabs.active == "openings" %} class="on" aria-current="page"{% endif %}><span class="mi">work</span>Job openings<b>{{ tabs.openings }}</b></a>
+  <a href="{% url 'erp:job_applications' %}"{% if tabs.active == "applications" %} class="on" aria-current="page"{% endif %}><span class="mi">inbox</span>Job applications{% if tabs.new_apps %}<b class="hot">{{ tabs.new_apps }} new</b>{% endif %}</a>
+  {% if "manage_salary" in caps %}<a href="{% url 'erp:salary_list' %}"{% if tabs.active == "salary" %} class="on" aria-current="page"{% endif %}><span class="mi">payments</span>Salary sheets</a>{% endif %}
+  <a href="{% url 'erp:letter_settings' %}"{% if tabs.active == "letters" %} class="on" aria-current="page"{% endif %}><span class="mi">mail</span>Letters &amp; email{% if not tabs.email_ready %}<b class="warn" title="Email is not set up — emails are saved, not sent">!</b>{% endif %}</a>
+</nav>{% endif %}

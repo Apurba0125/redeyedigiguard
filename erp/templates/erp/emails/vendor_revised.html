@@ -1,0 +1,9 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Your prices accepted — {{ p.ref }}{% endblock %}
+{% block team %}Operations &amp; Purchase Team{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ v.contact_person|default:v.name }}</b>,</p>
+<p style="margin:0 0 14px">Thank you for your prices for proposal <b>{{ p.ref }}</b> ({{ system }}, {{ area }}). We have accepted them; the revised bill is attached (PDF).</p>
+<p style="margin:0 0 14px">Agreed total (with GST): <b>₹{{ total }}</b> <span style="color:#64748b;font-size:13px">({{ words }})</span></p>
+<p style="margin:0">Our Technical Head and System Administrator will now approve it. Please wait for our <b>work order</b> before starting — it will carry the full site address and the client's contact details.</p>
+{% endblock %}

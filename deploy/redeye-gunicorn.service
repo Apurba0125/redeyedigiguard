@@ -1,0 +1,23 @@
+# systemd service for the Django app  (/etc/systemd/system/redeye.service)
+# 3 processes x 4 threads = 12 requests handled at the same time.
+[Unit]
+Description=RedEye Digi Guard website (gunicorn)
+After=network.target mysql.service
+Wants=mysql.service
+
+[Service]
+User=redeye
+Group=redeye
+WorkingDirectory=/srv/redeye/app
+ExecStart=/srv/redeye/venv/bin/gunicorn redeye.wsgi:application \
+    --bind 127.0.0.1:8000 --workers 3 --threads 4 --worker-class gthread \
+    --timeout 120 --keep-alive 5 --max-requests 2000 --max-requests-jitter 200 \
+    --access-logfile - --error-logfile -
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

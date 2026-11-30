@@ -1,0 +1,84 @@
+{% load static erp_static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>{% block title %}Staff portal{% endblock %} · RedEye Digi Guard ERP</title>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" id="side" aria-label="Main menu">
+    <div class="brand">
+      <img src="{% static 'website/img/logo-full.webp' %}" alt="RedEye Digi Guard">
+      <div><b>ERP</b><small>Staff portal</small></div>
+    </div>
+    <nav>
+      {% for section, items in sidebar %}
+        <div class="sec">{{ section }}</div>
+        {% for url, label, icon in items %}
+          <a class="item{% if request.resolver_match.view_name == url or nav_on == url %} on{% endif %}" href="{% url url %}">
+            <span class="mi">{{ icon }}</span><span>{{ label }}</span>
+            {% if url == "erp:notifications" and unread %}<span class="count">{{ unread }}</span>{% endif %}
+            {% if url == "erp:hr_list" and new_apps %}<span class="count" title="New job applications">{{ new_apps }}</span>{% endif %}
+            {% if url == "erp:proposals" and prop_todo %}<span class="count" title="Waiting for you">{{ prop_todo }}</span>{% endif %}
+            {% if url == "erp:salary_list" and salary_todo %}<span class="count" title="Approved sheets to pay">{{ salary_todo }}</span>{% endif %}
+            {% if url == "erp:live" and live_on %}<span class="count live-pill" title="The live stream is on">LIVE</span>{% endif %}
+          </a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+    <div class="foot">RedEye Digi Guard Pvt. Ltd.</div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main">
+    <header class="topbar">
+      <button class="iconbtn menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-controls="side"><span class="mi">menu</span></button>
+      <div class="title">{% block heading %}RedEye Digi Guard ERP{% endblock %}</div>
+      <div class="sp"></div>
+      <div class="bell" id="bell">
+        <a class="iconbtn" id="bell-btn" href="{% url 'erp:notifications' %}" aria-haspopup="true" aria-expanded="false" aria-controls="bell-panel"
+           aria-label="Notifications{% if unread %}: {{ unread }} new{% endif %}">
+          <span class="mi{% if unread %} fill{% endif %}">notifications</span>{% if unread %}<span class="dot">{{ unread|stringformat:"d" }}</span>{% endif %}
+        </a>
+        <div class="bell-panel" id="bell-panel" role="dialog" aria-label="Notifications" hidden>
+          <div class="bp-head">
+            <b>Notifications</b>{% if unread %}<span class="tag-new">{{ unread }} new</span>{% endif %}
+            <span class="sp"></span>
+            {% if unread %}<form method="post" action="{% url 'erp:notifications_read_all' %}">{% csrf_token %}<button class="bp-link" type="submit"><span class="mi">done_all</span>Mark all read</button></form>{% endif %}
+          </div>
+          {% if bell_chips %}<div class="note-chips bp-chips">{% for c in bell_chips %}<a class="tone-{{ c.tone }}" href="{% url 'erp:notifications' %}?kind={{ c.key }}"><span class="mi">{{ c.icon }}</span>{{ c.label }}<b>{{ c.n }}</b></a>{% endfor %}</div>{% endif %}
+          {% if bell_notes %}<ul class="notes compact">{% for n in bell_notes %}{% include "erp/_note_item.html" with compact=True %}{% endfor %}</ul>
+          {% else %}<div class="bp-empty"><span class="mi">notifications</span>No notifications yet.</div>{% endif %}
+          <a class="bp-all" href="{% url 'erp:notifications' %}">See all notifications<span class="mi">arrow_forward</span></a>
+        </div>
+      </div>
+      <div class="user">
+        <div class="avatar">{% if member %}{{ member.full_name|slice:":1"|upper }}{% else %}{{ request.user.get_username|slice:":1"|upper }}{% endif %}</div>
+        <div class="who">{% if member %}<b>{{ member.full_name }}</b><span>{{ member.role.name }} · {{ member.code }}</span>
+          {% else %}<b>{{ request.user.get_username }}</b><span>Super Admin</span>{% endif %}</div>
+        <form method="post" action="{% url 'erp:logout' %}">{% csrf_token %}<button type="submit" title="Log out" aria-label="Log out"><span class="mi">logout</span></button></form>
+      </div>
+    </header>
+    <main class="content{% if request.erp_view_only %} view-only{% endif %}">
+      {% if request.erp_view_only and request.resolver_match.view_name != "erp:attendance" %}<div class="msg warning view-only-bar"><span class="mi">visibility</span><div><b>View only.</b> You have not checked in{% if member %} for your duty{% endif %}, so you can look at your pages but not change anything. <a href="{% url 'erp:attendance' %}"><b>Check in</b></a> to start work.</div></div>{% endif %}
+      {% for m in messages %}<div class="msg {{ m.tags }}"><span class="mi">{% if m.tags == 'success' %}check_circle{% elif m.tags == 'error' %}error{% elif m.tags == 'warning' %}warning{% else %}notifications{% endif %}</span><div>{{ m }}</div></div>{% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+<script src="{% vstatic 'erp/shell.js' %}" defer></script>
+{% if request.erp_view_only %}<script>
+// view only (not checked in): grey out every form that would change data; check-in, logout and notifications stay
+document.addEventListener("DOMContentLoaded", function () {
+  var keep = /\/erp\/(attendance|logout|password|notifications|live\/stop|live\/watch)\//;
+  document.querySelectorAll("main form").forEach(function (f) {
+    var m = (f.getAttribute("method") || "get").toLowerCase();
+    if (m !== "post" || keep.test(f.action)) return;
+    f.classList.add("vo-locked");
+    f.querySelectorAll("button, input[type=submit]").forEach(function (b) { b.disabled = true; b.title = "Check in first to do any work"; });
+  });
+});
+</script>{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

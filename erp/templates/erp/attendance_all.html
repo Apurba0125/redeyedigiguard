@@ -1,0 +1,64 @@
+{% extends "erp/base.html" %}
+{% block title %}Attendance{% endblock %}
+{% block heading %}Attendance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Attendance</h1>
+    <p class="sub" style="margin:0">Check-in and check-out of every staff member with time (server) and location, and hours worked (check-in on time, check-out when they finish). CCTV Observers 10:30 PM – 6:30 AM; others 10:00 AM – 6:00 PM (change under Settings).</p></div>
+  <div class="row">
+    {% if is_super %}<a class="btn ghost" href="{% url 'erp:attendance_settings' %}"><span class="mi">tune</span>Times &amp; locations</a>{% endif %}
+    <a class="btn ghost" href="?{% if mode == 'month' %}month={{ month_value }}{% else %}date={{ day|date:'Y-m-d' }}{% endif %}{% if role %}&amp;role={{ role }}{% endif %}&amp;export=csv"><span class="mi">download</span>CSV</a>
+  </div>
+</div>
+
+<nav class="hr-tabs" aria-label="View">
+  <a href="?date={% if day %}{{ day|date:'Y-m-d' }}{% endif %}{% if role %}&amp;role={{ role }}{% endif %}"{% if mode == "day" %} class="on"{% endif %}><span class="mi">today</span>One day</a>
+  <a href="?month={{ month_value }}{% if role %}&amp;role={{ role }}{% endif %}"{% if mode == "month" %} class="on"{% endif %}><span class="mi">calendar_month</span>Month totals</a>
+</nav>
+
+<form class="card filters" method="get">
+  {% if mode == "month" %}<div><label for="a-m">Month</label><input id="a-m" type="month" name="month" value="{{ month_value }}"></div>
+  {% else %}<div><label for="a-d">Day</label><input id="a-d" type="date" name="date" value="{{ day|date:'Y-m-d' }}"></div>{% endif %}
+  <div><label for="a-r">Role</label><select id="a-r" name="role"><option value="">All roles</option>{% for r in roles %}<option value="{{ r.pk }}"{% if role == r.pk|stringformat:"d" %} selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">filter_alt</span>Show</button>
+    {% if mode == "day" %}<a class="btn ghost" href="?date={{ prev|date:'Y-m-d' }}{% if role %}&amp;role={{ role }}{% endif %}" title="Day before">‹</a>{% if day < today %}<a class="btn ghost" href="?date={{ next|date:'Y-m-d' }}{% if role %}&amp;role={{ role }}{% endif %}" title="Next day">›</a>{% endif %}{% endif %}</div>
+</form>
+
+{% if mode == "day" %}
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">how_to_reg</span></span></div><div class="n">{{ counts.present }} / {{ counts.total }}</div><div class="l">Checked in</div></div>
+  <div class="tile t-amber{% if not counts.late %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">alarm</span></span></div><div class="n">{{ counts.late }}</div><div class="l">Late</div></div>
+  <div class="tile t-red{% if not counts.absent %} zero{% endif %}"><div class="top"><span class="chip"><span class="mi">person_off</span></span></div><div class="n">{{ counts.absent }}</div><div class="l">Absent</div></div>
+</div>
+<div class="tablewrap"><table>
+  <tr><th>Staff</th><th>Duty</th><th>Status</th><th>Check-in</th><th>Check-out</th><th class="num">Hours</th></tr>
+  {% for r in rows %}<tr>
+    <td><b>{{ r.m.full_name }}</b><div class="help">{{ r.m.code }} · {{ r.m.role.name }}</div></td>
+    <td class="help">{{ r.rule.hours_text }}</td>
+    <td><span class="kind tone-{{ r.st.1 }}">{{ r.st.0 }}</span></td>
+    <td>{% if r.rec %}{{ r.rec.check_in_at|date:"h:i A" }}{% if r.rec.late_minutes %} <span class="kind tone-amber">{{ r.rec.late_minutes }} min late</span>{% endif %}
+      <div class="help">{% if r.rec.in_location %}{{ r.rec.in_location.name }} · {{ r.rec.in_distance_m }} m · {% endif %}<a href="{{ r.rec.in_map }}" target="_blank" rel="noopener">map</a>{% if r.rec.in_accuracy_m %} · ±{{ r.rec.in_accuracy_m }} m{% endif %}</div>{% else %}—{% endif %}</td>
+    <td>{% if r.rec and r.rec.check_out_at %}{{ r.rec.check_out_at|date:"h:i A" }}
+      {% if r.rec.out_source == "auto" %}<span class="kind tone-red">auto-closed</span>{% elif r.rec.out_source == "hr" %}<span class="kind tone-blue">set by {{ r.rec.out_set_by.get_full_name|default:r.rec.out_set_by.get_username|default:"HR" }}</span>{% endif %}
+      <div class="help">{% if r.rec.out_location %}{{ r.rec.out_location.name }} · {% endif %}{% if r.rec.out_map %}<a href="{{ r.rec.out_map }}" target="_blank" rel="noopener">map</a>{% endif %}{% if r.rec.note %} {{ r.rec.note }}{% endif %}</div>{% elif r.rec %}<span class="help">not checked out</span>{% else %}—{% endif %}
+      {% if r.rec and r.rec.out_source != "self" %}<details class="att-fix"><summary>{% if r.rec.check_out_at %}Correct{% else %}Set{% endif %} check-out</summary>
+        <form method="post" action="{% url 'erp:attendance_fix' r.rec.pk %}">{% csrf_token %}
+          <input type="date" name="date" value="{% if r.rec.check_out_at %}{{ r.rec.check_out_at|date:'Y-m-d' }}{% else %}{{ r.rec.duty_end|date:'Y-m-d' }}{% endif %}" aria-label="Check-out date">
+          <input type="time" name="time" value="{% if r.rec.check_out_at %}{{ r.rec.check_out_at|time:'H:i' }}{% else %}{{ r.rec.duty_end|time:'H:i' }}{% endif %}" aria-label="Check-out time">
+          <input type="text" name="note" maxlength="300" placeholder="Reason (e.g. forgot to check out)" aria-label="Reason">
+          <button class="btn sm" type="submit">Save</button></form></details>{% endif %}</td>
+    <td class="num"><b>{% if r.rec and r.rec.check_out_at %}{{ r.rec.hours_text }}{% else %}—{% endif %}</b></td>
+  </tr>{% empty %}<tr><td colspan="6" class="help">No staff with working hours.</td></tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="tablewrap"><table>
+  <tr><th>Staff</th><th>Duty</th><th class="num">Days present</th><th class="num">Late days</th><th class="num">No check-out</th><th class="num">Hours worked</th></tr>
+  {% for r in rows %}<tr>
+    <td><b>{{ r.m.full_name }}</b><div class="help">{{ r.m.code }} · {{ r.m.role.name }}</div></td>
+    <td class="help">{% if r.rule %}{{ r.rule.hours_text }}{% else %}—{% endif %}</td>
+    <td class="num">{{ r.sum.days }}</td><td class="num">{{ r.sum.late }}</td><td class="num">{{ r.sum.no_out }}</td>
+    <td class="num"><b>{{ r.sum.hours }}</b></td>
+  </tr>{% endfor %}
+</table></div>
+{% endif %}
+{% endblock %}
