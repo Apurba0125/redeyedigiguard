@@ -1,0 +1,690 @@
+"""Text of the RedEye ERP user guides (one chapter per role). Built into PDFs by docs/make_guides.py.
+
+Every button / menu / heading / field shown to the reader goes through B(), M(), H() or F(), and every message the
+software prints goes through Q(): make_guides.py checks each one against the real templates and code, so the guide
+never names a button that does not exist.
+"""
+from xml.sax.saxutils import escape
+
+LABELS, MESSAGES = set(), set()
+
+
+def _lab(text, kind):
+    LABELS.add(text)
+    return "<b>%s</b>" % escape(text)
+
+
+def B(text):  # a button
+    return _lab(text, "button")
+
+
+def M(text):  # a menu item in the left sidebar
+    return _lab(text, "menu")
+
+
+def H(text):  # a heading / box on a page
+    return _lab(text, "heading")
+
+
+def F(text):  # a field on a form
+    return _lab(text, "field")
+
+
+def Q(text):  # a message the software shows (checked against the code)
+    MESSAGES.add(text)
+    return "<i>“%s”</i>" % escape(text)
+
+
+SITE = "www.redeyedigiguard.com"
+STAFF_URL = "www.redeyedigiguard.com/erp/"
+CLIENT_URL = "www.redeyedigiguard.com/client/"
+
+
+# ---------------------------------------------------------------------------
+# shared chapters (every staff member)
+# ---------------------------------------------------------------------------
+
+def common_staff():
+    return [
+        ("Log in to the staff portal", [
+            "Open %s on your phone or computer. Press %s at the top right, then %s. (Or type %s.)" % (
+                SITE, "<b>Login</b>", "<b>Staff login</b>", STAFF_URL),
+            "Type your %s (10 digits, the one HR registered) and your %s, then press %s." % (
+                F("Mobile number"), F("Password"), B("Log in")),
+            "First time only: use the first password HR or the Super Admin gave you. The portal then asks you "
+            "to set your own password: type it in %s and %s and press %s. You can set it only once." % (
+                F("New password"), F("Type it again"), B("Save password")),
+        ], [
+            ("tip", "A good password has at least 8 characters, is not only numbers and is not like your name or "
+                    "mobile number. Never share it — every action is saved under your name."),
+            ("warn", "Forgot your password? Only the Super Admin can reset it (back to the first password). Ask the "
+                     "office; you then set a new one at the next login."),
+        ]),
+        ("Check in and check out (attendance)", [
+            "Go to your work place (if your role has one) and turn on the phone's location / GPS.",
+            "On the %s (top card) or under %s press %s and allow the location when the phone asks." % (
+                M("Dashboard"), M("My attendance"), B("Check in now")),
+            "Wait for %s. The card turns green: %s." % (
+                Q("Location found"), "<i>On duty — checked in at …</i>"),
+            "Do your work. When you leave, press %s on the same card. Your hours for the day are counted from "
+            "check-in to check-out." % B("Check out"),
+        ], [
+            ("info", "Check-in opens 1 hour before your duty starts. After the start time plus 15 minutes it counts as "
+                     "late and HR is told. Office roles: 10:00 AM – 6:00 PM. CCTV Observers: 10:30 PM – 6:30 AM. "
+                     "(The Super Admin sets these times.)"),
+            ("warn", "Until you check in (and after you check out) your pages are <b>view only</b>: you can see "
+                     "everything, but nothing can be saved. A yellow bar says so at the top of each page."),
+            ("tip", "Forgot to check out? You get a reminder 30 minutes after your duty ends. If you still do not check "
+                    "out, the day is closed at the end of your duty and HR is told; HR can correct the time."),
+        ]),
+        ("Notifications", [
+            "The bell at the top right shows how many new notifications you have. Press it to see the latest ones.",
+            "Each notification has a coloured tag (for example %s) and opens the page where you can act." % (
+                "<i>New client</i>, <i>Payment approved</i>, <i>Shift alert</i>"),
+            "The %s page lists them all; tap a tag to filter, or press %s." % (M("Notifications"), B("Mark all as read")),
+        ], [
+            ("tip", "Opening the page a notification points to marks it as read. Check the bell at the start of every "
+                    "duty and whenever you get a minute."),
+        ]),
+    ]
+
+
+COMMON_PROBLEMS = [
+    (Q("Mobile number or password is wrong."), "Check the 10-digit number. Still wrong? Ask the Super Admin to reset "
+                                               "your password."),
+    (Q("Too many wrong attempts. Please wait 15 minutes and try again."), "Wait 15 minutes, then try once more "
+                                                                           "carefully."),
+    (Q("This login is blocked by the Super Admin. Please contact the office."), "Call the office."),
+    (Q("Nothing was saved: check in first to do any work."),
+     "Press %s first (Dashboard or My attendance)." % B("Check in now")),
+    (Q("Check-in opens at"), "It is too early — check-in opens 1 hour before your duty."),
+    (Q("Check in at your work place."), "You are too far from the work place. Go there, then try again."),
+    (Q("Your location is not accurate enough"), "Turn on GPS (high accuracy), go near a window or outside, try again."),
+    (Q("Location is needed. Allow location access for this site, turn on GPS and try again."),
+     "Allow location for the site in the browser (lock icon next to the address), turn on GPS, try again."),
+    (Q("is over. Check-in is closed."), "Your duty for today has ended. Tell HR if you worked."),
+    (Q("Check-out for this duty has closed. Ask HR to correct it."), "Ask HR to enter your check-out time."),
+    (Q("This page had expired"), "Reload the page (pull down / F5) and do it again."),
+    (Q("This step was already done"), "Someone already did this step. Refresh the page to see the new status."),
+]
+
+
+# ---------------------------------------------------------------------------
+# the client journey (shown in the overview and in each role that takes part)
+# ---------------------------------------------------------------------------
+
+def journey():
+    return [
+        ("1", "Client fills the Subscription form on the website (the RedEye executive code links the sale to the "
+              "Field Marketing Executive).", "Client / Field Marketing", "—"),
+        ("2", "Check the payment and the proof.", "Accounts",
+         "%s or %s" % (B("Approve payment — tell the Manager"), B("Reject payment"))),
+        ("3", "Start the job.", "Manager", B("Send to System Admin & Technical Head")),
+        ("4", "Arrange the material and the installer: our stock + in-house fitter, or a vendor proposal.",
+         "Manager", "%s or %s" % (B("Use stock & assign the fitter"), B("Send proposal to the vendor"))),
+        ("4a", "Vendor proposal only: approve it (both checks needed).", "Technical Head + System Admin",
+         "%s / %s" % (B("Approve"), B("Do not approve"))),
+        ("4b", "Vendor proposal only: send the work order.", "Manager", B("Send work order & ask Accounts to pay")),
+        ("4c", "Vendor proposal only: pay the vendor.", "Accounts", B("Record the payment")),
+        ("5", "Install at the site.", "CCTV Fitter or vendor", "—"),
+        ("6", "Upload the installation photos.", "Technical Head", B("Save photos — ask the Manager to onboard")),
+        ("7", "Check and onboard: the cameras go to a CCTV Observer (20 cameras at most each).", "Manager",
+         "%s or %s" % (B("Onboard client — send to CCTV Observer"), B("Send back"))),
+        ("8", "Watch the cameras every night; hourly checks and messages to the client.", "CCTV Observer",
+         "%s, %s" % (B("Send check"), B("Send to the ticked clients"))),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# the roles
+# ---------------------------------------------------------------------------
+
+ROLES = []
+
+
+def role(**kw):
+    ROLES.append(kw)
+    return kw
+
+
+role(
+    key="super", file="01 Super Admin", title="Super Admin",
+    who="The owner / director. Has every permission of every role, plus roles, logins, working hours and the admin "
+        "panel. Does not need to check in.",
+    responsible=[
+        "Create roles and the HR / Manager logins; HR creates the other staff logins.",
+        "Reset forgotten passwords, block or switch off logins (staff and clients).",
+        "Set the working hours and the check-in places.",
+        "Keep an eye on the whole company: dashboard, clients, payments, stock, attendance, night shift.",
+        "Can start / stop the live stream and do any role's step when needed.",
+    ],
+    menu=[("Dashboard", "company figures and charts"), ("Notifications", "everything that happens"),
+          ("Attendance (all staff)", "who checked in, hours, settings"), ("Clients", "every client and its step"),
+          ("Sales by executive", "sales per Field Marketing Executive"), ("Observer assignments", "who watches whom"),
+          ("Night-shift checks", "the observers' hourly checks"), ("Leave & duty cover", "observer leave"),
+          ("Live stream", "the control-room live view"), ("All visits", "field visits"), ("Stock", "the store"),
+          ("Vendors", "vendor list"), ("Vendor proposals", "proposals and work orders"),
+          ("Staff logins", "create / edit staff"), ("HR Section", "HR records, jobs, letters"),
+          ("Salary sheets", "monthly salaries"), ("Roles", "what each role can do"),
+          ("Logins & passwords", "reset, block, deactivate"), ("Admin panel", "all data, technical settings")],
+    daily=["Open the Dashboard: the boxes under “Waiting for you” show what is pending.",
+           "Read new notifications (bell).",
+           "Look at Attendance (all staff) for late / absent staff.",
+           "Look at Night-shift checks for last night (missed hours are red)."],
+    tasks=[
+        ("Log in", [
+            "Open %s → %s → %s. In %s type your admin user name, then your password → %s." % (
+                SITE, "<b>Login</b>", "<b>Staff login</b>", F("Mobile number"), B("Log in")),
+        ], [("info", "The Super Admin is never asked to check in: all pages can be used at any time.")]),
+        ("Create or change a role", [
+            "%s → %s." % (M("Roles"), B("+ Create a role")),
+            "Type the name and a code of 2–6 capital letters (used in employee codes, e.g. FME). The code cannot be "
+            "changed later.",
+            "Tick %s (the permissions)." % F("What this role can do"),
+            "Tick “HR can create logins for this role” only for roles without management permissions.",
+            "Press %s." % B("Save role"),
+        ], []),
+        ("Create a login for HR or the Manager", [
+            "%s → %s." % (M("Staff logins"), B("+ Create a staff login")),
+            "Fill in %s, the %s, email and %s; link the HR record under %s if there is one." % (
+                "<b>Full name</b>", F("Mobile number (used to log in)"), "<b>Role</b>", "<b>Employee</b>"),
+            "Press %s. The employee code is made automatically (e.g. REDG-MGR-AMIT-105)." % B("Create login"),
+            "Tell the person the first password privately. They set their own at the first login.",
+        ], [("info", "HR can create logins for Accounts, Technical Head, System Administrator, CCTV Observer, CCTV "
+                     "Fitter and Field Marketing Executive. Only the Super Admin creates HR and Manager logins.")]),
+        ("Reset a password, block or switch off a login", [
+            "%s. Search by name or mobile; filter by role or status." % M("Logins & passwords"),
+            "%s: the password goes back to the first password; the person must set a new one at the next login." %
+            B("Reset password"),
+            "%s: signs the person out at once and stops new logins; all their data stays. %s undoes it." % (
+                B("Block login"), B("Unblock")),
+            "%s / %s: switches the account off / on (for people who left or come back)." % (
+                B("Deactivate"), B("Activate")),
+            "%s: correct the name, mobile number or email." % B("Edit"),
+        ], [("tip", "Client portal logins are in the same list. %s makes portal logins for all clients at once." %
+                    B("Create them now"))]),
+        ("Set working hours and check-in places", [
+            "%s → %s." % (M("Attendance (all staff)"), B("Times & locations")),
+            "New place first: in %s give it a name, stand there and press %s (or type the latitude / longitude), set "
+            "the allowed distance in metres → %s." % (H("Add a work place"), B("Use my location"), B("Save place")),
+            "%s: for each role set the start, end and “late after” minutes, tick the places it may check in at, and "
+            "whether check-in is required → %s." % (H("Working hours per role"), B("Save working hours")),
+            "A role with no place ticked can check in anywhere (the location is still recorded). %s turns a place "
+            "off." % B("Switch off"),
+        ], [("warn", "Use a distance big enough for phone GPS (at least 150–300 m); otherwise staff inside the "
+                     "building may be refused.")]),
+        ("Everything else", [
+            "You can do every other role's steps (see their chapters): approve payments, start jobs, approve "
+            "proposals, record payments, onboard clients, prepare salary sheets, start the live stream.",
+            "%s shows all data in tables (for corrections and exports)." % M("Admin panel"),
+        ], []),
+    ],
+    alerts=[("Everything", "You receive the important notifications of every role.", "Open and act, or check the "
+             "role responsible has acted.")],
+    problems=[],
+)
+
+role(
+    key="hr", file="02 HR", title="HR",
+    who="Looks after people: staff logins, HR records and documents, recruitment, the vendor list and the monthly "
+        "salary sheet.",
+    responsible=[
+        "Create and manage staff logins (Accounts, Technical Head, System Admin, CCTV Observer, CCTV Fitter, Field "
+        "Marketing).",
+        "Keep every employee's HR record and documents up to date (police verification dates).",
+        "Recruitment: job openings, applications, interview / offer / joining letters.",
+        "Keep the vendor list correct (areas served and email — the Manager emails proposals to it).",
+        "Prepare and approve the salary sheet every month; hire CCTV Observers when the system asks.",
+        "Watch attendance; correct a missing check-out when needed.",
+    ],
+    menu=[("Dashboard", "pending work, staff counts"), ("Notifications", "late check-ins, applications…"),
+          ("My attendance", "your own check-in"), ("Attendance (all staff)", "everyone's check-in and hours"),
+          ("Vendors", "the vendor list"), ("Staff logins", "create / edit logins"),
+          ("HR Section", "employees, job openings, applications, letters"), ("Salary sheets", "monthly salary")],
+    daily=["Check in.", "Read notifications: late check-ins, new job applications, hiring alerts.",
+           "Look at Attendance (all staff) for today.", "Reply to new job applications."],
+    tasks=[
+        ("Create a staff login", [
+            "%s → %s." % (M("Staff logins"), B("+ Create a staff login")),
+            "Fill in %s, %s, email, %s and link the HR record under %s." % (
+                "<b>Full name</b>", F("Mobile number (used to log in)"), "<b>Role</b>", "<b>Employee</b>"),
+            "Press %s. The employee code is made automatically." % B("Create login"),
+            "Give the person the first password privately and ask them to log in and set their own.",
+        ], [("info", "Open a login to change it: %s, or %s / %s. Password resets are done by the Super Admin." % (
+            B("Save changes"), B("Deactivate"), B("Activate again")))]),
+        ("Add or update a vendor", [
+            "%s → %s (or %s on an existing vendor)." % (M("Vendors"), B("Add vendor"), B("Edit")),
+            "%s: firm name, mobile and %s. The email is needed: proposals, work orders and payment advice are "
+            "emailed there." % (H("Firm & contact"), F("Email ID")),
+            "%s: tick CCTV material, Installation and/or Manpower." % H("What they supply"),
+            "%s: add at least one police station, town, locality or PIN code (the Manager sees vendors near the "
+            "client)." % H("Areas served *"),
+            "Keep %s ticked and press %s." % ("<b>Active</b>", B("Save vendor")),
+        ], []),
+        ("Employee records (HR Section)", [
+            "%s → %s tab → %s, fill in the details → %s." % (M("HR Section"), "<b>Employees</b>", B("Add employee"),
+                                                             B("Save employee")),
+            "Open a record to %s it, %s documents, and note the police verification date." % (B("Edit"), B("Upload")),
+            "When someone leaves: %s (the record stays)." % B("Mark as left"),
+        ], [("info", "HR records hold private documents (ID, police verification). They are seen only by HR and the "
+                     "Super Admin. Aadhaar numbers are hidden in exports.")]),
+        ("Recruitment", [
+            "%s tab → %s: position, salary & timing, job details, optional PDF; tick “Show on the Careers page” → "
+            "%s. It appears on the website Careers page." % ("<b>Job openings</b>", B("Add opening"), B("Add opening")),
+            "%s tab: open an application, read it, set the status → %s." % ("<b>Job applications</b>", B("Save status")),
+            "In the Recruitment box: %s → after the interview %s (use %s first) → the applicant accepts or declines "
+            "from the email (or press %s / %s) → %s." % (
+                B("Send interview email"), B("Send offer letter"), B("Preview PDF"), B("Mark accepted"),
+                B("Mark declined"), B("Send joining letter")),
+            "Not chosen? %s. Joined? %s." % (B("Not selected"), B("Create HR record")),
+        ], [("tip", "Set the signature and company details once under %s → %s." % (
+            "<b>Letters &amp; email</b>", B("Save settings")))]),
+        ("The monthly salary sheet", [
+            "%s → choose the %s → %s." % (M("Salary sheets"), F("Month"), B("Open / update sheet")),
+            "For each person check the monthly salary and the days paid (half days allowed).",
+            "Field Marketing Executives get the incentive automatically: %s × the clients whose payment was approved "
+            "in that month with their executive code." % F("Incentive per client (₹)"),
+            "Press %s; use %s if someone joined during the month." % (B("Save & recalculate"), B("Add new employees")),
+            "When everything is right: %s. Accounts is told." % B("Approve sheet — ask Accounts to pay"),
+            "Something wrong after approving (and not yet paid)? Open the sheet, fill %s → %s." % (
+                F("What needs correcting"), B("Reopen the sheet")),
+        ], [("info", "When Accounts pays, you and every employee get a “Salary paid” notification.")]),
+        ("Attendance of all staff", [
+            "%s: choose a day or a month and a role → %s; %s downloads it." % (M("Attendance (all staff)"), B("Show"),
+                                                                              B("CSV")),
+            "A missing check-out: in that person's row enter the correct check-out time and press %s." % B("Save"),
+        ], []),
+    ],
+    alerts=[("Late check-in / Not checked in / Missing check-out", "Someone is late, absent or forgot to check out.",
+             "Call them; correct the check-out if needed."),
+            ("Hire a CCTV Observer", "The observers are nearly full (20 cameras each).", "Start hiring an observer."),
+            ("New job application", "Someone applied on the website.", "Open it in HR Section → Job applications."),
+            ("Offer accepted / Offer declined", "An applicant answered the offer.", "Send the joining letter."),
+            ("Salary paid", "Accounts paid the salary sheet.", "Nothing — for your records.")],
+    problems=[(Q("Another staff login already uses this mobile number."), "Each login needs its own mobile number."),
+              (Q("Enter a valid 10-digit Indian mobile number."), "Type the 10 digits (no +91 needed)."),
+              (Q("has no email address. HR can add it under Vendors."), "Add the vendor's email under Vendors.")],
+)
+
+role(
+    key="mgr", file="03 Manager", title="Manager",
+    who="Runs every client job from payment to going live, the stock, vendor proposals and the night-shift "
+        "reviews. Can start and stop the live stream.",
+    responsible=[
+        "Start each job after Accounts approves the payment.",
+        "Arrange material and installation: our stock + in-house fitter, or a vendor proposal.",
+        "Send the work order once the proposal is approved.",
+        "Check the installation photos and onboard the client to a CCTV Observer.",
+        "Keep the stock correct; review the observers' night-shift checks and leave covers.",
+        "Start / stop the live stream for clients.",
+    ],
+    menu=[("Dashboard", "company figures and charts"), ("Notifications", ""), ("My attendance", ""),
+          ("Clients", "every client and its step"), ("Sales by executive", ""), ("Observer assignments", ""),
+          ("Night-shift checks", "the observers' hourly checks"), ("Leave & duty cover", ""),
+          ("Live stream", ""), ("All visits", "Field Marketing visits"), ("Stock", "the store"),
+          ("Vendor proposals", "proposals, approvals, work orders")],
+    daily=["Check in.", "Dashboard → “Waiting for you”: jobs to start, material to arrange, clients to onboard.",
+           "Night-shift checks for last night; act on any “Shift alert”.", "Stock: anything low?"],
+    tasks=[
+        ("Start a job", [
+            "You get %s for a new client. Open %s → the client (status “Payment approved — Manager to start”)." % (
+                "<i>Payment approved</i>", M("Clients")),
+            "In %s press %s." % (H("Payment granted — start the job"), B("Send to System Admin & Technical Head")),
+        ], []),
+        ("Material from our stock + in-house fitter", [
+            "Open the client (status “With System Admin & Technical Head — Manager to arrange material”).",
+            "%s lists what the Subscription form needs (Type A or B kit × cameras)." % H("Material for this client"),
+            "In %s check the quantities, choose the %s → %s." % (
+                H("Use our stock and an in-house CCTV Fitter"), F("CCTV Fitter (in-house)"),
+                B("Use stock & assign the fitter")),
+            "The items are taken off the stock and the fitter is told.",
+        ], [("warn", "If you see %s, update the stock first or use a vendor." % Q("Not enough stock"))]),
+        ("Material and installation by a vendor (proposal)", [
+            "On the client page, %s: choose the %s. Vendors near the client's area are listed (HR keeps this list)." % (
+                H("Or: send a proposal to a vendor"), F("Vendor")),
+            "%s: the prices come from this vendor's last prices — change them if needed. Fill %s, %s, %s, %s, %s "
+            "and an optional message." % (
+                H("Bill of material — prices for this vendor"), F("Installation charge (₹)"),
+                F("Transport / other charges (₹)"), F("GST"), F("Supply & install by"), F("Vendor to reply by")),
+            "%s to check it, then %s. The vendor gets an email with the bill PDF and a link." % (
+                B("Preview bill PDF"), B("Send proposal to the vendor")),
+            "The vendor accepts, declines, or sends their own prices. If they send new prices you see both: press "
+            "%s, or %s and ask another vendor." % (B("Accept the vendor's prices"), B("Close proposal")),
+            "Once accepted, the Technical Head and the System Admin must both approve it (you are told).",
+            "When approved: %s. The vendor gets the work order; Accounts is asked to pay." % (
+                B("Send work order & ask Accounts to pay")),
+        ], [("info", "The work order gives the vendor the client's name, phone number, site address and the equipment "
+                     "list — nothing else."),
+            ("warn", "Only one proposal can be open per client: close it before asking another vendor.")]),
+        ("Check the photos and onboard the client", [
+            "You get %s after the Technical Head uploads the photos. Open the client." % "<i>Ready to onboard</i>",
+            "In %s look at the photos and the details." % H("Check the details and onboard"),
+            "All good: %s. The cameras go to a CCTV Observer (20 cameras at most each) and the client becomes Live." %
+            B("Onboard client — send to CCTV Observer"),
+            "Something wrong: write what must be fixed and press %s (goes back to the Technical Head)." % B("Send back"),
+            "No observer free? The client waits (“Waiting for a free CCTV Observer”) and HR is asked to hire. When an "
+            "observer is free press %s." % B("Try assigning now"),
+        ], []),
+        ("Keep the stock correct", [
+            "%s: %s shows how many Type A / Type B sets the store can build for the cameras per client." % (
+                M("Stock"), H("What the store can build now")),
+            "%s: choose the item and what happened (received / purchased, returned, damaged / lost, physical count "
+            "correction), the quantity, vendor and bill no. → %s." % (H("Update stock"), B("Save stock change")),
+            "New item: %s → %s. Kit contents: %s → %s." % (H("Add a stock item"), B("Save item"), H("Kit recipes"),
+                                                           B("Save kit recipes")),
+            "%s shows every change with who did it." % B("Stock history"),
+        ], [("tip", "Every material taken for a job is subtracted automatically; low stock sends a "
+                    "“Low stock” notification.")]),
+        ("Review the night shift", [
+            "%s: choose the %s (and an observer) → %s. Each hour shows on time, late, missed or covered." % (
+                M("Night-shift checks"), F("Night of"), B("Show")),
+            "The section %s shows which clients got fewer than 3 messages." % H("Messages to clients that night"),
+            "%s for records." % B("Download CSV"),
+        ], [("warn", "A “Shift alert” means an observer reported a problem or missed an hour. Call the observer.")]),
+        ("Observer leave / short time", [
+            "%s → %s: choose the %s and %s (another / standby observer)." % (
+                M("Leave & duty cover"), H("Record leave / short time"), F("Observer going off duty"),
+                F("Covered by (observer / standby observer)")),
+            "Choose leave (whole nights: first and last night) or short time (night, from, back at); write the %s." %
+            F("Reason"),
+            "Press %s." % B("Save — tell the cover and the managers"),
+        ], [("info", "The cover does the same duties for that time: the hourly checks and the absent observer's "
+                     "cameras.")]),
+    ],
+    alerts=[("Payment approved", "Accounts approved a new client's payment.", "Start the job."),
+            ("Vendor accepted / New prices / Vendor declined", "The vendor answered your proposal.",
+             "Accept prices or ask another vendor."),
+            ("Proposal approved / Not approved", "Technical Head + System Admin decided.", "Send the work order."),
+            ("Ready to onboard", "Installation photos are uploaded.", "Check and onboard."),
+            ("Low stock", "An item reached its warning level.", "Order more."),
+            ("Shift alert", "An observer reported a problem or missed a check.", "Call the observer.")],
+    problems=[(Q("A proposal is already open for this client. Cancel it first to ask another vendor."),
+               "Press %s on the open proposal first." % B("Close proposal")),
+              (Q("has no email address. HR can add it under Vendors."), "Ask HR to add the vendor's email."),
+              (Q("Enter the prices: the total is Rs. 0."), "Type the prices in the bill of material.")],
+)
+
+role(
+    key="acc", file="04 Accounts", title="Accounts",
+    who="Checks every client's payment, pays the vendors and pays the monthly salaries.",
+    responsible=[
+        "Check each new client's payment and proof, then approve or reject it.",
+        "Pay vendors for approved work orders and record the payment.",
+        "Pay the salary sheet approved by HR and record it.",
+    ],
+    menu=[("Dashboard", "turnover and new clients"), ("Notifications", ""), ("My attendance", ""),
+          ("Clients", "client details and payments"), ("Sales by executive", ""),
+          ("Vendor payments", "work orders to pay"), ("Salary sheets", "approved sheets to pay")],
+    daily=["Check in.", "Notifications: New client, Vendor payment to make, Salary sheet approved.",
+           "Clear every “New client” on the same day."],
+    tasks=[
+        ("Check a new client's payment", [
+            "You get %s. Open %s → the client (status “New client — Accounts to check the payment”)." % (
+                "<i>New client</i>", M("Clients")),
+            "Read %s and %s: amounts, payment type, transaction / UTR number; open the payment proof files." % (
+                H("Client details (Subscription form)"), H("Payments")),
+            "Correct: in %s add an optional note → %s. The Manager starts the job." % (
+                H("Check the payment"), B("Approve payment — tell the Manager")),
+            "Not correct: write the %s → %s. When the client fixes it, press %s and check again." % (
+                F("Reason for rejecting *"), B("Reject payment"), B("Payment corrected — check again")),
+        ], [("warn", "Check that the UTR / transaction number matches your bank statement before approving.")]),
+        ("Pay a vendor", [
+            "You get %s. Open %s → tab %s → the proposal." % ("<i>Vendor payment</i>", M("Vendor payments"),
+                                                              "<b>To pay</b>"),
+            "In %s fill %s, %s, %s, %s, an optional note and proof file, and check %s." % (
+                H("Pay the vendor"), F("Amount paid (₹)"), F("Paid on"), F("Mode"), F("UTR / cheque / txn no."),
+                F("Email the payment advice to")),
+            "Press %s. The vendor gets the payment advice by email; the Manager is told." % B("Record the payment"),
+        ], []),
+        ("Pay the monthly salaries", [
+            "You get %s. Open %s → the approved month." % ("<i>Salary sheet</i>", M("Salary sheets")),
+            "Check the totals; %s gives the list for the bank." % B("Download CSV"),
+            "After paying: fill %s, %s and %s → %s. HR and every employee are told." % (
+                F("Paid on"), F("Mode"), F("Bank batch / reference"), B("Mark as paid")),
+        ], [("info", "You cannot change a salary sheet. If something is wrong, ask HR to reopen it before you pay.")]),
+    ],
+    alerts=[("New client", "A Subscription form arrived.", "Check the payment."),
+            ("Vendor payment", "A work order was sent.", "Pay the vendor."),
+            ("Salary sheet", "HR approved the sheet.", "Pay the salaries.")],
+    problems=[(Q("Write why the payment is rejected."), "Fill the reason before pressing Reject payment."),
+              (Q("This vendor has already been paid."), "Nothing to do — it is recorded."),
+              (Q("Only a sheet approved by HR can be paid."), "Wait for HR to approve the sheet.")],
+)
+
+role(
+    key="tech", file="05 Technical Head", title="Technical Head",
+    who="Checks the technical side of every installation: approves vendor proposals (technical check) and uploads the "
+        "installation photos.",
+    responsible=[
+        "Approve or reject vendor proposals (right items and quantities for Type A / B and the camera count).",
+        "After installation, upload the installation photos so the Manager can onboard the client.",
+        "Fix and re-upload when the Manager sends a job back.",
+    ],
+    menu=[("Dashboard", ""), ("Notifications", ""), ("My attendance", ""), ("Clients", "jobs sent to you"),
+          ("Observer assignments", ""), ("Leave & duty cover", ""), ("Vendor approvals", "proposals to approve")],
+    daily=["Check in.", "Vendor approvals → To approve.", "Upload photos for finished installations."],
+    tasks=[
+        ("Approve a vendor proposal (technical check)", [
+            "You get %s. Open %s → tab %s → the proposal." % ("<i>To approve</i>", M("Vendor approvals"),
+                                                              "<b>To approve</b>"),
+            "Check the items, quantities and prices against the client's system and number of cameras.",
+            "%s (optional note) or %s with the %s." % (B("Approve"), B("Do not approve"), F("Reason for not approving *")),
+        ], [("info", "The System Admin also has to approve. When both have approved, the Manager sends the work "
+                     "order.")]),
+        ("Upload the installation photos", [
+            "When the installation is finished, open %s → the client (status “Installation in progress”)." % M("Clients"),
+            "In %s choose the photos (one or more) and add an optional note." % H("Upload the installation photos"),
+            "Press %s. The Manager is told." % B("Save photos — ask the Manager to onboard"),
+        ], [("warn", "If the Manager sends it back, you get a “Redo” notification with the reason: fix it and upload "
+                     "again.")]),
+        ("Observer leave", ["You can record observer leave too — see the Manager chapter, “Observer leave / short "
+                            "time”."], []),
+    ],
+    alerts=[("Installation", "A job was sent to you / installation started.", "Prepare; upload photos when done."),
+            ("To approve", "A vendor accepted a proposal.", "Approve or not."),
+            ("Redo", "The Manager sent the job back.", "Fix and upload again.")],
+    problems=[(Q("Add at least one installation photo."), "Choose at least one photo."),
+              (Q("Write why the proposal is not approved."), "Fill the reason first.")],
+)
+
+role(
+    key="sys", file="06 System Administrator", title="System Administrator",
+    who="Looks after the control-room side: approves vendor proposals (system check), prepares new clients for "
+        "monitoring and runs the live stream.",
+    responsible=[
+        "Approve or reject vendor proposals (system check).",
+        "Prepare the control room for each new client sent by the Manager.",
+        "Start / stop the live stream for clients.",
+    ],
+    menu=[("Dashboard", ""), ("Notifications", ""), ("My attendance", ""), ("Clients", "jobs sent to you"),
+          ("Observer assignments", ""), ("Leave & duty cover", ""), ("Live stream", ""),
+          ("Vendor approvals", "proposals to approve")],
+    daily=["Check in.", "Vendor approvals → To approve.", "New clients from the Manager."],
+    tasks=[
+        ("Approve a vendor proposal (system check)", [
+            "Open %s → tab %s → the proposal." % (M("Vendor approvals"), "<b>To approve</b>"),
+            "Check it from the system side (equipment works with our control room).",
+            "%s or %s with the %s." % (B("Approve"), B("Do not approve"), F("Reason for not approving *")),
+        ], [("info", "The Technical Head also has to approve. When both have approved, the Manager sends the work "
+                     "order.")]),
+        ("New clients", ["When the Manager starts a job you are told and the client appears in %s. Open it to see the "
+                         "site, system and cameras." % M("Clients")], []),
+    ],
+    alerts=[("New client", "The Manager started a job.", "Prepare the control room."),
+            ("To approve", "A proposal waits for the system check.", "Approve or not."),
+            ("Live stream", "Someone started / stopped the stream, or the picture stopped.", "Check the Live stream page.")],
+    problems=[],
+)
+
+role(
+    key="obs", file="07 CCTV Observer", title="CCTV Observer",
+    who="Watches the clients' cameras every night from the control room, sends the hourly checks and the "
+        "“All okay” messages to clients.",
+    responsible=[
+        "Check in before 10:30 PM (opens 9:30 PM) and check out at the end of the shift (6:30 AM).",
+        "Watch your cameras (20 at most) the whole night.",
+        "Send the hourly check every hour: your photo, a photo of the screen and a remark.",
+        "Send each client “All okay, we are watching” at least 3 times a night.",
+        "Report anything wrong at once.",
+    ],
+    menu=[("Dashboard", "your cameras"), ("Notifications", "check due, shift alerts"), ("My attendance", ""),
+          ("Clients", "your clients"), ("My cameras", "the cameras you watch"),
+          ("Night shift checks", "hourly checks + client messages"), ("Leave & duty cover", "ask for leave")],
+    daily=["Check in (from 9:30 PM).", "Open Night shift checks and keep it open.",
+           "Every hour: send the check in the first 15 minutes.",
+           "Send messages to every client (at least 3 a night, one per hour per client).",
+           "Check out at 6:30 AM."],
+    tasks=[
+        ("The hourly check (8 a night, from 10:30 PM)", [
+            "Open %s. When an hour starts the page shows %s with a countdown." % (M("Night shift checks"),
+                                                                                   H("Check due now:")),
+            "1. %s: take your photo with the front camera now." % F("1. Your photo"),
+            "2. %s: take a photo of the screen with the cameras you are watching, now." % F(
+                "2. The cameras you are watching"),
+            "Choose %s or %s; for a problem write it in %s." % (F("All okay"), F("Something is wrong"), F("Remarks")),
+            "Press %s. %s shows each hour: on time, late or missed." % (B("Send check"), H("Tonight's checks")),
+        ], [("warn", "On time = within the first 15 minutes of the hour. The photos must be taken at that moment — an "
+                     "old photo from the gallery is refused. A missed hour sends a “Shift alert” to the managers."),
+            ("warn", "“Something is wrong” alerts the managers at once. Also follow the emergency procedure (call the "
+                     "client / police / fire brigade as instructed).")]),
+        ("Message your clients", [
+            "In %s tick the clients (the number shows how many messages each got tonight, out of 3)." %
+            H("Message your clients"),
+            "Keep the default text “All okay, we are watching.” or write your own in %s." % F("Message"),
+            "Press %s. The client sees it in the client portal." % B("Send to the ticked clients"),
+        ], [("info", "At least 3 messages per client per night, at least 1 hour apart for the same client, only "
+                     "during the shift. At 4:30 AM you are reminded about clients still below 3.")]),
+        ("Ask for leave or a short break", [
+            "%s → %s: choose who covers you in %s." % (M("Leave & duty cover"), H("Ask for leave / short time"),
+                                                     F("Covered by (observer / standby observer)")),
+            "Leave (whole nights: first and last night off) or short time (the night, off from, back at).",
+            "Write the %s → %s. The cover and the managers are told." % (F("Reason"),
+                                                                         B("Save — tell the cover and the managers")),
+        ], [("info", "When you cover someone you get “You cover …”: do the hourly checks and watch their cameras too "
+                     "(they show in “Cameras you are watching”).")]),
+    ],
+    alerts=[("Check due", "An hourly check is due and not sent yet.", "Send it now."),
+            ("Client messages", "Some clients have fewer than 3 messages.", "Send them messages."),
+            ("You cover / Duty cover", "You cover another observer.", "Watch their cameras and send the checks."),
+            ("New customer", "New cameras were given to you.", "See My cameras.")],
+    problems=[(Q("not now. Take a new photo with the camera."), "Take both photos again with the camera, right now."),
+              (Q("You already sent the check for"), "This hour is done; wait for the next one."),
+              (Q("Write what is wrong in the remarks."), "Describe the problem in Remarks."),
+              (Q("Messages to clients are sent during the night shift, 10:30 PM – 6:30 AM."),
+               "Messages can be sent only during the shift."),
+              (Q("Choose at least one of your clients."), "Tick at least one client.")],
+)
+
+role(
+    key="fit", file="08 CCTV Fitter", title="CCTV Technician / CCTV Fitter",
+    who="Installs the cameras at the client's site with material from our store.",
+    responsible=["Collect the material for each job you are given.", "Install at the site on the planned date and "
+                 "time.", "Tell the Technical Head when it is done (they upload the photos)."],
+    menu=[("Dashboard", ""), ("Notifications", "your installation jobs"), ("My attendance", ""),
+          ("Clients", "your installation jobs")],
+    daily=["Check in (anywhere — your location is recorded).", "Notifications: “Installation job”.",
+           "Open the job, collect the material, install."],
+    tasks=[
+        ("Do an installation job", [
+            "You get %s. Open %s → the client." % ("<i>Installation job</i>", M("Clients")),
+            "Read %s (address, landmark, phone, installation date and time) and %s (the material list)." % (
+                H("Client details (Subscription form)"), H("Material & installation")),
+            "Collect the material from the store, call the client and install.",
+            "When it works, tell the Technical Head and give them the photos; they upload them in the portal.",
+        ], [("info", "You see only your own jobs.")]),
+    ],
+    alerts=[("Installation job", "A job was given to you.", "Open it and plan the visit.")],
+    problems=[],
+)
+
+role(
+    key="fme", file="09 Field Marketing Executive", title="Field Marketing Executive",
+    who="Visits shops and homes, explains the service and brings in new clients. Earns an incentive for every client "
+        "whose payment is approved.",
+    responsible=["Make your daily visits (target 6 a day) and record each one.",
+                 "Help interested clients fill the Subscription form with YOUR executive code.",
+                 "Follow your clients until they are live."],
+    menu=[("Dashboard", "your visits and sales"), ("Notifications", "your clients' progress"),
+          ("My attendance", ""), ("Clients", "your clients"), ("My sales", "clients you closed"),
+          ("New visit", "record a visit"), ("My visits", "your visit list")],
+    daily=["Check in (anywhere — your location is recorded).", "Record every visit with New visit.",
+           "Check notifications for your clients."],
+    tasks=[
+        ("Record a visit", [
+            "At the shop / house press %s (or %s on the Dashboard)." % (M("New visit"), B("Add a visit")),
+            "Take the %s, type the %s and choose the %s." % (F("Photo of the shop / property *"), F("Owner name *"),
+                                                          F("Shop / property type *")),
+            "The location and time are filled in automatically (press %s if needed)." % B("Refresh location"),
+            "Write the %s (what they said, follow-up) → %s." % (F("Remarks *"), B("Save visit")),
+        ], [("info", "The counter “Today x / 6” shows your daily target.")]),
+        ("Bring in a client (and get your incentive)", [
+            "Ask the client to fill the Subscription form on %s (Plans → subscribe)." % SITE,
+            "In %s they must choose YOUR code (e.g. REDG-FME-PRIYA-106)." % "<b>RedEye executive code</b>",
+            "When Accounts approves the payment you get “Payment approved”; when the cameras go live, “Client live”.",
+            "%s shows the clients you closed. You get ₹500 for each client whose payment is approved in the month, "
+            "added to your salary sheet automatically." % M("My sales"),
+        ], [("warn", "If the client chooses another code or “No executive”, the sale is not yours — check before they "
+                     "submit.")]),
+        ("Your visit list", ["%s: filter by dates or type; open a visit to see its photo and location." %
+                             M("My visits")], []),
+    ],
+    alerts=[("Payment approved", "Your client's payment was approved.", "Tell the client the installation is being "
+             "planned."), ("Client live", "Your client's cameras are live.", "Congratulate the client.")],
+    problems=[(Q("Location not found yet. Allow location access and wait for it."),
+               "Allow location, wait a few seconds or press Refresh location.")],
+)
+
+
+# ---------------------------------------------------------------------------
+# the live stream (Manager, System Admin, Super Admin) and the client portal
+# ---------------------------------------------------------------------------
+
+LIVE = ("Live stream (Manager · System Admin · Super Admin)", [
+    "On the control-room computer (Chrome or Edge, with a camera) open %s (you must be checked in; the Super "
+    "Admin always can)." % M("Live stream"),
+    "Choose the %s and the %s (Standard 480p is recommended). Leave %s off unless needed." % (
+        F("Camera"), F("Picture"), F("Send sound from the microphone")),
+    "Press %s and allow the camera. The state turns red: %s." % (B("Start live"), "<b>On air</b>"),
+    "Point the camera at the control room (the observers at work) — never at the monitors.",
+    "Keep the page open all night; the screen stays on by itself and the page reconnects if the internet drops.",
+    "Clients with a live subscription see %s on their portal from 10:30 PM to 6:30 AM." % B("Watch live"),
+    "From another computer: %s shows what clients see; %s takes over the broadcast." % (
+        B("Check the picture"), B("Broadcast from this computer")),
+    "To end: %s (any of the three can, any time). At 6:30 AM it stops by itself." % B("Stop live for everyone"),
+], [("warn", "Every client sees the same picture. Never show a monitor with a client's cameras."),
+    ("info", "If the picture stops for 3 minutes you get “Live stream: no picture since …” — check the "
+             "control-room computer and press Broadcast from this computer.")])
+
+CLIENT = role(
+    key="client", file="10 Client portal", title="Client (client portal)",
+    who="Our clients: see their plan, installation status, who watches their cameras, the observers' night messages "
+        "and the live view of our control room.",
+    responsible=["Keep your password private.", "Tell us if your phone number or email changes."],
+    menu=[], daily=[],
+    tasks=[
+        ("Log in for the first time", [
+            "Open %s → %s → %s (or %s)." % (SITE, "<b>Login</b>", "<b>Client login</b>", CLIENT_URL),
+            "Type the %s you gave in the Subscription form and the first password we gave you → %s." % (
+                F("Mobile number"), B("Log in")),
+            "Set your own password (%s, %s) → %s. You can set it only once." % (F("New password"), F("Type it again"),
+                                                                              B("Save password")),
+        ], [("tip", "Forgot it later? On the login page press “Forgot your password?”, type your mobile number → %s. "
+                    "The link in the email works for 3 days. Or call us and we reset it." % B("Email me a reset link"))]),
+        ("Your page", [
+            "Each subscription shows its status (for example “Live — your cameras are being watched”), plan, system "
+            "(Type A / B), cameras, property, address and installation date.",
+            "%s shows the CCTV Observers watching your cameras tonight." % H("Watching your cameras"),
+            "%s shows the observers' messages (at least 3 every night, 10:30 PM – 6:30 AM)." % H("Tonight's messages"),
+        ], []),
+        ("Watch live", [
+            "Between 10:30 PM and 6:30 AM, when our team has the live view on, the card %s shows a red %s button." % (
+                H("Live from our control room"), B("Watch live")),
+            "Press it once — the live picture of our control room starts (about 5 seconds behind).",
+            "Use the full-screen button to enlarge it, or the close button to stop.",
+        ], [("info", "The live view shows our control room — the same picture for every client — not your own "
+                     "cameras. It is not recorded.")]),
+    ],
+    alerts=[], problems=[(Q("Mobile number or password is wrong. Use the mobile number you gave in the Subscription "
+                            "form."), "Use the same mobile number as in your Subscription form."),
+                         (Q("This login is blocked. Please call"), "Call our office.")],
+)

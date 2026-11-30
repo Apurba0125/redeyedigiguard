@@ -10,6 +10,7 @@ urlpatterns = [
     path("careers/", views.careers_page, name="careers-share"),
     path("careers/<slug:slug>/", views.job_page, name="job-share"),
     path("distributor/", views.distributor_page, name="distributor"),
+    path("privacy-policy/", views.privacy_policy, name="privacy-policy"),
     path("robots.txt", views.robots_txt, name="robots-txt"),
     path("sitemap.xml", views.sitemap_xml, name="sitemap"),
     path("favicon.ico", views.favicon, name="favicon"),

@@ -25,3 +25,6 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# user-manual screenshots (local demo data; rebuilt with docs/take_screenshots.py)
+docs/manual-screenshots/

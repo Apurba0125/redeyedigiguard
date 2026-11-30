@@ -6016,7 +6016,12 @@ function Footer() {
     n: "mail"
   }), BIZ.email)), /*#__PURE__*/React.createElement("div", {
     className: "links fhours"
-  }, /*#__PURE__*/React.createElement("h3", null, "Service Hours"), /*#__PURE__*/React.createElement("p", null, "11:00 PM \u2013 6:00 AM IST", /*#__PURE__*/React.createElement("br", null), "As specified in the signed contract")), /*#__PURE__*/React.createElement("p", {
+  }, /*#__PURE__*/React.createElement("h3", null, "Service Hours"), /*#__PURE__*/React.createElement("p", null, "11:00 PM \u2013 6:00 AM IST", /*#__PURE__*/React.createElement("br", null), "As specified in the signed contract"), /*#__PURE__*/React.createElement("a", {
+    href: "/privacy-policy/",
+    className: "fprivacy"
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevR"
+  }), "Privacy Policy")), /*#__PURE__*/React.createElement("p", {
     className: "faddr"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "map"

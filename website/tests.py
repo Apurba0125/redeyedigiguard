@@ -1341,8 +1341,29 @@ class SeoTests(Base):
             "https://www.redeyedigiguard.com/",
             "https://www.redeyedigiguard.com/careers/",
             "https://www.redeyedigiguard.com/distributor/",
+            "https://www.redeyedigiguard.com/privacy-policy/",
             "https://www.redeyedigiguard.com/careers/telecalling-executive/",
         ])
+
+    def test_privacy_policy_page(self):
+        s = SiteSettings.load()
+        s.legal_name, s.email = "RedEye <Digi> Guard Pvt. Ltd.", "info@redeyedigiguard.com"
+        s.save()
+        resp = self.client.get("/privacy-policy/")
+        self.assertEqual(resp.status_code, 200)
+        page = resp.content.decode()
+        for text in ("Privacy Policy", "We never sell, rent, trade or give away your personal data",
+                     "When data leaves RedEye Digi Guard", "Digital Personal Data Protection Act, 2023",
+                     "it is not recorded", "info@redeyedigiguard.com", "<ul>", "<b>Accounts</b>"):
+            self.assertIn(text, page)
+        self.assertIn("RedEye &lt;Digi&gt; Guard", page)  # settings are escaped
+        self.assertNotIn("<Digi>", page)
+        self.assertNotIn("{legal}", page)
+        # linked from the website footer (Service Hours) and the portal login pages
+        app = open(finders.find("website/js/app.js"), encoding="utf-8").read()
+        self.assertIn('href: "/privacy-policy/"', app)
+        self.assertContains(self.client.get("/erp/login/"), 'href="/privacy-policy/"')
+        self.assertContains(self.client.get("/client/login/"), 'href="/privacy-policy/"')
 
     @override_settings(ALLOWED_HOSTS=["www.redeyedigiguard.com", "origin.redeyedigiguard.com"])
     def test_only_the_real_address_is_indexed(self):

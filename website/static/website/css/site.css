@@ -841,6 +841,7 @@ a.jpdf:hover{background:#ffe9e9;border-color:var(--red)}
 .footer h3{margin:0 0 14px;font-family:var(--mono);font-size:.72rem;letter-spacing:2px;color:#8fc0ff;text-transform:uppercase}
 .footer .links a{display:flex;align-items:center;gap:8px;margin:9px 0;transition:color .2s,transform .2s}
 .footer .links a:hover{color:#fff;transform:translateX(4px)}
+.footer .links a.fprivacy{margin-top:14px}
 .copyright{border-top:1px solid rgba(255,255,255,.12);margin-top:40px;padding-top:20px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:.76rem;color:#8da3bf}
 .copyright .fstaff{display:inline-flex;align-items:center;gap:6px;color:#c8d6ea;text-decoration:none;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 12px}
 .copyright .fstaff:hover{color:#fff;border-color:rgba(255,255,255,.5)}

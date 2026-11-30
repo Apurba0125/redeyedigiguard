@@ -15,7 +15,7 @@
 <main class="client-main">
   {% for m in messages %}<div class="msg {{ m.tags }}"><span class="mi">{% if m.tags == 'success' %}check_circle{% elif m.tags == 'error' %}error{% else %}notifications{% endif %}</span><div>{{ m }}</div></div>{% endfor %}
   {% block content %}{% endblock %}
-  <p class="help" style="text-align:center;margin:28px 0 10px">Need help? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>.</p>
+  <p class="help" style="text-align:center;margin:28px 0 10px">Need help? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>. · <a href="/privacy-policy/">Privacy Policy</a></p>
 </main>
 <script src="{% vstatic 'erp/csrf.js' %}" defer></script>
 {% block scripts %}{% endblock %}

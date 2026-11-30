@@ -228,6 +228,18 @@ def distributor_page(request):
 
 
 @require_http_methods(["GET", "HEAD"])
+def privacy_policy(request):
+    """/privacy-policy/: what we do with the data people give us (text in website/privacy.py; linked in the footer)."""
+    from . import privacy
+
+    s = SiteSettings.load()
+    biz = {"legal": s.legal_name, "email": s.email, "phone": s.phone, "web": s.website_display,
+           "addr1": s.address_line1, "addr2": s.address_line2, "addr3": s.address_line3}
+    return render(request, "website/privacy.html", {"s": s, "policy": privacy.context(biz),
+                                                    "canonical": seo.base_url(s) + reverse("privacy-policy")})
+
+
+@require_http_methods(["GET", "HEAD"])
 def robots_txt(request):
     return HttpResponse(seo.robots_txt(SiteSettings.load(), settings.PRIVATE_MEDIA_URL),
                         content_type="text/plain; charset=utf-8")
@@ -243,6 +255,7 @@ def sitemap_xml(request):
         (base + "/", timezone.localdate(s.updated_at) if s.updated_at else None, "1.0"),
         (base + reverse("careers-share"), latest_job, "0.8"),
         (base + reverse("distributor"), None, "0.8"),
+        (base + reverse("privacy-policy"), None, "0.3"),
     ] + [(base + reverse("job-share", args=[job_slug(j.title)]), j.posted_on, "0.7") for j in jobs]
     return HttpResponse(seo.sitemap_xml(s, entries), content_type="application/xml; charset=utf-8")
 
