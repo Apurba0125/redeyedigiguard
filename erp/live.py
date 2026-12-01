@@ -1,14 +1,19 @@
 """
-Live stream: one picture from the control room to every client (one to many).
+Live stream: the rooms' camera pictures to every client, one room at a time.
 
-- The Manager, the System Admin or the Super Admin (capability "run_live") starts the stream on the
-  "Live stream" page. Their browser sends the camera picture to the streaming server (MediaMTX, free, runs next
-  to the site) with WebRTC; the server turns it into a normal web video stream (HLS) for any number of viewers.
-- The same people (any of them) can stop it. It also stops by itself at the end of the night.
-- Clients watch from their portal with one click, only during the CCTV Observers' night (10:30 PM – 6:30 AM,
-  the Observer attendance hours) and only with a live subscription. Each viewer gets their own pass, which stops
-  working when their page stops reporting in, when the night ends or when the stream is stopped.
-- MediaMTX asks the site (/live/auth/) before anyone may send or watch the picture (authorize()).
+- The Manager, the System Admin or the Super Admin (capability "run_live") starts the stream on the "Live stream"
+  page. That opens every room that is on (LiveRoom). The same people (any of them) can stop it; it also stops by
+  itself at the end of the night.
+- In each room, a staff member assigned to that room (or the Manager / System Admin / Super Admin) presses "Send from
+  this device" on their own phone or computer. Each room has its own stream name and key (LiveFeed), so several rooms
+  send at the same time. The browser sends the picture to the streaming server (MediaMTX, free, runs next to the
+  site) with WebRTC; the server turns each room into a normal web video stream (HLS) for any number of viewers.
+- The Manager, System Admin or Super Admin can stop one room (and turn it back on) without stopping the others.
+- Clients watch from their portal with one click and switch between the rooms, only during the CCTV Observers'
+  night (10:30 PM – 6:30 AM, the Observer attendance hours) and only with a live subscription. Each viewer gets
+  their own pass (it covers every room), which stops working when their page stops reporting in, when the night
+  ends or when the stream is stopped.
+- MediaMTX asks the site (/live/auth/) before anyone may send or watch a picture (authorize()).
 """
 import datetime
 import hashlib
@@ -27,7 +32,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import access, workflow
-from .models import AttendanceRule, ClientJob, LiveSession, LiveView
+from .models import AttendanceRule, ClientJob, LiveFeed, LiveRoom, LiveSession, LiveView, _live_key
 
 log = logging.getLogger(__name__)
 
@@ -48,8 +53,28 @@ def enabled():
 
 
 def can_run(user):
-    """Manager, System Admin (capability run_live) and the Super Admin."""
+    """Manager, System Admin (capability run_live) and the Super Admin: start / stop, rooms, any room."""
     return access.can(user, "run_live")
+
+
+def rooms_for(user):
+    """The rooms this user may send from (all rooms that are on for the people who run the stream)."""
+    if can_run(user):
+        return list(LiveRoom.objects.filter(active=True))
+    if not access.portal_user(user):
+        return []
+    return list(user.live_rooms.filter(active=True))
+
+
+def can_open(user):
+    """May this user open the Live stream page? The people who run it, and the staff assigned to a room."""
+    return can_run(user) or (access.portal_user(user) and user.live_rooms.filter(active=True).exists())
+
+
+def can_send(user, room):
+    if room is None or not room.active or not (user and user.is_authenticated and user.is_active):
+        return False
+    return can_run(user) or (access.portal_user(user) and room.senders.filter(pk=user.pk).exists())
 
 
 def _t(dt):
@@ -100,6 +125,32 @@ def hours_text():
 # the streaming server (MediaMTX control API, server side only)
 # ---------------------------------------------------------------------------
 
+MEDIA_KEY = "live-media-all"
+
+
+def _cget(key, default=None):
+    """The cache is only a short memory here: if it cannot be read (e.g. a file being replaced at that moment),
+    work it out again instead of failing."""
+    try:
+        return cache.get(key, default)
+    except Exception:  # pragma: no cover - depends on the file system
+        return default
+
+
+def _cset(key, value, timeout):
+    try:
+        cache.set(key, value, timeout)
+    except Exception:  # pragma: no cover
+        pass
+
+
+def _cdel(key):
+    try:
+        cache.delete(key)
+    except Exception:  # pragma: no cover
+        pass
+
+
 def _api(path, method="GET"):
     base = getattr(settings, "LIVE_API_URL", "")
     if not base:
@@ -110,20 +161,26 @@ def _api(path, method="GET"):
     return json.loads(body) if body else None
 
 
-def media_state(path, fresh=False):
-    """{'reachable': bool, 'ready': bool}: is the streaming server up, and is the picture arriving?"""
-    key = "live-media:" + path
-    state = None if fresh else cache.get(key)
+def media_states(fresh=False):
+    """{'reachable': bool, 'ready': {stream name: True}}: is the streaming server up, and which pictures arrive?
+    One question to the server for every room (remembered for 3 seconds)."""
+    state = None if fresh else _cget(MEDIA_KEY)
     if state is None:
         try:
-            info = _api("/v3/paths/get/" + urllib.parse.quote(path))
-            state = {"reachable": True, "ready": bool(info and info.get("ready"))}
+            items = (_api("/v3/paths/list?itemsPerPage=1000") or {}).get("items") or []
+            state = {"reachable": True, "ready": {it.get("name"): True for it in items if it.get("ready")}}
         except urllib.error.HTTPError as e:
-            state = {"reachable": e.code < 500, "ready": False}  # 404: nobody is sending this stream
+            state = {"reachable": e.code < 500, "ready": {}}
         except Exception:
-            state = {"reachable": False, "ready": False}
-        cache.set(key, state, 3)
+            state = {"reachable": False, "ready": {}}
+        _cset(MEDIA_KEY, state, 3)
     return state
+
+
+def media_state(path, fresh=False):
+    """{'reachable': bool, 'ready': bool} for one stream."""
+    st = media_states(fresh)
+    return {"reachable": st["reachable"], "ready": bool(st["ready"].get(path))}
 
 
 def server_up():
@@ -145,15 +202,57 @@ def kick(path):
                 _api("/v3/webrtcsessions/kick/" + urllib.parse.quote(str(it["id"])), method="POST")
     except Exception:
         pass
-    cache.delete("live-media:" + path)
+    _cdel(MEDIA_KEY)
 
 
-def publish_url(sess):
-    return "%s/%s/whip" % (settings.LIVE_WEBRTC_URL, sess.path)
+def publish_url(feed):
+    return "%s/%s/whip" % (settings.LIVE_WEBRTC_URL, feed.path)
 
 
-def watch_url(sess):
-    return "%s/%s/index.m3u8" % (settings.LIVE_HLS_URL, sess.path)
+def watch_url(feed):
+    return "%s/%s/index.m3u8" % (settings.LIVE_HLS_URL, feed.path)
+
+
+# ---------------------------------------------------------------------------
+# rooms of the current stream
+# ---------------------------------------------------------------------------
+
+def feeds(sess):
+    """The rooms of this stream (one LiveFeed per room that is on), in the rooms' order. A room added while the
+    stream is on joins it at once."""
+    have = {f.room_id: f for f in sess.feeds.select_related("sender", "stopped_by")}
+    out = []
+    for room in LiveRoom.objects.filter(active=True):
+        f = have.get(room.pk)
+        if f is None:
+            f, _new = LiveFeed.objects.get_or_create(session=sess, room=room, defaults={"room_name": room.name})
+        f.room = room
+        out.append(f)
+    return out
+
+
+def feed_of(sess, feed_id):
+    try:
+        fid = int(feed_id)
+    except (TypeError, ValueError):
+        return None
+    return next((f for f in feeds(sess) if f.pk == fid), None)
+
+
+def watch_rooms(sess, with_urls=True):
+    """The rooms a viewer can switch between: every room that is on and not stopped; 'on' = its picture arrives."""
+    st = media_states() if getattr(settings, "LIVE_API_URL", "") else None
+    known = st is not None and st["reachable"]      # else: someone is sending it
+    out = []
+    for f in feeds(sess):
+        if f.stopped_at is not None:
+            continue
+        row = {"id": f.pk, "room": f.room_id, "name": f.name,
+               "on": bool(st["ready"].get(f.path)) if known else f.sending_since is not None}
+        if with_urls:
+            row["url"] = watch_url(f)
+        out.append(row)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +270,17 @@ def _runners(exclude=None):
     return [u for u in users if exclude is None or u.pk != exclude.pk]
 
 
+def _room_senders():
+    """{user: [room names]} of the staff assigned to rooms that are on (not the people who run the stream)."""
+    runners = {u.pk for u in _runners()}
+    out = {}
+    for room in LiveRoom.objects.filter(active=True).prefetch_related("senders"):
+        for u in room.senders.all():
+            if u.is_active and u.pk not in runners:
+                out.setdefault(u, []).append(room.name)
+    return out
+
+
 def start(user, quality="sd", now=None):
     now = now or timezone.now()
     if not enabled():
@@ -185,10 +295,15 @@ def start(user, quality="sd", now=None):
                                                                                    _t(cur.started_at)))
         _s, end, _open = window(now)
         sess = LiveSession.objects.create(started_by=user, started_at=now, ends_at=end, quality=quality)
+    feeds(sess)
     s, e, open_ = window(now)
     workflow.notify(_runners(exclude=user), "Live stream: started by %s at %s. %s It stops by itself at %s." % (
         who(user), _t(now), "Clients can watch now." if open_ else "Clients can watch from %s." % _t(s), _t(e)),
         reverse("erp:live"))
+    for u, names in _room_senders().items():
+        if u.pk != user.pk:
+            workflow.notify([u], "Live stream: started by %s at %s. Open Live stream and press “Send from this "
+                                 "device” for %s." % (who(user), _t(now), ", ".join(names)), reverse("erp:live"))
     return sess
 
 
@@ -200,6 +315,8 @@ def stop(sess, user=None, reason=LiveSession.BY_STAFF, now=None):
         raise LiveError("This stream has already been stopped.")
     sess.refresh_from_db()
     forget_passes()
+    for f in sess.feeds.all():
+        kick(f.path)
     kick(sess.path)
     clients = clients_watched(sess)
     if reason == LiveSession.BY_AUTO:
@@ -210,13 +327,74 @@ def stop(sess, user=None, reason=LiveSession.BY_STAFF, now=None):
         text = "Live stream: stopped by %s at %s after %s — %d client%s watched." % (
             who(user), _t(now), sess.duration_text, clients, "" if clients == 1 else "s")
         users = _runners(exclude=user)
-    workflow.notify(users, text, reverse("erp:live"))
+    senders = [f.sender for f in sess.feeds.select_related("sender") if f.sender_id and f.sending_since]
+    workflow.notify([u for u in users + senders if user is None or u.pk != user.pk], text, reverse("erp:live"))
     return sess
+
+
+# ---------------------------------------------------------------------------
+# sending a room's picture
+# ---------------------------------------------------------------------------
+
+def send(user, room, now=None):
+    """This device sends the picture of this room: a new key for the room (a device that sent it before is cut
+    off when it reconnects, so two devices never fight over one room)."""
+    now = now or timezone.now()
+    sess = current()
+    if sess is None:
+        raise LiveError("The live stream is off. Once the Manager starts it, press “Send from this device”.")
+    if not can_send(user, room):
+        raise LiveError("You cannot send the picture of this room.")
+    feed = next((f for f in feeds(sess) if f.room_id == room.pk), None)
+    if feed is None:
+        raise LiveError("This room is switched off.")
+    if feed.stopped_at is not None and not can_run(user):
+        raise LiveError("%s was stopped by %s at %s. Ask the Manager to turn it back on." % (
+            feed.name, who(feed.stopped_by), _t(feed.stopped_at)))
+    feed.publish_key, feed.sender, feed.sending_since = _live_key(), user, now
+    feed.stopped_at = feed.stopped_by = None
+    feed.save(update_fields=["publish_key", "sender", "sending_since", "stopped_at", "stopped_by"])
+    forget_passes()
+    return feed
+
+
+def stop_sending(user, feed):
+    """The device sending this room stops (its own 'Stop sending' button)."""
+    if not (feed.sender_id == user.pk or can_run(user)):
+        raise LiveError("Only the person sending this room (or the Manager) can stop it.")
+    LiveFeed.objects.filter(pk=feed.pk).update(sending_since=None, publish_key=_live_key())
+    forget_passes()
+    kick(feed.path)
+
+
+def stop_room(feed, user, now=None):
+    """The Manager, System Admin or Super Admin stops one room; the other rooms carry on."""
+    now = now or timezone.now()
+    if not can_run(user):
+        raise LiveError("Only the Manager, the System Admin and the Super Admin can stop a room.")
+    if feed.stopped_at is not None:
+        raise LiveError("%s is already stopped." % feed.name)
+    sender = feed.sender if feed.sending_since else None
+    LiveFeed.objects.filter(pk=feed.pk).update(stopped_at=now, stopped_by=user, sending_since=None,
+                                               publish_key=_live_key())
+    forget_passes()
+    kick(feed.path)
+    if sender is not None and sender.pk != user.pk:
+        workflow.notify([sender], "Live stream: %s was stopped by %s at %s. Clients no longer see it." % (
+            feed.name, who(user), _t(now)), reverse("erp:live"))
+
+
+def start_room(feed, user):
+    """Turn a stopped room back on (its staff can then send again)."""
+    if not can_run(user):
+        raise LiveError("Only the Manager, the System Admin and the Super Admin can turn a room back on.")
+    LiveFeed.objects.filter(pk=feed.pk).update(stopped_at=None, stopped_by=None)
+    forget_passes()
 
 
 def auto_stop(now=None):
     """Called by the automatic alerts: stops streams at the end of the night, and tells the people who run it
-    when the picture has stopped arriving."""
+    (and the person sending that room) when a room's picture has stopped arriving."""
     now = now or timezone.now()
     sent = 0
     for sess in LiveSession.objects.filter(ended_at__isnull=True, ends_at__lte=now):
@@ -226,19 +404,26 @@ def auto_stop(now=None):
         except LiveError:
             pass
     sess = current()
-    if sess is not None and getattr(settings, "LIVE_API_URL", ""):
-        state = media_state(sess.path, fresh=True)
-        if state["ready"]:
+    if sess is None or not getattr(settings, "LIVE_API_URL", ""):
+        return sent
+    state = media_states(fresh=True)
+    if not state["reachable"]:
+        return sent
+    from .alerts import once
+    for f in feeds(sess):
+        if f.stopped_at is not None or f.sending_since is None:
+            continue
+        if state["ready"].get(f.path):
+            LiveFeed.objects.filter(pk=f.pk).update(picture_at=now)
             LiveSession.objects.filter(pk=sess.pk).update(picture_at=now)
-        elif state["reachable"]:
-            since = sess.picture_at or sess.started_at
-            if now - since >= PICTURE_LOST_AFTER:
-                from .alerts import once
-                if once("live-lost:%d:%s" % (sess.pk, since.strftime("%Y%m%d%H%M%S"))):
-                    workflow.notify(_runners(), "Live stream: no picture since %s — the broadcasting computer may be "
-                                                "off or offline. Open Live stream and press “Broadcast from this "
-                                                "computer”." % _t(since), reverse("erp:live"))
-                    sent += 1
+            continue
+        since = max(f.sending_since, f.picture_at or f.sending_since)
+        if now - since >= PICTURE_LOST_AFTER and once("live-lost:%d:%s" % (f.pk, since.strftime("%Y%m%d%H%M%S"))):
+            workflow.notify(_runners() + ([f.sender] if f.sender_id else []),
+                            "Live stream: no picture from %s since %s — the phone or computer sending it may be off "
+                            "or offline. Open Live stream on it and press “Send from this device”." % (f.name, _t(since)),
+                            reverse("erp:live"))
+            sent += 1
     return sent
 
 
@@ -268,7 +453,10 @@ def client_status(acc, now=None):
     if sess is None:
         return dict(out, state="off", text="Live view is off right now. Our CCTV Observers are still watching your "
                                            "cameras — check back in a little while.")
-    return dict(out, state="live", text="Watch our control room live, until %s." % _t(e), session=sess.pk)
+    rooms = watch_rooms(sess, with_urls=False)
+    text = ("Watch our %d rooms live, one at a time, until %s." % (len(rooms), _t(e)) if len(rooms) > 1
+            else "Watch our control room live, until %s." % _t(e))
+    return dict(out, state="live", text=text, session=sess.pk, rooms=rooms)
 
 
 def _new_token():
@@ -276,8 +464,8 @@ def _new_token():
 
 
 def join(user, account=None, now=None, ip=None, token=""):
-    """A pass to watch the current stream. Each device has its own (a phone and a laptop can watch together);
-    a device that reconnects sends its old pass and keeps its row, with a new pass."""
+    """A pass to watch the current stream (every room of it). Each device has its own (a phone and a laptop can
+    watch together); a device that reconnects sends its old pass and keeps its row, with a new pass."""
     now = now or timezone.now()
     sess = current()
     if sess is None:
@@ -297,14 +485,24 @@ def join(user, account=None, now=None, ip=None, token=""):
     return view
 
 
-def ping(view, now=None):
-    """The player reports in: counts the time watched; returns False when the viewer may no longer watch."""
+def ping(view, now=None, room=None):
+    """The player reports in (and which room it shows): counts the time watched; returns False when the viewer
+    may no longer watch."""
     now = now or timezone.now()
     view.refresh_from_db()
     gap = int((now - view.last_seen).total_seconds())
     view.watched_seconds += max(0, min(gap, MAX_PING_GAP))
     view.last_seen = now
-    view.save(update_fields=["watched_seconds", "last_seen"])
+    fields = ["watched_seconds", "last_seen"]
+    if room:
+        try:
+            fid = int(room)
+        except (TypeError, ValueError):
+            fid = None
+        if fid and fid != view.feed_id and LiveFeed.objects.filter(pk=fid, session_id=view.session_id).exists():
+            view.feed_id = fid
+            fields.append("feed")
+    view.save(update_fields=fields)
     return _may_watch(view, now)
 
 
@@ -321,8 +519,9 @@ def _may_watch(view, now):
 
 
 def authorize(data, now=None):
-    """MediaMTX asks: may this connection send (publish) or watch (read) this stream? Only the current stream:
-    sending needs the stream's key, watching needs a viewer pass that is still reporting in."""
+    """MediaMTX asks: may this connection send (publish) or watch (read) this room's picture? Only a room of the
+    current stream that is not stopped: sending needs that room's key, watching needs a viewer pass of the stream
+    that is still reporting in."""
     now = now or timezone.now()
     action = data.get("action") or ""
     path = (data.get("path") or "").strip("/")
@@ -333,33 +532,40 @@ def authorize(data, now=None):
     if action not in ("publish", "read") or not path.startswith("rdg-") or not secret:
         return False
     key = "live-auth:%s:%s:%s:%s" % (_generation(), action, path, hashlib.sha256(secret.encode()).hexdigest()[:32])
-    ok = cache.get(key)
+    ok = _cget(key)
     if ok is None:
         ok = _authorize(action, path, secret, now)
-        cache.set(key, ok, 15 if ok else 5)
+        _cset(key, ok, 15 if ok else 5)
     return ok
 
 
 def _generation():
-    return cache.get("live-auth-gen") or 0
+    return _cget("live-auth-gen") or 0
 
 
 def forget_passes():
-    """Answers to MediaMTX are remembered for a few seconds; this drops them (stream stopped, login blocked)."""
-    cache.set("live-auth-gen", _generation() + 1, None)
+    """Answers to MediaMTX are remembered for a few seconds; this drops them (stream or room stopped, new key,
+    login blocked)."""
+    gen = _generation() + 1
+    try:
+        cache.set("live-auth-gen", gen, None)
+    except Exception:  # pragma: no cover - must not be lost: try once more
+        cache.set("live-auth-gen", gen, None)
 
 
 def _authorize(action, path, secret, now):
-    sess = LiveSession.objects.filter(path=path, ended_at__isnull=True).first()
-    if sess is None:
+    feed = (LiveFeed.objects.filter(path=path, session__ended_at__isnull=True).select_related("session", "room")
+            .first())
+    if feed is None or feed.stopped_at is not None or feed.room is None or not feed.room.active:
         return False
     if action == "publish":
-        ok = hmac.compare_digest(secret.encode(), sess.publish_key.encode())
+        ok = hmac.compare_digest(secret.encode(), feed.publish_key.encode())
         if ok:
-            LiveSession.objects.filter(pk=sess.pk).update(picture_at=now)
+            LiveFeed.objects.filter(pk=feed.pk).update(picture_at=now)
+            LiveSession.objects.filter(pk=feed.session_id).update(picture_at=now)
         return ok
-    view = (LiveView.objects.filter(session=sess, token=secret).select_related("session", "account__user", "user")
-            .first())
+    view = (LiveView.objects.filter(session_id=feed.session_id, token=secret)
+            .select_related("session", "account__user", "user").first())
     if view is None or now - view.last_seen > WATCH_STALE:
         return False
     return _may_watch(view, now)
@@ -369,12 +575,13 @@ def _authorize(action, path, secret, now):
 # what the staff page shows
 # ---------------------------------------------------------------------------
 
-def staff_status(now=None, with_media=True):
+def staff_status(now=None, with_media=True, user=None):
     now = now or timezone.now()
     s, e, _o = window(now)
     open_ = open_now(now)
     sess = current()
-    out = {"live": sess is not None, "window_open": open_, "hours": hours_text(), "opens": _t(s), "closes": _t(e)}
+    out = {"live": sess is not None, "window_open": open_, "hours": hours_text(), "opens": _t(s), "closes": _t(e),
+           "rooms": []}
     if sess is not None:
         views = list(sess.views.all())
         recent = [v for v in views if now - v.last_seen <= WATCHING_NOW]
@@ -386,9 +593,22 @@ def staff_status(now=None, with_media=True):
             "staff_now": len({v.user_id for v in recent if not v.account_id}),
             "clients_total": len({v.account_id for v in views if v.account_id}),
         })
+        state = media_states() if with_media else {"reachable": False, "ready": {}}
+        rooms = []
+        for f in feeds(sess):
+            sending = f.sending_since is not None and f.stopped_at is None
+            rooms.append({
+                "id": f.pk, "room": f.room_id, "name": f.name, "picture": bool(state["ready"].get(f.path)),
+                "stopped": f.stopped_at is not None,
+                "stopped_text": ("Stopped by %s at %s" % (who(f.stopped_by), _t(f.stopped_at))) if f.stopped_at else "",
+                "sending": sending, "sender": who(f.sender) if sending and f.sender_id else "",
+                "mine": bool(sending and user is not None and f.sender_id == user.pk),
+                "since": _t(f.sending_since) if sending else "",
+                "watching": len({v.account_id for v in recent if v.account_id and v.feed_id == f.pk}),
+            })
+        out["rooms"] = rooms
         if with_media:
-            state = media_state(sess.path)
-            out.update({"server": state["reachable"], "picture": state["ready"]})
+            out.update({"server": state["reachable"], "picture": any(r["picture"] for r in rooms)})
     return out
 
 
@@ -397,14 +617,16 @@ def clients_watched(sess):
 
 
 def viewers(sess, now=None):
-    """One row per person (their devices added up): who, first joined, time watched, devices, watching now."""
+    """One row per person (their devices added up): who, first joined, time watched, devices, room, watching now."""
     now = now or timezone.now()
     people = {}
-    for v in sess.views.select_related("account", "user", "user__staff").order_by("joined_at"):
+    for v in sess.views.select_related("account", "user", "user__staff", "feed__room").order_by("joined_at"):
         p = people.setdefault(v.user_id, {"who": v.who, "joined_at": v.joined_at, "seconds": 0, "devices": 0,
-                                          "last_seen": v.last_seen, "client": bool(v.account_id)})
+                                          "last_seen": v.last_seen, "client": bool(v.account_id), "room": ""})
         p["seconds"] += v.watched_seconds
         p["devices"] += 1
+        if v.last_seen >= p["last_seen"] or not p["room"]:
+            p["room"] = v.feed.name if v.feed_id and v.feed else p["room"]
         p["last_seen"] = max(p["last_seen"], v.last_seen)
     rows = sorted(people.values(), key=lambda p: p["last_seen"], reverse=True)
     for p in rows:

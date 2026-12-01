@@ -12,7 +12,7 @@ from . import services
 from .forms import VendorForm
 from .models import (
     AlertLog, Attendance, AttendanceRule, ClientAccount, ClientJob, ClientMessage, EmailLog, FieldExecutiveSales, FieldVisit, InstallationPhoto, JobEvent, KitPart, LetterSettings,
-    DutyCover, LiveSession, LiveView, Notification, ObserverAssignment, Recruitment, Role, SalaryLine, SalarySheet,
+    DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment, Recruitment, Role, SalaryLine, SalarySheet,
     ShiftCheck, StaffMember,
     StockItem,
     StockMovement, Vendor, VendorProposal, WorkLocation, normalize_mobile,
@@ -1448,6 +1448,47 @@ class LiveViewInline(admin.TabularInline):
         return obj.watched_text
 
 
+class LiveFeedInline(admin.TabularInline):
+    model = LiveFeed
+    extra = 0
+    can_delete = False
+    fields = ["name", "sender", "sending_since", "picture_at", "stopped_at", "stopped_by"]
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Room")
+    def name(self, obj):
+        return obj.name
+
+
+@admin.register(LiveRoom)
+class LiveRoomAdmin(SuperAdminOnly):
+    """Rooms of the live stream (also on the staff portal: Live stream → Rooms)."""
+    list_display = ["name", "order", "active", "staff", "created_at"]
+    list_editable = ["order", "active"]
+    list_filter = ["active"]
+    search_fields = ["name"]
+    filter_horizontal = ["senders"]
+    fields = ["name", "order", "active", "senders"]
+
+    def has_add_permission(self, request):
+        return self._ok(request)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("senders__staff")
+
+    @admin.display(description="Staff who send")
+    def staff(self, obj):
+        return ", ".join(u.staff.full_name for u in obj.senders.all() if hasattr(u, "staff")) or "—"
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        from .live import forget_passes
+        forget_passes()
+
+
 @admin.register(LiveSession)
 class LiveSessionAdmin(SuperAdminOnly):
     list_display = ["started_at", "state", "started_by_name", "duration", "ends_or_ended", "ended_by_name", "clients",
@@ -1457,7 +1498,7 @@ class LiveSessionAdmin(SuperAdminOnly):
     readonly_fields = ["state", "title", "quality", "path", "started_by", "started_at", "ends_at", "ended_at", "ended_by",
                        "end_reason", "picture_at", "duration", "clients", "open_page"]
     fields = readonly_fields + ["note"]
-    inlines = [LiveViewInline]
+    inlines = [LiveFeedInline, LiveViewInline]
     actions = ["stop_now"]
 
     def changelist_view(self, request, extra_context=None):
@@ -1517,15 +1558,15 @@ class LiveSessionAdmin(SuperAdminOnly):
 
 @admin.register(LiveView)
 class LiveViewAdmin(SuperAdminOnly):
-    list_display = ["last_seen", "who", "session", "joined_at", "watched", "joins", "ip"]
+    list_display = ["last_seen", "who", "session", "feed", "joined_at", "watched", "joins", "ip"]
     list_filter = [("account", admin.EmptyFieldListFilter)]
     search_fields = ["account__name", "account__mobile", "user__username", "user__staff__full_name"]
     date_hierarchy = "joined_at"
-    readonly_fields = ["session", "user", "account", "joined_at", "last_seen", "watched", "joins", "ip"]
+    readonly_fields = ["session", "user", "account", "feed", "joined_at", "last_seen", "watched", "joins", "ip"]
     fields = readonly_fields
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("session", "account", "user")
+        return super().get_queryset(request).select_related("session", "account", "user", "feed__room")
 
     def has_change_permission(self, request, obj=None):
         return False

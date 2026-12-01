@@ -110,7 +110,10 @@ class ClientPortalTests(WorkflowBase):
         self.assertIn("2 / 3", rep)  # fewer than 3 is flagged
         # the client cannot change the password again, nor open staff pages
         self.assertRedirects(c.get(reverse("client_password")), reverse("client_home"), fetch_redirect_response=False)
-        self.assertEqual(c.get(reverse("erp:dashboard")).status_code, 403)
+        r = c.get(reverse("erp:dashboard"), follow=True)   # sent to the staff login, with why
+        self.assertEqual(r.redirect_chain[-1][0], "/erp/login/?other=1&next=%2Ferp%2F")
+        self.assertContains(r, "Staff login")
+        self.assertEqual(c.post(reverse("erp:visit_new")).status_code, 403)
         # another client's data never shows
         self.assertNotIn("Sen &amp; Sons", page)
 

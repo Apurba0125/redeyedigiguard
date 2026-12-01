@@ -5,21 +5,24 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Live stream</h1>
-    <p class="sub" style="margin:0">One live picture from the control room to every client. Clients join with one click from their portal, during the night ({{ status.hours }}). It stops by itself at {{ status.closes }}.</p></div>
+    <p class="sub" style="margin:0">{% if runner %}Each room's picture to every client — they switch between the rooms. Clients join with one click from their portal, during the night ({{ status.hours }}). It stops by itself at {{ status.closes }}.{% else %}Send your room's camera picture to our clients. The Manager starts and stops the stream; clients watch during the night ({{ status.hours }}).{% endif %}</p></div>
+  {% if runner %}<a class="btn ghost" href="{% url 'erp:live_rooms' %}"><span class="mi">meeting_room</span>Rooms</a>{% endif %}
 </div>
 
 {% if not enabled %}<div class="msg warning"><span class="mi">warning</span><div>The live stream is switched off on this server (setting <b>LIVE_ENABLED</b>).</div></div>{% endif %}
 {% if server_up is False %}<div class="msg error"><span class="mi">error</span><div><b>The streaming server is not running.</b> The picture cannot go out until it is started. On this computer: open the <b>mediamtx</b> folder (next to the project) and run <b>start-live-server.bat</b>. On the server it runs by itself.</div></div>{% endif %}
+{% if runner and not all_rooms %}<div class="msg warning"><span class="mi">meeting_room</span><div><b>No room is on.</b> Clients have nothing to watch. <a href="{% url 'erp:live_rooms' %}">Add a room</a> first.</div></div>{% endif %}
 
 <section class="card live-hero" id="live-app">
   <div class="live-stage" id="live-stage">
     <video id="live-video" playsinline muted autoplay></video>
     <div class="live-overlay" id="live-overlay">
       <span class="mi" id="live-ov-icon">{% if sess %}live_tv{% else %}videocam_off{% endif %}</span>
-      <p id="live-ov-text">{% if sess %}The stream is on{% if status.started_by %} — started by {{ status.started_by }}{% endif %}. Press “Check the picture” to see what clients see.{% else %}The stream is off. Press <b>Start live</b> to turn on the camera.{% endif %}</p>
+      <p id="live-ov-text">{% if sess %}The stream is on{% if status.started_by %} — started by {{ status.started_by }}{% endif %}. Press “Send from this device” to send your room's picture.{% elif runner %}The stream is off. Press <b>Start live</b> to open every room.{% else %}The stream is off. The Manager starts it; then press “Send from this device”.{% endif %}</p>
     </div>
     <span class="live-badge" id="live-badge"{% if not sess %} hidden{% endif %}><i></i>LIVE</span>
     <span class="live-viewers" id="live-viewers"{% if not sess %} hidden{% endif %}><span class="mi">visibility</span><b id="live-viewers-n">{{ status.watching_now|default:0 }}</b> watching</span>
+    <span class="live-room-label" id="live-room-label" hidden></span>
     <button class="live-full iconbtn" id="live-full" type="button" aria-label="Full screen" title="Full screen"><span class="mi">fullscreen</span></button>
   </div>
 
@@ -38,6 +41,8 @@
     </dl>
 
     <div class="live-settings" id="live-settings">
+      <div class="wide"><label for="live-room">This device is in</label>
+        <select id="live-room">{% for r in my_rooms %}<option value="{{ r.pk }}">{{ r.name }}</option>{% empty %}<option value="">No room</option>{% endfor %}</select></div>
       <div><label for="live-camera">Camera</label>
         <select id="live-camera"><option value="">Default camera</option></select></div>
       <div><label for="live-quality">Picture</label>
@@ -46,23 +51,36 @@
     </div>
 
     <div class="live-actions">
-      <button class="btn red big" id="live-start" type="button"{% if sess %} hidden{% endif %}{% if request.erp_view_only or not enabled %} disabled title="Check in first to start the stream"{% endif %}><span class="mi">sensors</span>Start live</button>
-      <button class="btn big" id="live-here" type="button"{% if not sess %} hidden{% endif %}><span class="mi">videocam</span>Broadcast from this computer</button>
-      <button class="btn ghost big" id="live-check" type="button"{% if not sess %} hidden{% endif %}><span class="mi">visibility</span>Check the picture</button>
+      {% if runner %}<button class="btn red big" id="live-start" type="button"{% if sess %} hidden{% endif %}{% if request.erp_view_only or not enabled %} disabled title="Check in first to start the stream"{% endif %}><span class="mi">sensors</span>Start live</button>{% endif %}
+      <button class="btn big" id="live-send" type="button"{% if not sess or not my_rooms %} hidden{% endif %}{% if request.erp_view_only %} disabled title="Check in first to send the picture"{% endif %}><span class="mi">videocam</span>Send from this device</button>
+      <button class="btn ghost big" id="live-send-stop" type="button" hidden><span class="mi">videocam_off</span>Stop sending from this device</button>
+      {% if runner %}<button class="btn ghost big" id="live-check" type="button"{% if not sess %} hidden{% endif %}><span class="mi">visibility</span>Check the picture</button>
       <form method="post" action="{% url 'erp:live_stop' %}" id="live-stop-form"{% if not sess %} hidden{% endif %}>{% csrf_token %}
-        <button class="btn ghost big danger" id="live-stop" type="submit"><span class="mi">stop_circle</span>Stop live for everyone</button></form>
+        <button class="btn ghost big danger" id="live-stop" type="submit"><span class="mi">stop_circle</span>Stop live for everyone</button></form>{% endif %}
     </div>
-    <p class="help live-note" id="live-note" aria-live="polite">{% if request.erp_view_only %}You have not checked in: you can stop the stream or check the picture, but starting it needs a check-in.{% else %}Keep this page open on the broadcasting computer for the whole night. The screen stays on by itself.{% endif %}</p>
+    <p class="help live-note" id="live-note" aria-live="polite">{% if request.erp_view_only %}You have not checked in: {% if runner %}you can stop the stream or check the picture, but starting it or sending a picture needs a check-in.{% else %}sending your room's picture needs a check-in.{% endif %}{% else %}Keep this page open on the sending phone or computer for the whole night. The screen stays on by itself.{% endif %}</p>
   </div>
 </section>
 
+<section class="card">
+  <div class="live-rooms-head">
+    <h2 style="margin:0"><span class="mi h-ico">meeting_room</span> Rooms</h2>
+    <span class="help" id="live-rooms-sum"></span>
+  </div>
+  <div class="live-rooms" id="live-rooms">
+    {% for r in all_rooms %}<div class="live-room off"><div class="lr-top"><b>{{ r.name }}</b><span class="lr-chip">Off air</span></div><p class="lr-who">The stream is off.</p></div>
+    {% empty %}<p class="help">No room yet.{% if runner %} <a href="{% url 'erp:live_rooms' %}">Add a room</a>.{% endif %}</p>{% endfor %}
+  </div>
+</section>
+
+{% if runner %}
 <div class="two-col live-cols">
   <section class="card">
     <h2 style="margin-top:0"><span class="mi h-ico">groups</span> Watching this stream</h2>
     {% if viewers %}
     <div class="tablewrap"><table class="table">
-      <thead><tr><th>Who</th><th>Joined</th><th>Watched</th><th>Now</th></tr></thead>
-      <tbody>{% for v in viewers %}<tr><td>{{ v.who }}{% if v.devices > 1 %} <span class="help">· {{ v.devices }} devices</span>{% endif %}</td><td>{{ v.joined_at|date:"h:i A" }}</td><td>{{ v.watched_text }}</td>
+      <thead><tr><th>Who</th><th>Room</th><th>Joined</th><th>Watched</th><th>Now</th></tr></thead>
+      <tbody>{% for v in viewers %}<tr><td>{{ v.who }}{% if v.devices > 1 %} <span class="help">· {{ v.devices }} devices</span>{% endif %}</td><td>{{ v.room|default:"—" }}</td><td>{{ v.joined_at|date:"h:i A" }}</td><td>{{ v.watched_text }}</td>
         <td>{% if v.now %}<span class="kind tone-green">Watching</span>{% else %}<span class="help">left {{ v.last_seen|date:"h:i A" }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% elif sess %}<p class="help">Nobody has joined yet. Clients see a <b>Watch live</b> button on their portal{% if not status.window_open %} from {{ status.opens }}{% endif %}.</p>
@@ -72,10 +90,11 @@
   <section class="card">
     <h2 style="margin-top:0"><span class="mi h-ico">help</span> How it works</h2>
     <ol class="live-steps">
-      <li><b>Start live</b> on the control-room computer and allow the camera. Point it at the <b>control room</b> (the observers at work) — not at the monitors: every client sees the same picture.</li>
-      <li>Clients with a live subscription get a red <b>Watch live</b> button on their portal, {{ status.hours }}. One click and they watch (about 5 seconds behind).</li>
-      <li>If the internet drops, this page reconnects by itself. From another computer use <b>Broadcast from this computer</b> to take over.</li>
-      <li>The Manager, the System Admin and the Super Admin can stop it any time; at {{ status.closes }} it stops by itself.</li>
+      <li><b>Start live</b> opens every room. The staff of each room get a notification.</li>
+      <li>In each room, on a phone or computer: open <b>Live stream</b>, choose the room in <b>This device is in</b>, press <b>Send from this device</b> and allow the camera. Point it at the room (the observers at work) — not at the monitors. Several rooms send at the same time.</li>
+      <li>Clients with a live subscription get a red <b>Watch live</b> button on their portal, {{ status.hours }}. One click, then they switch between the rooms (about 5 seconds behind).</li>
+      <li>If the internet drops, the sending device reconnects by itself. Another device of the same room can take over with <b>Send from this device</b>.</li>
+      <li>Stop one room with <b>Stop this room</b> (the others carry on), or everything with <b>Stop live for everyone</b>. At {{ status.closes }} it stops by itself.</li>
     </ol>
   </section>
 </div>
@@ -92,8 +111,20 @@
   </table></div>
   {% else %}<p class="help">No streams yet.</p>{% endif %}
 </section>
+{% else %}
+<section class="card">
+  <h2 style="margin-top:0"><span class="mi h-ico">help</span> How to send your room</h2>
+  <ol class="live-steps">
+    <li>Check in first (<b>My attendance</b>).</li>
+    <li>When the Manager has started the stream, choose your room in <b>This device is in</b> and press <b>Send from this device</b>. Allow the camera.</li>
+    <li>Point the camera at the room — not at the monitors. Keep this page open all night; the screen stays on by itself and it reconnects by itself.</li>
+    <li>To stop, press <b>Stop sending from this device</b>.</li>
+  </ol>
+</section>
+{% endif %}
 
 {{ cfg|json_script:"live-cfg" }}
+{{ status|json_script:"live-status0" }}
 {% endblock %}
 {% block scripts %}
 <script src="{% vstatic 'erp/vendor/hls.light.min.js' %}" defer></script>

@@ -46,6 +46,11 @@ def portal_login_required(view):
         if not request.user.is_authenticated:
             return redirect("%s?next=%s" % ("/erp/login/", request.get_full_path()))
         if not portal_user(request.user):
+            # e.g. this browser is signed in to the client portal (one login per browser): explain, and offer the
+            # staff login instead of a bare "403 Forbidden"
+            if request.method == "GET" and request.user.is_active:
+                from urllib.parse import urlencode
+                return redirect("/erp/login/?" + urlencode({"other": "1", "next": request.get_full_path()}))
             raise PermissionDenied("This account has no staff portal access.")
         return view(request, *args, **kwargs)
     return wrapper

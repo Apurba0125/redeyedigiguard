@@ -1376,7 +1376,7 @@ class DutyCover(models.Model):
 
 
 # ---------------------------------------------------------------------------
-# Live stream: one picture from the control room to every client (erp/live.py)
+# Live stream: the rooms' pictures to every client, one room at a time (erp/live.py)
 # ---------------------------------------------------------------------------
 
 def _live_path():
@@ -1434,6 +1434,59 @@ class LiveSession(models.Model):
         return ("%dh %02dm" % (h, m)) if h else "%d min" % m
 
 
+class LiveRoom(models.Model):
+    """A room with a camera in the live stream. The staff assigned to it send its picture from their own phone or
+    computer (the Manager, System Admin and Super Admin can send from any room); clients switch between rooms."""
+
+    name = models.CharField(max_length=60, unique=True, help_text="Shown to clients, e.g. “Control room 1”.")
+    order = models.PositiveSmallIntegerField(default=0, help_text="Rooms with lower numbers are shown first.")
+    active = models.BooleanField("On", default=True,
+                                 help_text="Switched off: clients do not see it and nobody can send from it.")
+    senders = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, blank=True, related_name="live_rooms", limit_choices_to={"staff__isnull": False},
+        verbose_name="Staff who send from this room",
+        help_text="Only these staff (and the Manager, System Admin and Super Admin) can send this room's picture.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["order", "name"]
+        verbose_name = "Live stream room"
+        verbose_name_plural = "Live stream rooms"
+
+    def __str__(self):
+        return self.name
+
+
+class LiveFeed(models.Model):
+    """One room's picture during one live session: its own stream name and its own sending key."""
+
+    session = models.ForeignKey(LiveSession, on_delete=models.CASCADE, related_name="feeds")
+    room = models.ForeignKey(LiveRoom, null=True, blank=True, on_delete=models.SET_NULL, related_name="feeds")
+    room_name = models.CharField(max_length=60)
+    path = models.CharField("Stream name", max_length=40, unique=True, default=_live_path, editable=False)
+    publish_key = models.CharField(max_length=64, default=_live_key, editable=False)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                               related_name="+", verbose_name="Sent by")
+    sending_since = models.DateTimeField(null=True, blank=True)
+    picture_at = models.DateTimeField("Picture last seen", null=True, blank=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    stopped_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+
+    class Meta:
+        ordering = ["session", "room__order", "room_name"]
+        constraints = [models.UniqueConstraint(fields=["session", "room"], name="erp_livefeed_one_per_room")]
+        verbose_name = "Live stream room picture"
+        verbose_name_plural = "Live stream room pictures"
+
+    def __str__(self):
+        return "%s — %s" % (self.name, self.session)
+
+    @property
+    def name(self):
+        return self.room.name if self.room_id and self.room else self.room_name
+
+
 class LiveView(models.Model):
     """One device watching a live session: a client (or staff checking the picture), with how long it watched.
     The same person on a phone and a laptop has two rows (each device has its own pass)."""
@@ -1442,6 +1495,8 @@ class LiveView(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     account = models.ForeignKey(ClientAccount, null=True, blank=True, on_delete=models.CASCADE,
                                 related_name="live_views")
+    feed = models.ForeignKey(LiveFeed, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                             verbose_name="Room watched last")
     token = models.CharField(max_length=48, unique=True, editable=False)
     joined_at = models.DateTimeField(default=timezone.now)
     last_seen = models.DateTimeField(default=timezone.now, db_index=True)

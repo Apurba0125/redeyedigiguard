@@ -83,7 +83,7 @@ def _ctx(request, **extra):
          + ([("erp:cover_list", "Leave & duty cover", "swap_horiz")]
             if is_super or "view_clients" in caps or "review_shift_checks" in caps
             or ("observe_cameras" in caps and member) else [])
-         + ([("erp:live", "Live stream", "live_tv")] if "run_live" in caps else [])),
+         + ([("erp:live", "Live stream", "live_tv")] if "run_live" in caps or _live_sender(request.user) else [])),
         ("Field work", ([("erp:visit_new", "New visit", "add_location_alt"), ("erp:my_visits", "My visits", "pin_drop")]
                         if "submit_visit" in caps and member else [])
          + ([("erp:visits", "All visits", "map")] if "view_all_visits" in caps else [])),
@@ -111,7 +111,7 @@ def _ctx(request, **extra):
            "new_apps": _new_applications() if "manage_hr_records" in caps else 0,
            "prop_todo": _proposal_todo(request.user, caps) if bills else 0,
            "salary_todo": _salary_todo(caps),
-           "live_on": "run_live" in caps and _live_on()}
+           "live_on": ("run_live" in caps or _live_sender(request.user)) and _live_on()}
     ctx.update(extra)
     return ctx
 
@@ -155,7 +155,9 @@ def login_view(request):
                 return redirect("erp:dashboard")
     return render(request, "erp/login.html", {"form": form, "error": error, "next": request.GET.get("next", ""),
                                               "expired": request.GET.get("expired") == "1",
-                                              "blocked": request.GET.get("blocked") == "1"})
+                                              "blocked": request.GET.get("blocked") == "1",
+                                              "other": request.GET.get("other") == "1" and request.user.is_authenticated
+                                              and not access.portal_user(request.user)})
 
 
 def csrf_failure(request, reason=""):
@@ -417,6 +419,15 @@ def _live_on():
     from .models import LiveSession
 
     return LiveSession.objects.filter(ended_at__isnull=True).exists()
+
+
+def _live_sender(user):
+    """Staff assigned to a live stream room (they send its picture) — they see the Live stream page too."""
+    if not getattr(user, "is_authenticated", False):
+        return False
+    if not hasattr(user, "_rdg_live_sender"):
+        user._rdg_live_sender = user.live_rooms.filter(active=True).exists()
+    return user._rdg_live_sender
 
 
 def _unread_by_kind(user):

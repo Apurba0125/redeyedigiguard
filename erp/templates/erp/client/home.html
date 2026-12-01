@@ -19,10 +19,21 @@
     <video id="lc-video" playsinline muted></video>
     <div class="live-overlay" id="lc-overlay"><span class="mi" id="lc-ov-icon">sync</span><p id="lc-ov-text">Connecting…</p></div>
     <span class="live-badge" id="lc-onair" hidden><i></i>LIVE</span>
+    <span class="lc-room" id="lc-room" hidden></span>
+    <button class="lc-nav prev" id="lc-prev" type="button" aria-label="Previous room" title="Previous room" hidden><span class="mi">chevron_left</span></button>
+    <button class="lc-nav next" id="lc-next" type="button" aria-label="Next room" title="Next room" hidden><span class="mi">chevron_right</span></button>
     <div class="lc-tools">
       <button class="iconbtn" id="lc-full" type="button" aria-label="Full screen" title="Full screen"><span class="mi">fullscreen</span></button>
       <button class="iconbtn" id="lc-close" type="button" aria-label="Close the live view" title="Close"><span class="mi">close</span></button>
     </div>
+  </div>
+  <div class="lc-rooms" id="lc-rooms" hidden>
+    <div class="lc-rooms-head">
+      <span class="mi">meeting_room</span>
+      <div><b id="lc-rooms-title">Rooms available</b><small id="lc-rooms-help">Tap a room to watch it — then check them one by one.</small></div>
+      <button class="lc-tour" id="lc-tour" type="button" aria-pressed="false" aria-label="Auto-tour" title="Show each room in turn, 20 seconds each" hidden><span class="mi">autorenew</span><span class="t">Auto-tour</span></button>
+    </div>
+    <div class="lc-chips" id="lc-chips" role="group" aria-label="Rooms available"></div>
   </div>
 </section>
 {% endif %}
@@ -80,7 +91,10 @@ document.addEventListener("DOMContentLoaded", function () {
   var L = window.RedEyeLive;
   function $(id) { return document.getElementById(id); }
   var btn = $("lc-watch"), stage = $("lc-stage"), video = $("lc-video"), text = $("lc-text"), badge = $("lc-badge"),
-      overlay = $("lc-overlay"), ovIcon = $("lc-ov-icon"), ovText = $("lc-ov-text"), onair = $("lc-onair");
+      overlay = $("lc-overlay"), ovIcon = $("lc-ov-icon"), ovText = $("lc-ov-text"), onair = $("lc-onair"),
+      roomBar = $("lc-rooms"), chips = $("lc-chips"), tourBtn = $("lc-tour"), roomTag = $("lc-room"),
+      prev = $("lc-prev"), next = $("lc-next"), roomsTitle = $("lc-rooms-title"), roomsHelp = $("lc-rooms-help");
+  var tour = null, avail = [];
   var player = new L.Player(video, {join: card.dataset.join, ping: card.dataset.ping, onState: function (st, msg) {
     onair.hidden = st !== "playing";
     if (st === "playing") { overlay.hidden = true; return; }
@@ -89,32 +103,91 @@ document.addEventListener("DOMContentLoaded", function () {
     ovIcon.textContent = st === "ended" ? "stop_circle" : st === "error" ? "error" : "sync";
     ovIcon.classList.toggle("spin", st === "connecting" || st === "waiting");
     ovText.textContent = msg;
-    if (st === "ended" || st === "error") { window.rdgWatching = false; check(); }
-  }});
+    if (st === "ended" || st === "error") { window.rdgWatching = false; setTour(false); check(); }
+  }, onRooms: function (rooms, cur) { if (window.rdgWatching) drawRooms(rooms, cur); }});
+
+  /* the rooms available: one button each (red dot = live now). Before watching, a tap starts that room; while
+     watching, it switches room. Also: arrows on the picture, swipe, the arrow keys and auto-tour. */
+  function drawRooms(rooms, cur) {
+    var watching = !!window.rdgWatching, many = rooms.length > 1, live = 0;
+    rooms.forEach(function (x) { if (x.on) live += 1; });
+    roomBar.hidden = !rooms.length;
+    roomsTitle.textContent = "Rooms available (" + rooms.length + ")" + (live && live < rooms.length ? " · " + live + " live now" : "");
+    roomsHelp.textContent = watching ? (many ? "Tap a room, use the arrows or swipe the picture to check them one by one." : "")
+                                     : "Tap a room to watch it — then check them one by one.";
+    tourBtn.hidden = !watching || !many;
+    prev.hidden = next.hidden = !watching || !many;
+    var r = watching ? player.find(cur) : null;
+    roomTag.hidden = !r;
+    roomTag.textContent = r ? (many ? r.name + " · " + (rooms.indexOf(r) + 1) + "/" + rooms.length : r.name) : "";
+    chips.innerHTML = "";
+    rooms.forEach(function (x) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "lc-chip " + (x.on ? "on" : "off");
+      b.setAttribute("aria-pressed", watching && x.id === cur ? "true" : "false");
+      b.title = x.on ? x.name + " — live now" : x.name + " — no picture right now";
+      b.appendChild(document.createElement("i"));
+      b.appendChild(document.createTextNode(x.name));
+      var s = document.createElement("small"); s.textContent = x.on ? "Live" : "No picture"; b.appendChild(s);
+      b.addEventListener("click", function () {
+        if (window.rdgWatching) { player.pick(x.id); restartTour(); } else watch(x.id);
+      });
+      chips.appendChild(b);
+    });
+  }
+  function setTour(on) {
+    clearInterval(tour); tour = null;
+    tourBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) tour = setInterval(function () { if (!document.hidden) player.step(1); }, 20000);
+  }
+  function restartTour() { if (tour) setTour(true); }
+  tourBtn.addEventListener("click", function () { setTour(!tour); if (tour) player.step(1); });
+  prev.addEventListener("click", function () { player.step(-1); restartTour(); });
+  next.addEventListener("click", function () { player.step(1); restartTour(); });
+  var touchX = null, touchY = null;
+  stage.addEventListener("touchstart", function (e) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, {passive: true});
+  stage.addEventListener("touchend", function (e) {
+    if (touchX == null) return;
+    var dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { player.step(dx < 0 ? 1 : -1); restartTour(); }
+  }, {passive: true});
+  document.addEventListener("keydown", function (e) {
+    if (!window.rdgWatching || /input|select|textarea/i.test((e.target && e.target.tagName) || "")) return;
+    if (e.key === "ArrowRight") { player.step(1); restartTour(); }
+    else if (e.key === "ArrowLeft") { player.step(-1); restartTour(); }
+  });
   function setState(s) {
     card.className = "card live-card is-" + s.state;
     text.textContent = s.text;
     var can = s.state === "live";
     btn.hidden = !can || window.rdgWatching;
     badge.hidden = !can;
+    if (!window.rdgWatching) {
+      avail = can ? (s.rooms || []) : [];
+      drawRooms(avail, null);
+    }
   }
   function check() {
     fetch(card.dataset.status, {credentials: "same-origin", headers: {"Accept": "application/json"}})
       .then(function (r) { return r.json(); }).then(setState).catch(function () {});
   }
-  btn.addEventListener("click", function () {
+  function watch(roomId) {
     window.rdgWatching = true;
     btn.hidden = true; stage.hidden = false;
-    video.muted = false;               // one click: this tap allows the sound too
-    player.start();
+    video.muted = false;               // one tap: this tap allows the sound too
+    drawRooms(avail, null);
+    player.start(roomId || undefined);
     stage.scrollIntoView({behavior: "smooth", block: "nearest"});
-  });
+  }
+  btn.addEventListener("click", function () { watch(null); });
   $("lc-close").addEventListener("click", function () {
-    player.stop(); window.rdgWatching = false; stage.hidden = true;
+    player.stop(); window.rdgWatching = false; stage.hidden = true; setTour(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     check();
   });
   $("lc-full").addEventListener("click", function () { L.fullscreen(stage, video); });
+  check();
   setInterval(function () { if (!document.hidden && !window.rdgWatching) check(); }, 30000);
 });
 </script>{% endblock %}

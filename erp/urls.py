@@ -74,6 +74,13 @@ urlpatterns = [
     path("live/status/", lv.live_status, name="live_status"),
     path("live/watch/", lv.live_staff_watch, name="live_watch"),
     path("live/watch/ping/", lv.live_staff_ping, name="live_watch_ping"),
+    path("live/send/", lv.live_send, name="live_send"),
+    # under live/stop/: these work before check-in too (safety switches, see middleware.ALLOWED_WITHOUT_CHECK_IN)
+    path("live/stop/sending/", lv.live_send_stop, name="live_send_stop"),
+    path("live/stop/room/", lv.live_room_stop, name="live_room_stop"),
+    path("live/room/on/", lv.live_room_on, name="live_room_on"),
+    path("live/rooms/", lv.live_rooms, name="live_rooms"),
+    path("live/rooms/<int:pk>/", lv.live_rooms, name="live_room_edit"),
     path("attendance/", at.attendance, name="attendance"),
     path("attendance/all/", at.attendance_all, name="attendance_all"),
     path("attendance/<int:pk>/check-out/", at.attendance_fix, name="attendance_fix"),

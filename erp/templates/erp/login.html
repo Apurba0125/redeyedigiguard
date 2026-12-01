@@ -27,6 +27,7 @@
       <p class="sub">Log in with your registered mobile number.</p>
       {% if expired and not error %}<div class="msg warning" role="status"><span class="mi">refresh</span><div>The login page had expired. Please log in again.</div></div>{% endif %}
       {% if blocked and not error %}<div class="msg warning" role="status"><span class="mi">block</span><div>Your login has been blocked by the Super Admin. Please contact the office.</div></div>{% endif %}
+      {% if other and not error %}<div class="msg info" role="status"><span class="mi">swap_horiz</span><div>This browser is signed in to the <b>client portal</b>, so the staff portal cannot open. Log in with your staff mobile number below (the client portal signs out). To use both at the same time, open one of them in a <b>private / incognito window</b> or another browser.</div></div>{% endif %}
       {% if error %}<div class="msg error" role="alert"><span class="mi">error</span><div>{{ error }}</div></div>{% endif %}
       <input type="hidden" name="next" value="{{ next }}">
       <label for="id_mobile">Mobile number</label>

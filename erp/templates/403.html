@@ -1,0 +1,22 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+{% include "erp/_head.html" %}
+<title>No access · RedEye Digi Guard</title>
+</head>
+<body>
+<main style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="max-width:480px;width:100%;text-align:center">
+    <span class="mi" style="font-size:44px;color:#e11d2a">lock</span>
+    <h1 style="margin:8px 0 6px;justify-content:center">You cannot open this page</h1>
+    <p class="sub">{% if exception and exception != "None" and exception|length < 200 %}{{ exception }}{% else %}Your login does not have access to this page.{% endif %}</p>
+    <p class="help">If you think you should have access, ask the Super Admin. If this browser is signed in to the client portal, the staff portal needs its own login: use a private / incognito window for the second one.</p>
+    <div class="row" style="justify-content:center;gap:10px;margin-top:16px">
+      {% if request.path|slice:":7" == "/client" %}<a class="btn" href="/client/"><span class="mi">home</span>My RedEye</a>
+      {% else %}<a class="btn" href="/erp/"><span class="mi">space_dashboard</span>Dashboard</a>
+      <a class="btn ghost" href="/erp/login/">Staff login</a>{% endif %}
+    </div>
+  </div>
+</main>
+</body>
+</html>
