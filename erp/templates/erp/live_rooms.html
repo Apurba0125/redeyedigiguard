@@ -8,7 +8,7 @@
   <a class="btn ghost" href="{% url 'erp:live' %}"><span class="mi">live_tv</span>Live stream</a>
 </div>
 
-<div class="two-col live-cols">
+<div class="live-rooms-cols">
   <section class="card">
     <h2 style="margin-top:0"><span class="mi h-ico">meeting_room</span> Rooms</h2>
     {% if rooms %}
@@ -17,7 +17,7 @@
       <tbody>{% for r in rooms %}<tr{% if room and room.pk == r.pk %} style="background:#f3f7ff"{% endif %}>
         <td>{{ r.order }}</td><td><b>{{ r.name }}</b></td><td>{{ r.sender_names }}</td>
         <td>{% if r.active %}<span class="kind tone-green">On</span>{% else %}<span class="kind">Off</span>{% endif %}</td>
-        <td><a class="btn ghost sm" href="{% url 'erp:live_room_edit' r.pk %}"><span class="mi">edit</span>Edit</a></td></tr>{% endfor %}</tbody>
+        <td style="white-space:nowrap"><a class="btn ghost sm" href="{% url 'erp:live_room_edit' r.pk %}"><span class="mi">edit</span>Edit</a></td></tr>{% endfor %}</tbody>
     </table></div>
     {% else %}<p class="help">No room yet. Add the first one with the form.</p>{% endif %}
     <p class="help">The Manager, the System Admin and the Super Admin can send from any room. A room that is switched off is hidden from clients; its history stays.</p>

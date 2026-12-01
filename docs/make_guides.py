@@ -1,6 +1,8 @@
 """Builds the RedEye ERP user guides (one PDF for all roles + one PDF per role) and the privacy policy PDF.
 
-    python docs/make_guides.py "<output folder>" [--inventory <ui_inventory.txt>]
+    python docs/make_guides.py "<output folder>" [--inventory <ui_inventory.txt>] [--privacy]
+
+--privacy also rebuilds the privacy policy PDF (and its copy on the website) — only needed when its text changes.
 
 Before writing anything it checks that every button / menu / heading / field named in the guide exists in the real
 templates or code, and every quoted message exists in the code — so the guide matches the software.
@@ -34,8 +36,8 @@ NAVY, BLUE, RED, INK, MUTED = (colors.HexColor(c) for c in ("#0b2a55", "#1558d6"
 LINE, SOFT = colors.HexColor("#dfe6f1"), colors.HexColor("#f3f7fd")
 TONES = {"tip": ("#e9f8ef", "#15803d", "Tip"), "info": ("#eaf1ff", "#1d4ed8", "Good to know"),
          "warn": ("#fff4e5", "#b45309", "Careful"), "promise": ("#eaf1ff", "#0b2a55", "Our promise")}
-TODAY = datetime.date(2026, 11, 30)
-VERSION = "Version 1.0 · %s" % TODAY.strftime("%d %B %Y")
+TODAY = datetime.date(2026, 12, 1)
+VERSION = "Version 1.1 · %s" % TODAY.strftime("%d %B %Y")
 LOGO = os.path.join(PROJECT, "website", "static", "website", "img", "logo-full.webp")
 
 
@@ -265,7 +267,11 @@ SHOTS = {
     "Keep the stock correct": ("mgr-stock", "The Stock page"),
     "Review the night shift": ("mgr-shift-report", "Night-shift checks report"),
     "Observer leave / short time": ("mgr-cover", "Record leave / short time"),
-    G.LIVE[0]: ("live", "The Live stream page"),
+    "Live stream: set up the rooms": ("live-rooms", "Live stream → Rooms: the rooms and who sends each one"),
+    "Live stream: start, check and stop": ("live", "The Live stream page: on air, with every room below (example "
+                                                   "pictures)"),
+    "Send your room's picture (live stream)": ("live-send-phone", "Sending a room from a phone"),
+    "Watch live": ("client-live", "Watching a room; tap another room to check it"),
     "Approve a vendor proposal (technical check)": ("tech-approvals", "Vendor approvals"),
     "Upload the installation photos": ("tech-photos", "Upload the installation photos"),
     "The hourly check (8 a night, from 10:30 PM)": ("obs-shift-phone", "Night shift checks on a phone"),
@@ -336,7 +342,8 @@ def role_tasks(r, toc=True):
     for title, items, notes in r["tasks"]:
         out += task_block(title, items, notes, toc)
     if r.get("key") in ("super", "mgr", "sys"):
-        out += task_block(G.LIVE[0], G.LIVE[1], G.LIVE[2], toc)
+        for title, items, notes in G.LIVE_TASKS:
+            out += task_block(title, items, notes, toc)
     if r["alerts"]:
         out.append(P("Notifications you get", "task"))
         out.append(table(["Notification", "What it means", "What to do"], [list(a) for a in r["alerts"]],
@@ -369,7 +376,9 @@ MATRIX = [
     ("Approve vendor proposals", ["tech", "sys"]), ("Pay vendors", ["acc"]), ("Install", ["fit"]),
     ("Upload installation photos", ["tech"]), ("Onboard clients to observers", ["mgr"]),
     ("Watch cameras, hourly checks, client messages", ["obs"]), ("Review night-shift checks", ["mgr"]),
-    ("Record observer leave / cover", ["mgr", "tech", "sys", "obs"]), ("Live stream", ["mgr", "sys"]),
+    ("Record observer leave / cover", ["mgr", "tech", "sys", "obs"]),
+    ("Live stream: rooms, start / stop", ["mgr", "sys"]),
+    ("Send a room's picture (staff added to that room)", ["mgr", "sys", "obs"]),
     ("Field visits and new clients", ["fme"]), ("Staff logins (most roles)", ["hr"]),
     ("HR records, recruitment, letters", ["hr"]), ("Vendor list", ["hr"]), ("Prepare + approve salary sheet", ["hr"]),
     ("Pay salaries", ["acc"]), ("Stock", ["mgr"]), ("Roles, HR / Manager logins, password resets, hours & places",
@@ -469,7 +478,8 @@ def main():
         print("\n".join("  " + b for b in bad))
         sys.exit(1)
     print("checked %d labels and %d messages against the software: all found" % (len(G.LABELS), len(G.MESSAGES)))
-    titles = {t for r in G.ROLES for t, _i, _n in r["tasks"]} | {t for t, _i, _n in G.common_staff()} | {G.LIVE[0]}
+    titles = {t for r in G.ROLES for t, _i, _n in r["tasks"]} | {t for t, _i, _n in G.common_staff()} | \
+        {t for t, _i, _n in G.LIVE_TASKS}
     lost = [t for t in SHOTS if t not in titles or not os.path.exists(os.path.join(SHOT_DIR, SHOTS[t][0] + ".png"))]
     if lost:
         print("NOT BUILT — screenshots without a matching step or file:", lost)
@@ -486,16 +496,17 @@ def main():
         p = os.path.join(out, "RedEye ERP User Manual - %s.pdf" % r["file"])
         build_role(p, r)
         made.append(p)
-    p = os.path.join(out, "RedEye Digi Guard - Privacy Policy.pdf")
-    build_privacy(p)
-    made.append(p)
-    # the website offers the same PDF on /privacy-policy/ ("Download PDF")
-    import shutil
-    from website import privacy
-    web_copy = os.path.join(PROJECT, "website", "static", privacy.PDF)
-    os.makedirs(os.path.dirname(web_copy), exist_ok=True)
-    shutil.copyfile(p, web_copy)
-    made.append(web_copy)
+    if "--privacy" in sys.argv:  # only when the policy text changed (website/privacy.py): it is also on the website
+        p = os.path.join(out, "RedEye Digi Guard - Privacy Policy.pdf")
+        build_privacy(p)
+        made.append(p)
+        # the website offers the same PDF on /privacy-policy/ ("Download PDF")
+        import shutil
+        from website import privacy
+        web_copy = os.path.join(PROJECT, "website", "static", privacy.PDF)
+        os.makedirs(os.path.dirname(web_copy), exist_ok=True)
+        shutil.copyfile(p, web_copy)
+        made.append(web_copy)
     for p in made:
         print("written:", os.path.basename(p))
 

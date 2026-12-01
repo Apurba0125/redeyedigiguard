@@ -86,7 +86,29 @@ def common_staff():
             ("tip", "Opening the page a notification points to marks it as read. Check the bell at the start of every "
                     "duty and whenever you get a minute."),
         ]),
+        SEND_ROOM,
     ]
+
+
+# any staff member the Manager added to a live-stream room (Live stream → Rooms) sends that room's picture
+SEND_ROOM = ("Send your room's picture (live stream)", [
+    "Only if the Manager added you to a room: you then see %s in your menu, and you get a notification when the "
+    "stream starts." % M("Live stream"),
+    "Check in. Then, on the phone or computer in that room (Chrome, Edge or Safari), open %s." % M("Live stream"),
+    "Choose your room in %s, the %s (on a phone the back camera is used) and the %s (Standard 480p is "
+    "recommended). Leave %s off unless asked." % (F("This device is in"), F("Camera"), F("Picture"),
+                                                  F("Send sound from the microphone")),
+    "Press %s and allow the camera. The box turns red: <b>Sending</b> and your room's name." %
+    B("Send from this device"),
+    "Point the camera at the room (the observers at work) — never at a monitor with a client's cameras. Keep the "
+    "page open all night: the screen stays on by itself and it reconnects if the internet drops.",
+    "To stop sending: %s." % B("Stop sending from this device"),
+], [
+    ("info", "Several rooms send at the same time, each from its own phone or computer. If another device of your "
+             "room presses Send from this device, it takes over and your page says “Another device now sends …”."),
+    ("warn", "The Manager can stop your room; your page then says so. To send again, ask the Manager to press Turn "
+             "back on."),
+])
 
 
 COMMON_PROBLEMS = [
@@ -106,6 +128,12 @@ COMMON_PROBLEMS = [
     (Q("Check-out for this duty has closed. Ask HR to correct it."), "Ask HR to enter your check-out time."),
     (Q("This page had expired"), "Reload the page (pull down / F5) and do it again."),
     (Q("This step was already done"), "Someone already did this step. Refresh the page to see the new status."),
+    (Q("This browser is signed in to the client portal"),
+     "One browser holds one login. Log in with your staff mobile number — or open the client portal in a private / "
+     "incognito window."),
+    (Q("You cannot send the picture of this room."), "Choose your own room in This device is in, or ask the Manager "
+                                                     "to add you to the room."),
+    (Q("Ask the Manager to turn it back on."), "The Manager stopped your room. Ask them to press Turn back on."),
 ]
 
 
@@ -156,13 +184,14 @@ role(
         "Reset forgotten passwords, block or switch off logins (staff and clients).",
         "Set the working hours and the check-in places.",
         "Keep an eye on the whole company: dashboard, clients, payments, stock, attendance, night shift.",
-        "Can start / stop the live stream and do any role's step when needed.",
+        "Can set up the live-stream rooms, start / stop the live stream and do any role's step when needed.",
     ],
     menu=[("Dashboard", "company figures and charts"), ("Notifications", "everything that happens"),
           ("Attendance (all staff)", "who checked in, hours, settings"), ("Clients", "every client and its step"),
           ("Sales by executive", "sales per Field Marketing Executive"), ("Observer assignments", "who watches whom"),
           ("Night-shift checks", "the observers' hourly checks"), ("Leave & duty cover", "observer leave"),
-          ("Live stream", "the control-room live view"), ("All visits", "field visits"), ("Stock", "the store"),
+          ("Live stream", "the rooms' live pictures for clients"), ("All visits", "field visits"),
+          ("Stock", "the store"),
           ("Vendors", "vendor list"), ("Vendor proposals", "proposals and work orders"),
           ("Staff logins", "create / edit staff"), ("HR Section", "HR records, jobs, letters"),
           ("Salary sheets", "monthly salaries"), ("Roles", "what each role can do"),
@@ -309,19 +338,19 @@ role(
 role(
     key="mgr", file="03 Manager", title="Manager",
     who="Runs every client job from payment to going live, the stock, vendor proposals and the night-shift "
-        "reviews. Can start and stop the live stream.",
+        "reviews. Sets up the live-stream rooms and starts / stops the live stream.",
     responsible=[
         "Start each job after Accounts approves the payment.",
         "Arrange material and installation: our stock + in-house fitter, or a vendor proposal.",
         "Send the work order once the proposal is approved.",
         "Check the installation photos and onboard the client to a CCTV Observer.",
         "Keep the stock correct; review the observers' night-shift checks and leave covers.",
-        "Start / stop the live stream for clients.",
+        "Set up the live-stream rooms (and who sends each one); start / stop the live stream for clients.",
     ],
     menu=[("Dashboard", "company figures and charts"), ("Notifications", ""), ("My attendance", ""),
           ("Clients", "every client and its step"), ("Sales by executive", ""), ("Observer assignments", ""),
           ("Night-shift checks", "the observers' hourly checks"), ("Leave & duty cover", ""),
-          ("Live stream", ""), ("All visits", "Field Marketing visits"), ("Stock", "the store"),
+          ("Live stream", "rooms, start / stop"), ("All visits", "Field Marketing visits"), ("Stock", "the store"),
           ("Vendor proposals", "proposals, approvals, work orders")],
     daily=["Check in.", "Dashboard → “Waiting for you”: jobs to start, material to arrange, clients to onboard.",
            "Night-shift checks for last night; act on any “Shift alert”.", "Stock: anything low?"],
@@ -494,10 +523,10 @@ role(
     responsible=[
         "Approve or reject vendor proposals (system check).",
         "Prepare the control room for each new client sent by the Manager.",
-        "Start / stop the live stream for clients.",
+        "Set up the live-stream rooms (and who sends each one); start / stop the live stream for clients.",
     ],
     menu=[("Dashboard", ""), ("Notifications", ""), ("My attendance", ""), ("Clients", "jobs sent to you"),
-          ("Observer assignments", ""), ("Leave & duty cover", ""), ("Live stream", ""),
+          ("Observer assignments", ""), ("Leave & duty cover", ""), ("Live stream", "rooms, start / stop"),
           ("Vendor approvals", "proposals to approve")],
     daily=["Check in.", "Vendor approvals → To approve.", "New clients from the Manager."],
     tasks=[
@@ -512,7 +541,8 @@ role(
     ],
     alerts=[("New client", "The Manager started a job.", "Prepare the control room."),
             ("To approve", "A proposal waits for the system check.", "Approve or not."),
-            ("Live stream", "Someone started / stopped the stream, or the picture stopped.", "Check the Live stream page.")],
+            ("Live stream", "Someone started / stopped the stream or a room, or a room's picture stopped.",
+             "Check the Live stream page.")],
     problems=[],
 )
 
@@ -566,7 +596,9 @@ role(
     alerts=[("Check due", "An hourly check is due and not sent yet.", "Send it now."),
             ("Client messages", "Some clients have fewer than 3 messages.", "Send them messages."),
             ("You cover / Duty cover", "You cover another observer.", "Watch their cameras and send the checks."),
-            ("New customer", "New cameras were given to you.", "See My cameras.")],
+            ("New customer", "New cameras were given to you.", "See My cameras."),
+            ("Live stream", "The stream started (only if you are added to a room).", "Send your room's picture — "
+             "see “Send your room's picture (live stream)”.")],
     problems=[(Q("not now. Take a new photo with the camera."), "Take both photos again with the camera, right now."),
               (Q("You already sent the check for"), "This hour is done; wait for the next one."),
               (Q("Write what is wrong in the remarks."), "Describe the problem in Remarks."),
@@ -636,29 +668,45 @@ role(
 
 
 # ---------------------------------------------------------------------------
-# the live stream (Manager, System Admin, Super Admin) and the client portal
+# the live stream (Manager, System Admin, Super Admin: rooms, start / stop) and the client portal
 # ---------------------------------------------------------------------------
 
-LIVE = ("Live stream (Manager · System Admin · Super Admin)", [
-    "On the control-room computer (Chrome or Edge, with a camera) open %s (you must be checked in; the Super "
-    "Admin always can)." % M("Live stream"),
-    "Choose the %s and the %s (Standard 480p is recommended). Leave %s off unless needed." % (
-        F("Camera"), F("Picture"), F("Send sound from the microphone")),
-    "Press %s and allow the camera. The state turns red: %s." % (B("Start live"), "<b>On air</b>"),
-    "Point the camera at the control room (the observers at work) — never at the monitors.",
-    "Keep the page open all night; the screen stays on by itself and the page reconnects if the internet drops.",
-    "Clients with a live subscription see %s on their portal from 10:30 PM to 6:30 AM." % B("Watch live"),
-    "From another computer: %s shows what clients see; %s takes over the broadcast." % (
-        B("Check the picture"), B("Broadcast from this computer")),
-    "To end: %s (any of the three can, any time). At 6:30 AM it stops by itself." % B("Stop live for everyone"),
-], [("warn", "Every client sees the same picture. Never show a monitor with a client's cameras."),
-    ("info", "If the picture stops for 3 minutes you get “Live stream: no picture since …” — check the "
-             "control-room computer and press Broadcast from this computer.")])
+LIVE_TASKS = [
+    ("Live stream: set up the rooms", [
+        "Open %s → %s." % (M("Live stream"), B("Rooms")),
+        "In %s type the %s (clients see it, e.g. “Control room 2”) and the %s (lower numbers are shown first). Keep "
+        "%s ticked." % (H("Add a room"), F("Name"), F("Order"), F("On")),
+        "Under %s tick the staff who will send this room's picture from their own phone or computer." %
+        F("Staff who send from this room"),
+        "Press %s. To change a room later press %s next to it, change it and press %s." % (
+            B("Add room"), B("Edit"), B("Save room")),
+    ], [("tip", "A new room allocated? Just add it here — nothing else is needed. If the stream is on, it joins at "
+                "once."),
+        ("info", "The Manager, the System Admin and the Super Admin can send from any room. Untick On to switch a "
+                 "room off: clients no longer see it and its history stays.")]),
+    ("Live stream: start, check and stop", [
+        "Open %s (you must be checked in; the Super Admin always can) and press %s. Every room that is on opens and "
+        "its staff get a notification." % (M("Live stream"), B("Start live")),
+        "In each room the staff press Send from this device (see “Send your room's picture (live stream)”). You can "
+        "send a room from your own device too: choose it in %s and press %s." % (F("This device is in"),
+                                                                              B("Send from this device")),
+        "%s shows every room — <b>On air</b>, <b>Waiting for the picture</b>, <b>Not sending</b> or <b>Stopped</b> — "
+        "who sends it and how many clients watch it." % H("Rooms"),
+        "Press %s on a room (or %s) to see exactly what clients see." % (B("Watch"), B("Check the picture")),
+        "To stop one room only: %s on its card (the other rooms carry on). %s brings it back." % (
+            B("Stop this room"), B("Turn back on")),
+        "To end everything: %s (any of the three can, any time). At 6:30 AM it stops by itself." %
+        B("Stop live for everyone"),
+    ], [("warn", "Every client can see every room. Never point a camera at a monitor with a client's cameras."),
+        ("info", "Clients with a live subscription see the rooms on their portal from 10:30 PM to 6:30 AM and check "
+                 "them one by one. If a room's picture stops for 3 minutes, you and the person sending it get "
+                 "“Live stream: no picture from … since …”.")]),
+]
 
 CLIENT = role(
     key="client", file="10 Client portal", title="Client (client portal)",
     who="Our clients: see their plan, installation status, who watches their cameras, the observers' night messages "
-        "and the live view of our control room.",
+        "and the live view of our control rooms.",
     responsible=["Keep your password private.", "Tell us if your phone number or email changes."],
     menu=[], daily=[],
     tasks=[
@@ -677,12 +725,17 @@ CLIENT = role(
             "%s shows the observers' messages (at least 3 every night, 10:30 PM – 6:30 AM)." % H("Tonight's messages"),
         ], []),
         ("Watch live", [
-            "Between 10:30 PM and 6:30 AM, when our team has the live view on, the card %s shows a red %s button." % (
-                H("Live from our control room"), B("Watch live")),
-            "Press it once — the live picture of our control room starts (about 5 seconds behind).",
+            "Between 10:30 PM and 6:30 AM, when our team has the live view on, the card %s shows a red %s button "
+            "and %s: every room, with a red dot and <b>LIVE</b> when its picture is on." % (
+                H("Live from our control room"), B("Watch live"), H("Rooms available")),
+            "Tap a room to watch it (or %s for the first one). The picture starts in a few seconds (about 5 seconds "
+            "behind)." % B("Watch live"),
+            "Check the rooms one by one: tap another room, use the arrows on the picture, or swipe the picture left / "
+            "right on a phone. %s shows each room in turn, 20 seconds each." % B("Auto-tour"),
             "Use the full-screen button to enlarge it, or the close button to stop.",
-        ], [("info", "The live view shows our control room — the same picture for every client — not your own "
-                     "cameras. It is not recorded.")]),
+        ], [("info", "The live view shows our control rooms — the same pictures for every client — not your own "
+                     "cameras. It is not recorded. A room marked “No picture” is not sending right now: try another "
+                     "room.")]),
     ],
     alerts=[], problems=[(Q("Mobile number or password is wrong. Use the mobile number you gave in the Subscription "
                             "form."), "Use the same mobile number as in your Subscription form."),

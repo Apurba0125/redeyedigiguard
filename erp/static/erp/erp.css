@@ -661,6 +661,9 @@ td.num input{max-width:120px;text-align:right;margin-left:auto}
 .live-room-label,.lc-room{position:absolute;left:12px;bottom:12px;max-width:calc(100% - 130px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(5,16,31,.7);color:#fff;font-weight:700;font-size:13px;border-radius:6px;padding:5px 10px}
 .live-room-label[hidden],.lc-room[hidden]{display:none}
 .live-settings .wide{grid-column:1/-1}
+.live-rooms-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start;margin-bottom:16px}
+.live-rooms-cols .table th,.live-rooms-cols .table td{padding:10px 10px}
+@media (max-width:1100px){.live-rooms-cols{grid-template-columns:minmax(0,1fr)}}
 .live-senders{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:2px 12px}
 .live-rooms-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .live-rooms{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
