@@ -107,6 +107,7 @@
   {% if renewal %}
   <p class="rn-line"><b>Next payment due {{ renewal.due|date:"d M Y" }}</b>
     <span class="kind {% if renewal.state == 'ok' %}tone-green{% elif renewal.state == 'overdue' %}tone-red{% else %}tone-amber{% endif %}">{% if renewal.state == "overdue" %}{{ renewal.late }} day{{ renewal.late|pluralize }} overdue{% elif renewal.state == "today" %}Due today{% else %}{{ renewal.days }} day{{ renewal.days|pluralize }} left{% endif %}</span></p>
+  {% if pay %}{% with amt=s.renewal_amount %}<p style="margin:0 0 4px">Amount payable: <b>₹{{ amt.total }}</b>{% if amt.gst %} <span class="help">(₹{{ amt.base }} + {{ amt.percent }}% GST ₹{{ amt.gst }})</span>{% endif %} <span class="help">— the client portal shows this amount</span></p>{% endwith %}{% endif %}
   <p class="help" style="margin:0">{{ s.plan }} — each payment covers {{ job.plan_months }} month{{ job.plan_months|pluralize }}.{% if job.live_since %} Live since {{ job.live_since|date:"d M Y" }}.{% endif %} The client portal counts down to this date.</p>
   {% else %}<p class="help" style="margin:0">The first paid period starts when the cameras go live.</p>{% endif %}
   {% if can_renew %}

@@ -710,6 +710,16 @@ class Subscription(Submission):
                  self.asset_amount)]
 
     @property
+    def renewal_amount(self):
+        """What each next payment of this plan costs: the subscription amount (GST included), the same as the
+        first payment; the kit is paid once. {total, base, gst, percent} — base / gst are 0 for older forms."""
+        total = self.amount or 0
+        if self.gst_percent and self.amount_before_gst:
+            return {"total": total, "base": self.amount_before_gst, "gst": total - self.amount_before_gst,
+                    "percent": self.gst_percent}
+        return {"total": total, "base": 0, "gst": 0, "percent": 0}
+
+    @property
     def kit_lines(self):
         """The kit with the amount of each line: [{item, unit, qty, rate, total}]."""
         return [dict(r, total=int(r.get("qty") or 0) * int(r.get("rate") or 0)) for r in (self.kit or [])]

@@ -1,5 +1,5 @@
 {% extends "erp/client/_base.html" %}
-{% load static erp_static %}
+{% load static erp_static erp_money %}
 {% block title %}My RedEye{% endblock %}
 {% block content %}
 <h1 style="margin:0 0 4px">Hello, {{ acc.name }}</h1>
@@ -53,6 +53,7 @@
       <div>
         <small>{% if rn.state == "overdue" %}Renewal overdue{% else %}Next payment{% endif %}</small>
         <b>{{ rn.due|date:"d M Y" }}</b>
+        {% with pay=r.s.renewal_amount %}<span class="renew-amt">Amount payable <b>₹{{ pay.total|inr }}</b>{% if pay.gst %} <small>(₹{{ pay.base|inr }} + {{ pay.percent }}% GST ₹{{ pay.gst|inr }})</small>{% endif %}</span>{% endwith %}
         <span class="renew-sub">{% if rn.state == "overdue" %}{{ rn.late }} day{{ rn.late|pluralize }} late — please renew to keep your cameras watched.{% elif rn.state == "today" %}Due today — please renew your {{ r.s.plan }}.{% else %}{{ r.s.plan }} · renews every {{ r.months }} month{{ r.months|pluralize }}{% endif %}</span>
       </div>
     </div>
@@ -66,7 +67,7 @@
     {% else %}<a class="btn red renew-call" href="{{ company_tel }}"><span class="mi">call</span>Call us to renew</a>{% endif %}
   </div>
   {% endwith %}{% elif r.job.status != "live" %}
-  <p class="renew-note help"><span class="mi">event</span>Your first paid period starts on the day your cameras go live.</p>
+  <p class="renew-note help"><span class="mi">event</span>Your first paid period and the countdown to your next payment start on the day a CCTV Observer is given your cameras.</p>
   {% endif %}
 
   {% if r.latest %}

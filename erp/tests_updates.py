@@ -142,10 +142,21 @@ class RenewalTests(WorkflowBase):
         self.assertIn("Next payment", page)
         self.assertIn(job.paid_until.strftime("%d %b %Y"), page)
         self.assertIn('role="timer"', page)
+        # the amount of the next payment: the plan's amount with GST, as the first payment
+        sub = job.subscription
+        from .templatetags.erp_money import inr
+        self.assertIn("Amount payable <b>₹%s</b>" % inr(sub.amount), page)
         ClientJob.objects.filter(pk=job.pk).update(paid_until=timezone.localdate() - datetime.timedelta(days=3))
         page = c.get(reverse("client_home")).content.decode()
         self.assertIn("3 days late", page)
         self.assertIn("Call us to renew", page)
+
+    def test_renewal_amount_is_the_subscription_with_gst(self):
+        job = self.submit_form(cams=2)  # quarterly, 2 cameras: 25,650 + 18% GST
+        amt = job.subscription.renewal_amount
+        self.assertEqual((amt["total"], amt["base"], amt["gst"], amt["percent"]), (30267, 25650, 4617, 18))
+        page = self.login(self.acc).get(reverse("erp:client_detail", args=[job.pk])).content.decode()
+        self.assertNotIn("Amount payable: <b>", page)  # no renewal card before the cameras go live
 
     def test_admin_can_change_only_the_renewal_date(self):
         job = self.live_job("monthly")
