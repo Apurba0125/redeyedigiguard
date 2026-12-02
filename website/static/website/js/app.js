@@ -3,31 +3,94 @@
 const SITE = JSON.parse(document.getElementById("site-data").textContent);
 const RATE = SITE.rate; // ₹ per camera ("one eye") per month — Admin › Site settings
 
-/* Search engines get real addresses for the sections: /services/, /sectors/, /plans/, /subscribe/,
-   /contact/, /careers/, /careers/<job>/ and /distributor/ (see website/seo.py). Each shows only its
-   own content, so Google can list them as separate pages (sitelinks). The site itself works with
-   #sections, so a visit to one of those addresses is shown as /#plans, /#careers/<job> and so on. */
+/* ---------- Addresses ----------
+   The sections have real addresses: /services/, /sectors/, /plans/, /subscribe/, /contact/, /careers/,
+   /careers/<job>/ and /distributor/ (see website/seo.py). Each shows only its own content, so Google can list
+   them as separate pages (sitelinks), and the address bar always shows that real address — so the links people
+   copy and share are the real ones too. Inside the site a place is a "route": "home", "plans", "how" (a part of
+   the Services page → /services/#how), "careers/<job>", "quote-asset" (→ /#quote-asset) and so on. Old links
+   such as /#plans still work and are shown as /plans/. */
 const SECTION_PATH = /^\/(careers|distributor|services|sectors|plans|subscribe|contact)\/(?:([\w-]+)\/?)?$/;
-const PATH_HASH = {
+const PATH_ROUTE = {
   subscribe: "quote"
-}; // /subscribe/ is the subscription form (#quote)
-const pathHash = m => m && !(m[2] && m[1] !== "careers") ? (PATH_HASH[m[1]] || m[1]) + (m[2] ? "/" + m[2] : "") : null;
+}; // /subscribe/ is the subscription form
+const PAGE_PATH = {
+  services: "/services/",
+  sectors: "/sectors/",
+  plans: "/plans/",
+  contact: "/contact/",
+  careers: "/careers/",
+  distributor: "/distributor/",
+  quote: "/subscribe/"
+};
+/* Pages of their own and their parts: route -> page (#protection and #how are on the Services page, #rules on
+   the Plans page). */
+const SECTION_PAGE = {
+  services: "services",
+  protection: "services",
+  how: "services",
+  sectors: "sectors",
+  plans: "plans",
+  rules: "plans",
+  contact: "contact"
+};
+const routeOf = (pathname, hash) => {
+  hash = (hash || "").replace(/^#/, "");
+  const m = pathname.match(SECTION_PATH);
+  if (!m || m[2] && m[1] !== "careers") return hash;
+  const base = (PATH_ROUTE[m[1]] || m[1]) + (m[2] ? "/" + m[2] : "");
+  return hash && SECTION_PAGE[hash] && SECTION_PAGE[hash] === SECTION_PAGE[base] ? hash : base;
+};
+const currentRoute = () => routeOf(location.pathname, location.hash);
+const urlForRoute = r => {
+  if (!r || r === "home") return "/";
+  if (PAGE_PATH[r]) return PAGE_PATH[r];
+  if (r.startsWith("careers/")) return "/careers/" + r.slice(8) + "/";
+  const page = SECTION_PAGE[r];
+  return (page && PAGE_PATH[page] ? PAGE_PATH[page] : "/") + "#" + r;
+};
+const withSearch = url => {
+  const i = url.indexOf("#");
+  return i < 0 ? url + location.search : url.slice(0, i) + location.search + url.slice(i);
+};
+/* Go to a route without reloading the page (replace = do not add a Back step). */
+function go(r, replace) {
+  const url = withSearch(urlForRoute(r));
+  if (url === location.pathname + location.search + location.hash) {
+    // already here: to the top of the page, or to the part
+    const el = r && r !== SECTION_PAGE[r] && r !== "home" && document.getElementById(r);
+    if (el) el.scrollIntoView();else scrollTo(0, 0);
+    return;
+  }
+  history[replace ? "replaceState" : "pushState"](null, "", url);
+  dispatchEvent(new Event("rdg-route"));
+}
+// an old /#plans link (or /plans/#plans) is shown with its real address
 (() => {
-  const h = pathHash(location.pathname.match(SECTION_PATH));
-  if (h) history.replaceState(null, "", "/" + location.search + "#" + h);
+  const url = withSearch(urlForRoute(currentRoute()));
+  if (url !== location.pathname + location.search + location.hash) history.replaceState(null, "", url);
 })();
-// sections that are pages of their own (real addresses); the others are #parts of a page
-const PAGE_LINKS = ["careers", "distributor", "services", "sectors", "plans", "contact"];
-const navHref = id => PAGE_LINKS.includes(id) ? "/" + id + "/" : "#" + id;
-// clicking a link to one of those addresses switches the section without reloading the page
+const navHref = id => urlForRoute(id);
+// routes that are pages (or parts of the section pages); anything else is a place on the current page
+const isRoute = r => r === "home" || !!PAGE_PATH[r] || !!SECTION_PAGE[r] || r.startsWith("quote") || r.startsWith("careers/");
+// links inside the site switch the page without reloading it
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("a[href]");
-  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
-  const u = new URL(a.href, location.href);
-  const h = u.origin === location.origin && pathHash(u.pathname.match(SECTION_PATH));
-  if (!h) return;
+  if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank" || a.hasAttribute("download")) return;
+  const raw = a.getAttribute("href");
+  let r = null;
+  if (raw.startsWith("#")) {
+    r = raw.slice(1) || "home";
+    // a jump inside this page (e.g. #apply on Careers, #promo on home): let the browser do it
+    if (!isRoute(r) && document.getElementById(r)) return;
+  } else {
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin) return;
+    if (u.pathname === "/") r = u.hash.slice(1) || "home";else if (SECTION_PATH.test(u.pathname)) r = routeOf(u.pathname, u.hash);
+  }
+  if (r === null) return;
   e.preventDefault();
-  if (location.hash.slice(1) === h) scrollTo(0, 0);else location.hash = h;
+  go(r);
 });
 const csrfToken = () => {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
@@ -410,17 +473,7 @@ function useTween(target, ms = 700) {
 }
 
 /* ---------- data ---------- */
-/* Pages of their own (/services/, /sectors/, /plans/, /contact/): #part -> page. Their parts (#protection,
-   #how, #rules) open the page at that part. */
-const SECTION_PAGE = {
-  services: "services",
-  protection: "services",
-  how: "services",
-  sectors: "sectors",
-  plans: "plans",
-  rules: "plans",
-  contact: "contact"
-};
+/* Headings of the section pages (/services/, /sectors/, /plans/, /contact/ — see SECTION_PAGE at the top). */
 const PAGE_HEADS = {
   services: ["Our Services", "Overnight CCTV monitoring services", "Trained observers watch your cameras live, 11 PM – 6 AM, every night of the year — and alert you the moment something is wrong."],
   sectors: ["Sectors", "Sectors we protect", "Overnight monitoring for shops, jewellery stores, banks, offices, factories, homes and more."],
@@ -4151,7 +4204,7 @@ function Contact({
   })))));
 }
 const openQuote = kind => {
-  location.hash = kind ? "quote-" + kind : "quote";
+  go(kind ? "quote-" + kind : "quote");
 };
 /* ---------- Careers page (#careers): intro, openings table, perks, apply form ---------- */
 const goTo = id => {
@@ -4167,24 +4220,24 @@ function Careers() {
   const [job, setJob] = useState(null);
   const [share, setShare] = useState(null); // null = closed, "all" = Careers page, or a job
   const [role, setRole] = useState("");
-  // a shared link (/careers/<job>/ → #careers/<job>) opens that job's details
+  // a shared link (/careers/<job>/) opens that job's details
   useEffect(() => {
     const open = ev => {
-      const m = location.hash.match(/^#careers\/([\w-]+)/);
+      const m = currentRoute().match(/^careers\/([\w-]+)/);
       const found = m && JOBS.find(j => j.slug === m[1]);
       if (found) setJob(found);
       else {
-        if (m) history.replaceState(null, "", "#careers"); // closed or renamed job → the list
+        if (m) history.replaceState(null, "", withSearch("/careers/")); // closed or renamed job → the list
         if (ev) setJob(null); // navigated away from a job link
       }
     };
     open();
-    addEventListener("hashchange", open);
-    return () => removeEventListener("hashchange", open);
+    ["hashchange", "popstate", "rdg-route"].forEach(n => addEventListener(n, open));
+    return () => ["hashchange", "popstate", "rdg-route"].forEach(n => removeEventListener(n, open));
   }, []);
   const closeJob = () => {
     setJob(null);
-    if (location.hash.startsWith("#careers/")) history.replaceState(null, "", "#careers");
+    if (currentRoute().startsWith("careers/")) history.replaceState(null, "", withSearch("/careers/"));
   };
   const t = q.trim().toLowerCase();
   const list = JOBS.filter(j => !t || j.title.toLowerCase().includes(t) || j.dept.toLowerCase().includes(t));
@@ -6026,7 +6079,7 @@ function Footer() {
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
   }), "Our Services"), /*#__PURE__*/React.createElement("a", {
-    href: "#how"
+    href: navHref("how")
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
   }), "How It Works"), SECTORS.length > 0 && /*#__PURE__*/React.createElement("a", {
@@ -6654,38 +6707,28 @@ function App() {
     return () => clearTimeout(t);
   }, []);
   const [prog, setProg] = useState(0);
-  const readHash = () => (location.hash || "").slice(1);
+  // the current route ("" = the home page; see "Addresses" at the top)
+  const readHash = () => {
+    const r = currentRoute();
+    return r === "home" ? "" : r;
+  };
   const [hash, setHash] = useState(readHash());
   const page = hash.startsWith("quote") ? "quote" : hash === "careers" || hash.startsWith("careers/") ? "careers" : hash === "distributor" ? "distributor" : SECTION_PAGE[hash] || "home";
   const kind = hash === "quote-subscription" ? "subscription" : hash === "quote-asset" ? "asset" : null;
   const prevPage = useRef(page);
+  const prevHash = useRef(hash);
   useEffect(() => {
     const h = () => setHash(readHash());
-    addEventListener("hashchange", h);
-    return () => removeEventListener("hashchange", h);
+    ["hashchange", "popstate", "rdg-route"].forEach(n => addEventListener(n, h));
+    return () => ["hashchange", "popstate", "rdg-route"].forEach(n => removeEventListener(n, h));
   }, []);
   useEffect(() => {
-    // arriving at a page's own address (/plans/ -> #plans): start at its heading, not at the section of the same
-    // name (the browser jumps to #plans by itself once it appears)
-    const h = readHash();
-    if (SECTION_PAGE[h] !== h) return;
-    const top = () => scrollTo(0, 0);
-    top();
-    const t = setTimeout(top, 350);
-    addEventListener("load", top, {
-      once: true
-    });
-    return () => {
-      clearTimeout(t);
-      removeEventListener("load", top);
-    };
-  }, []);
-  useEffect(() => {
-    if (page !== prevPage.current) {
+    if (page !== prevPage.current || hash !== prevHash.current) {
       // a part of the page (e.g. #how on the Services page, #promo on home): go to it; else to the top
       const el = hash && hash !== page && document.getElementById(hash);
-      if (el && (page === "home" || SECTION_PAGE[hash])) el.scrollIntoView();else scrollTo(0, 0);
+      if (el && (page === "home" || SECTION_PAGE[hash])) el.scrollIntoView();else if (page !== prevPage.current || hash === page || !hash) scrollTo(0, 0);
       prevPage.current = page;
+      prevHash.current = hash;
     }
   }, [page, hash]);
   useReveal(page);
