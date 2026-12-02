@@ -46,7 +46,7 @@
 <ul>{% for title, url in meta.jobs %}<li><a href="{{ url }}">{{ title }}</a></li>{% endfor %}</ul>{% endif %}
 <p>Call <a href="{{ s.tel_link }}">{{ s.phone }}</a> or email <a href="mailto:{{ s.email }}">{{ s.email }}</a>.
 {{ s.address_line1 }}, {{ s.address_line2 }}, {{ s.address_line3 }}.</p>
-<p><a href="/">Home</a> · <a href="{{ meta.careers_url }}">Careers</a> · <a href="{{ meta.distributor_url }}">Become a distributor</a></p>
+<p><a href="/">Home</a>{% for name, url in meta.section_links %} · <a href="{{ url }}">{{ name }}</a>{% endfor %} · <a href="{{ meta.careers_url }}">Careers</a> · <a href="{{ meta.distributor_url }}">Become a distributor</a></p>
 <p>Please enable JavaScript to use the full website.</p>
 </main>
 </noscript>

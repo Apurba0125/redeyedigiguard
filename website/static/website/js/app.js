@@ -3,24 +3,31 @@
 const SITE = JSON.parse(document.getElementById("site-data").textContent);
 const RATE = SITE.rate; // ₹ per camera ("one eye") per month — Admin › Site settings
 
-/* Search engines get real addresses for the sections: /careers/, /careers/<job>/ and
-   /distributor/ (see website/seo.py). The site itself works with #sections, so a visit to
-   one of those addresses is shown as /#careers, /#careers/<job> or /#distributor. */
-const SECTION_PATH = /^\/(careers|distributor)\/(?:([\w-]+)\/?)?$/;
+/* Search engines get real addresses for the sections: /services/, /sectors/, /plans/, /subscribe/,
+   /contact/, /careers/, /careers/<job>/ and /distributor/ (see website/seo.py). Each shows only its
+   own content, so Google can list them as separate pages (sitelinks). The site itself works with
+   #sections, so a visit to one of those addresses is shown as /#plans, /#careers/<job> and so on. */
+const SECTION_PATH = /^\/(careers|distributor|services|sectors|plans|subscribe|contact)\/(?:([\w-]+)\/?)?$/;
+const PATH_HASH = {
+  subscribe: "quote"
+}; // /subscribe/ is the subscription form (#quote)
+const pathHash = m => m && !(m[2] && m[1] !== "careers") ? (PATH_HASH[m[1]] || m[1]) + (m[2] ? "/" + m[2] : "") : null;
 (() => {
-  const m = location.pathname.match(SECTION_PATH);
-  if (m && !(m[1] === "distributor" && m[2])) history.replaceState(null, "", "/" + location.search + "#" + m[1] + (m[2] ? "/" + m[2] : ""));
+  const h = pathHash(location.pathname.match(SECTION_PATH));
+  if (h) history.replaceState(null, "", "/" + location.search + "#" + h);
 })();
-const navHref = id => id === "careers" || id === "distributor" ? "/" + id + "/" : "#" + id;
-// clicking a /careers/ or /distributor/ link switches the section without reloading the page
+// sections that are pages of their own (real addresses); the others are #parts of a page
+const PAGE_LINKS = ["careers", "distributor", "services", "sectors", "plans", "contact"];
+const navHref = id => PAGE_LINKS.includes(id) ? "/" + id + "/" : "#" + id;
+// clicking a link to one of those addresses switches the section without reloading the page
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("a[href]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
   const u = new URL(a.href, location.href);
-  const m = u.origin === location.origin && u.pathname.match(SECTION_PATH);
-  if (!m || m[1] === "distributor" && m[2]) return;
+  const h = u.origin === location.origin && pathHash(u.pathname.match(SECTION_PATH));
+  if (!h) return;
   e.preventDefault();
-  location.hash = m[1] + (m[2] ? "/" + m[2] : "");
+  if (location.hash.slice(1) === h) scrollTo(0, 0);else location.hash = h;
 });
 const csrfToken = () => {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
@@ -403,6 +410,43 @@ function useTween(target, ms = 700) {
 }
 
 /* ---------- data ---------- */
+/* Pages of their own (/services/, /sectors/, /plans/, /contact/): #part -> page. Their parts (#protection,
+   #how, #rules) open the page at that part. */
+const SECTION_PAGE = {
+  services: "services",
+  protection: "services",
+  how: "services",
+  sectors: "sectors",
+  plans: "plans",
+  rules: "plans",
+  contact: "contact"
+};
+const PAGE_HEADS = {
+  services: ["Our Services", "Overnight CCTV monitoring services", "Trained observers watch your cameras live, 11 PM – 6 AM, every night of the year — and alert you the moment something is wrong."],
+  sectors: ["Sectors", "Sectors we protect", "Overnight monitoring for shops, jewellery stores, banks, offices, factories, homes and more."],
+  plans: ["Plans & Pricing", "Plans & pricing", null],
+  contact: ["Contact Us", "Contact us", null]
+};
+function PageHead({
+  page
+}) {
+  const [kicker, title, text] = PAGE_HEADS[page];
+  const intro = text || (page === "plans" ? "From ₹" + inr(RATE) + " per camera per month. Choose a plan, see what is included and subscribe online." : "Call " + BIZ.phone + " or send us your details below for a free site assessment.");
+  return /*#__PURE__*/React.createElement("section", {
+    className: "qpage pagehead wrap"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "container"
+  }, /*#__PURE__*/React.createElement("a", {
+    href: "#home",
+    className: "qback"
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevL"
+  }), "Back to home"), /*#__PURE__*/React.createElement("div", {
+    className: "qp-head enter"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "kicker"
+  }, kicker), /*#__PURE__*/React.createElement("h1", null, title), /*#__PURE__*/React.createElement("p", null, intro))));
+}
 const NAV = [["services", "Services", "eye"], ["promo", "Video", "play"], ["sectors", "Sectors", "building"], ["protection", "Protection", "shield"], ["how", "Process", "list"], ["plans", "Plans", "card"], ["rules", "Rules", "file"], ["careers", "Careers", "user"], ["distributor", "Distributor", "star"], ["contact", "Contact", "phone"]].filter(([id]) => (id !== "promo" || SITE.films.length > 0) && (id !== "sectors" || SITE.sectors.length > 0));
 const CAMS = [{
   label: "CAM 01 · MAIN ENTRANCE",
@@ -478,6 +522,9 @@ const SVC_SLIDES = [{
 const FILM_POSTER = SITE.img.filmPoster;
 // true = the brand film pops up when the home page opens (the enquiry form's automatic pop-up is off).
 const FILM_POPUP = true;
+/* ...but not for search engines (Google saw only the dark film window instead of the page) and not on phones
+   (a window that covers the page at once is penalised by Google on mobile). There the film plays when tapped. */
+const QUIET_VISIT = !!navigator.webdriver || /bot|crawl|spider|slurp|Google-InspectionTool|Lighthouse|HeadlessChrome/i.test(navigator.userAgent) || !!(window.matchMedia && matchMedia("(max-width: 760px)").matches);
 const PROMO = SITE.films.map(v => ({
   tag: v.tag,
   icon: "camera",
@@ -5975,28 +6022,32 @@ function Footer() {
   }, "Overnight CCTV surveillance and security monitoring designed to give property owners better visibility after hours."), /*#__PURE__*/React.createElement("div", {
     className: "links fexplore"
   }, /*#__PURE__*/React.createElement("h3", null, "Explore"), /*#__PURE__*/React.createElement("a", {
-    href: "#services"
+    href: "/services/"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
   }), "Our Services"), /*#__PURE__*/React.createElement("a", {
-    href: "#protection"
-  }, /*#__PURE__*/React.createElement(Icon, {
-    n: "chevR"
-  }), "Protection Layers"), /*#__PURE__*/React.createElement("a", {
     href: "#how"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
-  }), "How It Works"), /*#__PURE__*/React.createElement("a", {
-    href: "#plans"
+  }), "How It Works"), SECTORS.length > 0 && /*#__PURE__*/React.createElement("a", {
+    href: "/sectors/"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
-  }), "Subscription Plans")), /*#__PURE__*/React.createElement("div", {
+  }), "Sectors We Protect"), /*#__PURE__*/React.createElement("a", {
+    href: "/plans/"
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevR"
+  }), "Plans & Pricing"), /*#__PURE__*/React.createElement("a", {
+    href: "/subscribe/"
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevR"
+  }), "Subscribe Online")), /*#__PURE__*/React.createElement("div", {
     className: "links fsupport"
   }, /*#__PURE__*/React.createElement("h3", null, "Support"), /*#__PURE__*/React.createElement("a", {
-    href: "#contact"
+    href: "/contact/"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
-  }), "Site Assessment"), /*#__PURE__*/React.createElement("a", {
+  }), "Contact Us"), /*#__PURE__*/React.createElement("a", {
     href: "/careers/"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
@@ -6587,7 +6638,7 @@ function App() {
   const [video, setVideo] = useState(null);
   // Brand film pops up by itself (once per visit, home page only) in place of the enquiry form.
   useEffect(() => {
-    if (!FILM_POPUP || PROMO.length === 0 || readHash()) return;
+    if (!FILM_POPUP || QUIET_VISIT || PROMO.length === 0 || readHash()) return;
     let shown = false;
     try {
       shown = sessionStorage.getItem("rdg-film-shown") === "1";
@@ -6605,7 +6656,7 @@ function App() {
   const [prog, setProg] = useState(0);
   const readHash = () => (location.hash || "").slice(1);
   const [hash, setHash] = useState(readHash());
-  const page = hash.startsWith("quote") ? "quote" : hash === "careers" || hash.startsWith("careers/") ? "careers" : hash === "distributor" ? "distributor" : "home";
+  const page = hash.startsWith("quote") ? "quote" : hash === "careers" || hash.startsWith("careers/") ? "careers" : hash === "distributor" ? "distributor" : SECTION_PAGE[hash] || "home";
   const kind = hash === "quote-subscription" ? "subscription" : hash === "quote-asset" ? "asset" : null;
   const prevPage = useRef(page);
   useEffect(() => {
@@ -6614,11 +6665,26 @@ function App() {
     return () => removeEventListener("hashchange", h);
   }, []);
   useEffect(() => {
+    // arriving at a page's own address (/plans/ -> #plans): start at its heading, not at the section of the same
+    // name (the browser jumps to #plans by itself once it appears)
+    const h = readHash();
+    if (SECTION_PAGE[h] !== h) return;
+    const top = () => scrollTo(0, 0);
+    top();
+    const t = setTimeout(top, 350);
+    addEventListener("load", top, {
+      once: true
+    });
+    return () => {
+      clearTimeout(t);
+      removeEventListener("load", top);
+    };
+  }, []);
+  useEffect(() => {
     if (page !== prevPage.current) {
-      if (page !== "home") scrollTo(0, 0);else {
-        const el = hash && document.getElementById(hash);
-        if (el) el.scrollIntoView();else scrollTo(0, 0);
-      }
+      // a part of the page (e.g. #how on the Services page, #promo on home): go to it; else to the top
+      const el = hash && hash !== page && document.getElementById(hash);
+      if (el && (page === "home" || SECTION_PAGE[hash])) el.scrollIntoView();else scrollTo(0, 0);
       prevPage.current = page;
     }
   }, [page, hash]);
@@ -6643,7 +6709,20 @@ function App() {
     kind: kind,
     plan: plan,
     setPlan: setPlan
-  })) : page === "careers" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Careers, null)) : page === "distributor" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Distributor, null)) : /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Hero, null), /*#__PURE__*/React.createElement(Trust, null), /*#__PURE__*/React.createElement(Services, null), PROMO.length > 0 && /*#__PURE__*/React.createElement(Promo, {
+  })) : page === "careers" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Careers, null)) : page === "distributor" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Distributor, null)) : page === "services" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+    page: page
+  }), /*#__PURE__*/React.createElement(Services, null), /*#__PURE__*/React.createElement(Protection, null), /*#__PURE__*/React.createElement(Steps, null)) : page === "sectors" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+    page: page
+  }), /*#__PURE__*/React.createElement(Sectors, null)) : page === "plans" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+    page: page
+  }), /*#__PURE__*/React.createElement(Plans, {
+    setPlan: setPlan
+  }), /*#__PURE__*/React.createElement(Rules, null)) : page === "contact" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+    page: page
+  }), /*#__PURE__*/React.createElement(Contact, {
+    plan: plan,
+    setPlan: setPlan
+  })) : /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Hero, null), /*#__PURE__*/React.createElement(Trust, null), /*#__PURE__*/React.createElement(Services, null), PROMO.length > 0 && /*#__PURE__*/React.createElement(Promo, {
     onPlay: setVideo,
     hold: !!video
   }), SECTORS.length > 0 && /*#__PURE__*/React.createElement(Sectors, null), /*#__PURE__*/React.createElement(Protection, null), /*#__PURE__*/React.createElement(Steps, null), /*#__PURE__*/React.createElement(Plans, {

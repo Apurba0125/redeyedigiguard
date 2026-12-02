@@ -3,10 +3,16 @@ structured data (JSON-LD for Google), robots.txt and sitemap.xml.
 
 The website is one React page. Search engines get real URLs for its sections:
     /                     home
+    /services/            Our services (+ protection layers, how it works)
+    /sectors/             Sectors we protect
+    /plans/               Plans & pricing (+ service rules)
+    /subscribe/           Online subscription form
+    /contact/             Contact / site assessment
     /careers/             Careers (job list)
     /careers/<job-name>/  one job (Google for Jobs: JobPosting)
     /distributor/         Distributor programme
-Each URL is served the same page with its own meta tags; app.js shows the right section."""
+Each URL is served the same page with its own meta tags; app.js shows only that section (so each address has
+its own content — Google can list them as separate pages / sitelinks)."""
 import json
 import re
 
@@ -174,7 +180,48 @@ def job_posting(s, job, url):
     }
 
 
-def page_meta(s, page, job=None, jobs=(), program=None):
+# the section pages: page -> (URL name, breadcrumb name)
+SECTION_PAGES = {
+    "services": ("services-page", "Our Services"),
+    "sectors": ("sectors-page", "Sectors We Protect"),
+    "plans": ("plans-page", "Plans & Pricing"),
+    "subscribe": ("subscribe-page", "Subscribe Online"),
+    "contact": ("contact-page", "Contact Us"),
+}
+
+
+def _section_text(s, page, sectors):
+    """(title, description, heading) of a section page."""
+    rate = "₹{:,}".format(s.monthly_rate)
+    brand = s.brand_name
+    if page == "services":
+        return ("Overnight CCTV Monitoring Services in Kolkata | %s" % brand,
+                "Trained observers watch your CCTV cameras live from 11 PM to 6 AM, spot threats early, record "
+                "incidents and alert your contacts at once. See our protection layers and how it works.",
+                "Overnight CCTV monitoring services")
+    if page == "sectors":
+        names = ", ".join(sectors[:6])
+        return ("CCTV Monitoring for Shops, Banks, Jewellery & More | %s" % brand,
+                "Overnight remote CCTV monitoring for every kind of property in Kolkata%s." % (
+                    (": " + names) if names else ""),
+                "Sectors we protect")
+    if page == "plans":
+        return ("CCTV Monitoring Plans & Prices | %s" % brand,
+                "Overnight CCTV monitoring in Kolkata from %s per camera per month, 11 PM to 6 AM. Compare plans, "
+                "see what is included and the service rules, then subscribe online." % rate,
+                "Plans & pricing")
+    if page == "subscribe":
+        return ("Subscribe Online — Overnight CCTV Monitoring | %s" % brand,
+                "Start overnight CCTV monitoring in Kolkata: fill in the online subscription form with your "
+                "property, cameras, plan and payment details. Plans from %s per camera per month." % rate,
+                "Subscribe online")
+    return ("Contact Us — CCTV Monitoring in Kolkata | %s" % brand,
+            "Call %s or email %s for a free site assessment and a quote for overnight CCTV monitoring in Kolkata." % (
+                s.phone, s.email),
+            "Contact us")
+
+
+def page_meta(s, page, job=None, jobs=(), program=None, sectors=()):
     """Title, description, canonical URL, preview image, JSON-LD and a plain-text
     summary (shown to visitors without JavaScript) for one page."""
     base = base_url(s)
@@ -215,6 +262,12 @@ def page_meta(s, page, job=None, jobs=(), program=None):
         image = "website/share/distributor-card.jpg"
         graph.append(_breadcrumbs(s, [("Distributor programme", url)]))
         heading, intro = "Authorized Area Distributor Programme", desc
+    elif page in SECTION_PAGES:
+        url_name, crumb = SECTION_PAGES[page]
+        url = base + reverse(url_name)
+        title, desc, heading = _section_text(s, page, list(sectors))
+        graph.append(_breadcrumbs(s, [(crumb, url)]))
+        intro = desc
     else:
         url = base + "/"
         title = s.page_title
@@ -235,6 +288,7 @@ def page_meta(s, page, job=None, jobs=(), program=None):
         "jobs": job_links,
         "careers_url": careers_url,
         "distributor_url": base + reverse("distributor"),
+        "section_links": [(crumb, base + reverse(name)) for name, crumb in SECTION_PAGES.values()],
     }
 
 

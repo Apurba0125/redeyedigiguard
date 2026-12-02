@@ -189,7 +189,8 @@ def _page(request, page, slug=None):
             page, status = "careers", 404
     if page == "distributor":
         program = DistributorProgram.load()
-    meta = seo.page_meta(s, page, job=job, jobs=cached["site_data"]["jobs"], program=program)
+    meta = seo.page_meta(s, page, job=job, jobs=cached["site_data"]["jobs"], program=program,
+                         sectors=[x.get("name") or x.get("title") or "" for x in cached["site_data"].get("sectors", [])])
     context = {
         **cached,
         "meta": meta,
@@ -227,6 +228,14 @@ def distributor_page(request):
     return _page(request, "distributor")
 
 
+@ensure_csrf_cookie
+@require_http_methods(["GET", "HEAD"])
+def section_page(request, page):
+    """/services/, /sectors/, /plans/, /subscribe/, /contact/: their own address, title and content, so Google can
+    show them as separate pages (and as sitelinks under the site in its results)."""
+    return _page(request, page)
+
+
 @require_http_methods(["GET", "HEAD"])
 def privacy_policy(request):
     """/privacy-policy/: what we do with the data people give us (text in website/privacy.py; linked in the footer)."""
@@ -252,8 +261,10 @@ def sitemap_xml(request):
     base = seo.base_url(s)
     jobs = list(JobOpening.objects.filter(is_active=True))
     latest_job = max((j.posted_on for j in jobs), default=None)
+    updated = timezone.localdate(s.updated_at) if s.updated_at else None
     entries = [
-        (base + "/", timezone.localdate(s.updated_at) if s.updated_at else None, "1.0"),
+        (base + "/", updated, "1.0"),
+    ] + [(base + reverse(name), updated, "0.9") for name, _crumb in seo.SECTION_PAGES.values()] + [
         (base + reverse("careers-share"), latest_job, "0.8"),
         (base + reverse("distributor"), None, "0.8"),
         (base + reverse("privacy-policy"), None, "0.3"),

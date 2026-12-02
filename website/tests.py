@@ -1,3 +1,4 @@
+import html as html_lib
 import io
 import json
 import re
@@ -1322,6 +1323,33 @@ class SeoTests(Base):
         self.assertIn("distributor-card.jpg", self.meta(dist, "og:image"))
         self.assertEqual(self.client.get("/distributor/extra/").status_code, 404)
 
+    def test_section_pages_have_their_own_address_title_and_description(self):
+        """/services/, /sectors/, /plans/, /subscribe/, /contact/: separate pages Google can list (sitelinks)."""
+        s = SiteSettings.load()
+        seen = set()
+        for url, words, crumb in [("/services/", "Monitoring Services", "Our Services"),
+                                  ("/sectors/", "Shops, Banks", "Sectors We Protect"),
+                                  ("/plans/", "Plans & Prices", "Plans & Pricing"),
+                                  ("/subscribe/", "Subscribe Online", "Subscribe Online"),
+                                  ("/contact/", "Contact Us", "Contact Us")]:
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, url)
+            html = resp.content.decode()
+            title = re.search(r"<title>(.*?)</title>", html).group(1)
+            self.assertIn(html_lib.escape(words), title, url)
+            desc = self.meta(html, "description")
+            self.assertLessEqual(len(desc), 160, url)
+            self.assertNotIn((title, desc), seen)  # every page its own title and description
+            seen.add((title, desc))
+            self.assertIn('<link rel="canonical" href="https://www.redeyedigiguard.com%s">' % url, html)
+            crumbs = self.graph(html)["BreadcrumbList"]["itemListElement"]
+            self.assertEqual([c["name"] for c in crumbs], ["Home", crumb], url)
+            self.assertIn('<a href="https://www.redeyedigiguard.com/plans/">Plans &amp; Pricing</a>', html)  # noscript
+        self.assertIn("₹{:,}".format(s.monthly_rate), self.meta(self.client.get("/plans/").content.decode(),
+                                                                  "description"))
+        self.assertIn("11 PM to 6 AM", self.meta(self.client.get("/services/").content.decode(), "description"))
+        self.assertEqual(self.client.get("/plans/extra/").status_code, 404)
+
     def test_robots_txt(self):
         resp = self.client.get("/robots.txt")
         self.assertEqual(resp.status_code, 200)
@@ -1339,6 +1367,11 @@ class SeoTests(Base):
         locs = re.findall(r"<loc>(.*?)</loc>", resp.content.decode())
         self.assertEqual(locs, [
             "https://www.redeyedigiguard.com/",
+            "https://www.redeyedigiguard.com/services/",
+            "https://www.redeyedigiguard.com/sectors/",
+            "https://www.redeyedigiguard.com/plans/",
+            "https://www.redeyedigiguard.com/subscribe/",
+            "https://www.redeyedigiguard.com/contact/",
             "https://www.redeyedigiguard.com/careers/",
             "https://www.redeyedigiguard.com/distributor/",
             "https://www.redeyedigiguard.com/privacy-policy/",

@@ -577,6 +577,9 @@ a.jpdf:hover{background:#ffe9e9;border-color:var(--red)}
 .qp-head{text-align:center;max-width:680px;margin:28px auto 40px}
 .qp-head h1{font-family:var(--serif);font-weight:600;color:var(--ink);font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.1;letter-spacing:-1px;margin:14px 0 12px;text-wrap:balance}
 .qp-head p{color:var(--muted);margin:0}
+/* heading of the section pages (/services/, /sectors/, /plans/, /contact/) — the sections follow below */
+.qpage.pagehead{min-height:0;padding-block:28px 8px}
+.qpage.pagehead .qp-head{margin:22px auto 8px}
 .qp-choices{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:980px;margin:0 auto}
 .qchoice{position:relative;display:flex;flex-direction:column;gap:10px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:28px;color:var(--text);cursor:pointer;overflow:hidden;transition:transform .35s,box-shadow .35s,border-color .35s,opacity .35s}
 .qchoice:before{content:"";position:absolute;inset:0;background:radial-gradient(420px 220px at 100% 0%,var(--sky),transparent 70%);opacity:.7;pointer-events:none}

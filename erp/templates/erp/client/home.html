@@ -3,7 +3,7 @@
 {% block title %}My RedEye{% endblock %}
 {% block content %}
 <h1 style="margin:0 0 4px">Hello, {{ acc.name }}</h1>
-<p class="sub" style="margin:0 0 16px">{% if in_shift %}Night shift on now — our CCTV Observer is watching your cameras.{% else %}Our CCTV Observers watch your cameras every night, 10:30 PM – 6:30 AM.{% endif %}</p>
+<p class="sub" style="margin:0 0 16px">{% if in_shift %}Night shift on now — our CCTV Observer is watching your cameras.{% else %}Our CCTV Observers watch your cameras every night, 11 PM – 6 AM.{% endif %}</p>
 
 {% if live and live.state != "disabled" %}
 <section class="card live-card is-{{ live.state }}" id="live-card" data-status="{% url 'client_live_status' %}" data-join="{% url 'client_live_join' %}" data-ping="{% url 'client_live_ping' %}">
@@ -70,7 +70,7 @@
 
   <h3 class="client-h"><span class="mi">nights_stay</span>Tonight's messages <span class="help" style="font-weight:400">· at least {{ per_night }} every night</span></h3>
   {% if r.tonight %}<ul class="client-msgs">{% for m in r.tonight %}<li><span class="t">{{ m.sent_at|date:"h:i A" }}</span><span class="b">{{ m.text }}<small>{{ m.observer.full_name }}</small></span></li>{% endfor %}</ul>
-  {% else %}<p class="help">{% if in_shift %}The first message of the night will appear here.{% else %}Messages arrive during the night, 10:30 PM – 6:30 AM.{% endif %}</p>{% endif %}
+  {% else %}<p class="help">{% if in_shift %}The first message of the night will appear here.{% else %}Messages arrive during the night, 11 PM – 6 AM.{% endif %}</p>{% endif %}
 
   {% if r.earlier %}<details class="client-earlier"><summary>Earlier nights</summary><ul class="client-msgs">{% for m in r.earlier %}<li><span class="t">{{ m.sent_at|date:"d M, h:i A" }}</span><span class="b">{{ m.text }}<small>{{ m.observer.full_name }}</small></span></li>{% endfor %}</ul></details>{% endif %}
 </section>
