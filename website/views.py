@@ -71,6 +71,38 @@ def _field_marketing_codes():
                 .order_by("number").values_list("code", flat=True))
 
 
+def form_kit():
+    """The Type A kit the Subscription form sells: [{item, unit, rate, per, qty, group, fixed}].
+    From the ERP kit recipe (Stock › Kit recipes, items with a price), else the default kit."""
+    rows = []
+    try:
+        from erp.models import KitPart
+        parts = (KitPart.objects.filter(asset_type="A", unit_price__gt=0).select_related("item")
+                 .order_by("order", "id"))
+        rows = [{"item": p.item.name, "unit": p.item.unit, "rate": p.unit_price, "per": p.per, "qty": p.qty,
+                 "group": p.group_size} for p in parts]
+    except ImportError:  # pragma: no cover - ERP app not installed
+        pass
+    if not rows:
+        rows = [{"item": n, "unit": u, "rate": r, "per": per, "qty": q, "group": g}
+                for n, u, r, per, q, g in catalog.DEFAULT_KIT_A]
+    for r in rows:
+        # the cameras themselves always follow the camera count
+        r["fixed"] = r["per"] == "camera" and "camera" in r["item"].lower()
+    return rows
+
+
+def kit_suggested(row, cameras):
+    """The suggested count of a kit line for this many cameras (same rule as the ERP kit recipe)."""
+    if cameras <= 0:
+        return 0
+    if row["per"] == "camera":
+        return row["qty"] * cameras
+    if row["per"] == "group":
+        return row["qty"] * -(-cameras // max(1, row["group"] or 1))
+    return row["qty"]
+
+
 def build_site_data():
     """Everything the front-end needs, as plain JSON (no private data)."""
     s = SiteSettings.load()
@@ -90,7 +122,8 @@ def build_site_data():
             "team": [[c.label, c.email] for c in ContactPerson.objects.filter(is_active=True)],
         },
         "rate": s.monthly_rate,
-        "assetPrices": {"A": s.asset_price_a, "B": s.asset_price_b},
+        "gst": s.gst_percent,
+        "kit": form_kit(),
         "sectors": [
             {"key": "s%d" % x.pk, "icon": x.icon, "title": x.title, "text": x.description, "image": _url(x.image)}
             for x in Sector.objects.filter(is_active=True)
@@ -388,13 +421,34 @@ def api_subscription(request):
             er[key] = msg
     if v["property"] not in catalog.PROPERTY_TYPES:
         er["property"] = "Choose the type of property."
-    if v["asset"] not in catalog.ASSET_TYPES:
-        er["asset"] = "Choose Type A or Type B."
+    if not v["asset"]:
+        v["asset"] = catalog.FORM_ASSET_TYPES[0]  # only one type is sold now
+    if v["asset"] not in catalog.FORM_ASSET_TYPES:
+        er["asset"] = "Choose the type of asset."
     if v["planKey"] not in catalog.PLANS:
         er["planKey"] = "Choose a payment plan."
     cams = int(v["cams"]) if v["cams"].isdigit() else 0
     if not 1 <= cams <= 64:
         er["cams"] = "Enter the number of cameras (1–64)."
+    # the kit: a count for each item (the cameras follow the camera count)
+    try:
+        sent = json.loads(p.get("kit") or "{}")
+        sent = sent if isinstance(sent, dict) else {}
+    except ValueError:
+        sent = {}
+    kit = []
+    for row in form_kit():
+        raw = sent.get(row["item"])
+        if row["fixed"]:
+            qty = cams
+        elif raw is None or raw == "":
+            qty = kit_suggested(row, cams)
+        else:
+            qty = int(raw) if str(raw).isdigit() else -1
+        if not 0 <= qty <= catalog.KIT_MAX_QTY:
+            er["kit"] = "Enter a whole number from 0 to %d for %s." % (catalog.KIT_MAX_QTY, row["item"])
+            continue
+        kit.append({"item": row["item"], "unit": row["unit"], "qty": qty, "rate": row["rate"]})
     if v["payType"] not in catalog.PAY_TYPES:
         er["payType"] = "Choose how you paid."
     pay_date = _parse_date(v["payDate"])
@@ -448,18 +502,22 @@ def api_subscription(request):
         return _bad(er)
 
     site = SiteSettings.load()
-    rate = site.monthly_rate
-    label, _kind, items = catalog.ASSET_TYPES[v["asset"]]
+    rate, gst = site.monthly_rate, site.gst_percent
+    label, kind, _items = catalog.ASSET_TYPES[v["asset"]]
+    plan_amount = catalog.plan_total(v["planKey"], cams, rate)
+    kit_amount = sum(r["qty"] * r["rate"] for r in kit)
     obj = Subscription(
         name=v["name"][:80], phone=v["phone"][:16], email=v["email"][:120],
         emergency_contact=v["emergency"][:16], address_line1=v["addr1"], address_line2=v["addr2"],
         landmark=v["landmark"][:120], pin_code=v["pincode"], post_office=v["postOffice"][:80],
         police_station=v["police"][:80], fire_station=v["fire"][:80], property_type=v["property"],
-        asset_type="%s (%s)" % (label, ", ".join(items)), plan=catalog.PLANS[v["planKey"]]["name"],
-        camera_count=cams, amount=catalog.plan_total(v["planKey"], cams, rate),
+        asset_type=("%s (%s)" % (label, ", ".join(r["item"] for r in kit if r["qty"]) or kind))[:200],
+        plan=catalog.PLANS[v["planKey"]]["name"], camera_count=cams, kit=kit, gst_percent=gst,
+        amount_before_gst=plan_amount, amount=catalog.with_gst(plan_amount, gst),
         payment_type=v["payType"], payment_date=pay_date,
         transaction_number=v["txn"][:40] if online else "", utr_number=v["utr"].upper()[:22] if online else "",
-        asset_amount=site.asset_price(v["asset"]), asset_payment_type=v["assetPayType"],
+        asset_before_gst=kit_amount, asset_amount=catalog.with_gst(kit_amount, gst),
+        asset_payment_type=v["assetPayType"],
         asset_payment_date=asset_pay_date,
         asset_transaction_number=v["assetTxn"][:40] if asset_online else "",
         asset_utr_number=v["assetUtr"].upper()[:22] if asset_online else "",

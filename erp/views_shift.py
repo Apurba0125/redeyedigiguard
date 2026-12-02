@@ -57,10 +57,15 @@ def shift_my(request):
         n = ShiftCheck.objects.filter(observer=member, shift_date=d)
         past.append({"date": d, "done": n.count(), "late": n.filter(on_time=False).count(),
                      "issues": n.filter(all_okay=False).count()})
+    watching, clients = SH.watching(member, now, with_jobs=True), my_clients(member, now)
+    # one details card per client (the Subscription form without payments), opened with one click
+    cards = {}
+    for job in [w["job"] for w in watching] + [c["job"] for c in clients]:
+        cards.setdefault(job.pk, job)
     return render(request, "erp/shift_my.html", _ctx(
-        request, day=day, slots=slots, due=due, now=now, watching=SH.watching(member, now), past=past,
+        request, day=day, slots=slots, due=due, now=now, watching=watching, past=past,
         my_covers=[c for c in covers if member.pk in (c.observer_id, c.cover_by_id)],
-        my_clients=my_clients(member, now),
+        my_clients=clients, client_cards=list(cards.values()),
         per_night=CLIENT_MESSAGES_PER_NIGHT, default_text=CLIENT_MESSAGE_DEFAULT,
         upcoming_covers=for_member(member).filter(cancelled_at__isnull=True, end__gt=now)
         .select_related("observer", "cover_by").order_by("start")[:6],

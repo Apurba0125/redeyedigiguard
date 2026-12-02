@@ -703,3 +703,50 @@ td.num input{max-width:120px;text-align:right;margin-left:auto}
 .lc-tour[hidden]{display:none}
 @media (max-width:560px){.lc-nav{width:38px;height:38px}.lc-nav .mi{font-size:26px}.lc-tour span.t{display:none}.live-rooms{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.live-badge i,.live-state .dot,.live-overlay .mi.spin,.lc-chip.on i{animation:none}}
+
+/* ---------- renewal (client page in the ERP) ---------- */
+.renewal-card .rn-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px;font-size:16px}
+.renewal-card.rn-overdue{border-color:#f3b4b4}.renewal-card.rn-soon,.renewal-card.rn-today{border-color:#f6d9a8}
+.rn-actions{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.rn-date{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.rn-date label{margin-top:0}.rn-date input[type=date]{width:180px}.rn-date input[type=text]{width:240px}
+@media (max-width:560px){.rn-date,.rn-date>div{width:100%}.rn-date input[type=date],.rn-date input[type=text]{width:100%}}
+
+/* ---------- renewal countdown (client portal) ---------- */
+.renew{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:0 0 14px;border-radius:var(--r);border:1px solid #cfe0fb;background:linear-gradient(135deg,#eef4ff,#f8fbff)}
+.renew-info{display:flex;align-items:center;gap:12px;min-width:0}
+.renew-ic{font-size:34px;color:var(--primary)}
+.renew-info small{display:block;color:var(--muted);font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.renew-info b{display:block;font-size:20px;color:var(--ink)}
+.renew-sub{display:block;color:var(--muted);font-size:13px}
+.renew-count{display:flex;gap:8px}
+.renew-count div{min-width:58px;text-align:center;padding:8px 6px;border-radius:12px;background:#fff;border:1px solid #dbe6fb}
+.renew-count b{display:block;font-size:22px;font-variant-numeric:tabular-nums;color:var(--ink);line-height:1.1}
+.renew-count small{color:var(--muted);font-size:11.5px}
+.renew.rn-soon,.renew.rn-today{background:linear-gradient(135deg,#fff4e5,#fffaf2);border-color:#fbd9ad}
+.renew.rn-soon .renew-ic,.renew.rn-today .renew-ic{color:var(--warn)}
+.renew.rn-overdue{background:linear-gradient(135deg,#fdecec,#fff6f6);border-color:#f3b4b4}
+.renew.rn-overdue .renew-ic,.renew.rn-overdue .renew-info b{color:var(--bad)}
+.renew-note{display:flex;align-items:center;gap:6px;margin:0 0 12px}.renew-note .mi{font-size:18px}
+@media (max-width:560px){.renew-count{width:100%}.renew-count div{flex:1;min-width:0}.renew-call{width:100%;justify-content:center}}
+
+/* ---------- observer panel: client details card ---------- */
+.cm .cc-open{flex:none}
+.watch-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.watch-row:last-of-type{border-bottom:0}.watch-acts{display:flex;gap:6px;flex-wrap:wrap}
+dialog.client-card{width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:20px;border:0;border-radius:var(--r);box-shadow:0 20px 60px rgba(15,23,42,.3);color:var(--ink);background:#fff}
+dialog.client-card::backdrop{background:rgba(15,23,42,.55)}
+.cc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.cc-head h2{margin:0}
+.cc-call{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.cc-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+.cc-list>div{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:#fafbfe;min-width:0}
+.cc-list>div.wide{grid-column:1/-1}
+.cc-list dt{color:var(--muted);font-size:12.5px}.cc-list dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.cc-list dd small{display:block;font-weight:400;color:var(--muted)}
+@media (max-width:560px){.cc-list{grid-template-columns:1fr}.cc-call .btn{flex:1;justify-content:center}.cm{flex-wrap:wrap}}
+
+/* ---------- vendors: "Other" supplies ---------- */
+.other-supplies{margin-top:10px}
+/* one kit (Type A) left: it uses the full width, so the price column fits */
+.kit-grid>:only-child{grid-column:1/-1}

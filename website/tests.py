@@ -89,9 +89,14 @@ class PageCacheTests(Base):
         Employee.objects.create(first_name="Sayan", last_name="Pal", mobile="9876543210", email="s@x.com")
         self.assertEqual(self.titles()[1]["executives"], ["REDG-EMP-SAYAN-101"])
         s = SiteSettings.load()
-        s.asset_price_a = 12345
+        s.gst_percent = 12
         s.save()
-        self.assertEqual(self.titles()[1]["assetPrices"]["A"], 12345)
+        self.assertEqual(self.titles()[1]["gst"], 12)
+        from erp.models import KitPart
+        part = KitPart.objects.get(asset_type="A", item__name="PoE Switch")
+        part.unit_price = 1234
+        part.save()  # a kit price changed on the ERP Stock page reaches the form at once
+        self.assertIn(1234, [r["rate"] for r in self.titles()[1]["kit"]])
         self.sector.delete()
         self.assertEqual(self.titles()[0], [])
 
@@ -300,9 +305,6 @@ class SubscriptionApiTests(Base):
             "exec": self.emp.code, "delDate": (today + timedelta(days=15)).isoformat(),
             "delTime": catalog.DELIVERY_SLOTS[0],
         }
-        s = SiteSettings.load()
-        s.asset_price_a, s.asset_price_b = 18000, 9500
-        s.save()
 
     def post(self, **changes):
         data = dict(self.data, **changes)
@@ -316,18 +318,51 @@ class SubscriptionApiTests(Base):
         resp = self.post()
         self.assertEqual(resp.status_code, 200, resp.content)
         sub = Subscription.objects.get()
-        self.assertEqual(sub.asset_amount, 18000)  # Type A fixed price from Site settings
-        self.assertEqual(sub.total_amount, 25650 + 18000)
+        # suggested kit for 2 cameras: 2 cameras, 1 PoE switch (per 4 cameras), 1 speaker, 2 wire
+        self.assertEqual(sub.asset_before_gst, 2 * 6400 + 1050 + 1500 + 2 * 250)  # 15,850
+        self.assertEqual(sub.asset_amount, 15850 + 2853)  # + 18% GST
+        self.assertEqual(sub.total_amount, 30267 + 18703)
         self.assertEqual(sub.asset_payment_type, "Bank Transfer")
         self.assertEqual(sub.asset_payment_date, timezone.localdate())
         self.assertEqual((sub.asset_transaction_number, sub.asset_utr_number), ("ATXN9999", "ZZ9988776655"))
         self.assertTrue(sub.asset_payment_proof.url.startswith("/private-media/asset-payment-proofs/"))
         self.assertTrue((PRIVATE / sub.asset_payment_proof.name).is_file())
-        self.assertEqual(resp.json()["assetAmount"], 18000)
+        self.assertEqual(resp.json()["assetAmount"], 18703)
 
-    def test_type_b_uses_its_own_price(self):
-        self.assertEqual(self.post(asset="B").status_code, 200)
-        self.assertEqual(Subscription.objects.get().asset_amount, 9500)
+    def test_type_b_is_no_longer_sold(self):
+        self.assertIn("asset", self.post(asset="B").json()["errors"])
+        self.assertFalse(Subscription.objects.exists())
+
+    def test_kit_counts_typed_in_the_form_set_the_asset_cost(self):
+        import json
+        kit = {"IP Camera": 9, "PoE Switch": 2, "External Speaker": 0, "Wire": 5}
+        resp = self.post(kit=json.dumps(kit))
+        self.assertEqual(resp.status_code, 200, resp.content)
+        sub = Subscription.objects.get()
+        got = {r["item"]: (r["qty"], r["rate"]) for r in sub.kit}
+        # the cameras always follow the camera count (2), whatever is sent
+        self.assertEqual(got, {"IP Camera": (2, 6400), "PoE Switch": (2, 1050), "External Speaker": (0, 1500),
+                               "Wire": (5, 250)})
+        self.assertEqual(sub.asset_before_gst, 12800 + 2100 + 1250)
+        self.assertEqual(sub.asset_amount, 16150 + 2907)
+        self.assertEqual(sub.gst_percent, 18)
+        self.assertEqual(sub.kit_text, "2 × IP Camera, 2 × PoE Switch, 5 × Wire")
+        self.assertEqual(sub.asset_type, "Type A (IP Camera, PoE Switch, Wire)")
+
+    def test_bad_kit_count_is_refused(self):
+        import json
+        resp = self.post(kit=json.dumps({"Wire": "lots"}))
+        self.assertIn("kit", resp.json()["errors"])
+        self.assertIn("kit", self.post(kit=json.dumps({"Wire": 9999})).json()["errors"])
+        self.assertFalse(Subscription.objects.exists())
+
+    def test_gst_comes_from_site_settings(self):
+        s = SiteSettings.load()
+        s.gst_percent = 0
+        s.save()
+        self.post()
+        sub = Subscription.objects.get()
+        self.assertEqual((sub.amount, sub.asset_amount, sub.gst_lines), (25650, 15850, []))
 
     def test_asset_payment_is_required(self):
         resp = self.post(assetPayType="", assetPayDate="", assetTxn="", assetUtr="", assetFile=None)
@@ -352,14 +387,20 @@ class SubscriptionApiTests(Base):
         resp = self.post(assetFile=upload("asset.jpg", b"not an image", "image/jpeg"))
         self.assertIn("assetFile", resp.json()["errors"])
 
-    def test_asset_prices_reach_the_website(self):
-        self.assertEqual(build_site_data()["assetPrices"], {"A": 18000, "B": 9500})
+    def test_kit_and_gst_reach_the_website(self):
+        data = build_site_data()
+        self.assertEqual(data["gst"], 18)
+        self.assertEqual([(r["item"], r["rate"], r["fixed"]) for r in data["kit"]],
+                         [("IP Camera", 6400, True), ("PoE Switch", 1050, False), ("External Speaker", 1500, False),
+                          ("Wire", 250, False)])
+        self.assertNotIn("assetPrices", data)
 
     def test_valid_subscription_is_saved_with_private_proof(self):
         resp = self.post()
         self.assertEqual(resp.status_code, 200, resp.content)
         sub = Subscription.objects.get()
-        self.assertEqual(sub.amount, 25650)  # 4500 × 3 months × 2 cameras − 5%
+        self.assertEqual(sub.amount_before_gst, 25650)  # 4500 × 3 months × 2 cameras − 5%
+        self.assertEqual(sub.amount, 25650 + 4617)  # + 18% GST
         self.assertEqual(sub.executive, self.emp)
         self.assertEqual(sub.executive_code, "REDG-EMP-ABHIRUP-101")
         self.assertEqual(sub.utr_number, "ABC123DEF456")
@@ -372,7 +413,8 @@ class SubscriptionApiTests(Base):
         s.monthly_rate = 5000
         s.save()
         self.post(planKey="yearly", cams="1")
-        self.assertEqual(Subscription.objects.get().amount, 55000)  # pay for 11 months
+        self.assertEqual(Subscription.objects.get().amount_before_gst, 55000)  # pay for 11 months
+        self.assertEqual(Subscription.objects.get().amount, 64900)
 
     def test_no_executive_option_is_accepted(self):
         self.assertEqual(self.post(exec=catalog.NO_EXECUTIVE).status_code, 200)
@@ -549,8 +591,8 @@ class AdminAndPrivateFileTests(Base):
         settings_page = self.client.get(reverse("admin:website_sitesettings_changelist"))
         self.assertEqual(settings_page.status_code, 302)
         settings_form = self.client.get(settings_page["Location"]).content.decode()
-        self.assertIn("Type A asset price", settings_form)
-        self.assertIn("Type B asset price", settings_form)
+        self.assertIn("GST (%)", settings_form)
+        self.assertNotIn("Type B asset price", settings_form)
 
     def test_subscription_admin_shows_asset_payment(self):
         self.client.force_login(self.admin)
@@ -559,7 +601,7 @@ class AdminAndPrivateFileTests(Base):
         resp = Client().post("/api/subscription/", {
             "name": "Amit Roy", "phone": "9876543210", "email": "amit@example.com", "emergency": "9123456780",
             "addr1": "12 Lake Road", "landmark": "Park", "pincode": "700157", "postOffice": "PO",
-            "police": "PS", "fire": "FS", "property": "Office", "asset": "B", "planKey": "monthly", "cams": "1",
+            "police": "PS", "fire": "FS", "property": "Office", "asset": "A", "planKey": "monthly", "cams": "1",
             "payType": "Cash", "payDate": today.isoformat(), "assetPayType": "Cash",
             "assetPayDate": today.isoformat(), "exec": emp.code,
             "delDate": (today + timedelta(days=15)).isoformat(), "delTime": catalog.DELIVERY_SLOTS[1],
@@ -569,6 +611,8 @@ class AdminAndPrivateFileTests(Base):
         sub = Subscription.objects.get()
         page = self.client.get(reverse("admin:website_subscription_change", args=[sub.pk])).content.decode()
         self.assertIn("Asset cost payment", page)
+        self.assertIn("1 × IP Camera @ ₹6400 = ₹6400", page)
+        self.assertIn("Subscription: ₹4500 + GST 18% ₹810 = ₹5310", page)
         self.assertIn(preview_url(sub.asset_payment_proof), page)
         self.assertIn(preview_url(sub.payment_proof), page)
         self.assertNotIn("download=1", page)
@@ -1416,3 +1460,16 @@ class SeoTests(Base):
         s.page_title = "My own title"
         s.save()
         self.assertIn("<title>My own title</title>", self.client.get("/").content.decode())
+
+
+class GstinTests(TestCase):
+    def test_valid_gstin_and_its_pan(self):
+        from .validators import clean_gstin
+        self.assertEqual(clean_gstin(" 19abcde1234f1zx "), "19ABCDE1234F1ZX")
+        self.assertEqual(clean_gstin("19ABCDE1234F1ZX", pan="ABCDE1234F"), "19ABCDE1234F1ZX")
+        with self.assertRaisesMessage(ValueError, "must contain the vendor's PAN"):
+            clean_gstin("19ABCDE1234F1ZX", pan="PQRSX6789K")
+        with self.assertRaisesMessage(ValueError, "not valid"):
+            clean_gstin("19ABCDE1234F1ZY")  # wrong check character
+        with self.assertRaisesMessage(ValueError, "15-character"):
+            clean_gstin("19ABCDE1234F1")

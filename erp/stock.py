@@ -61,6 +61,24 @@ def requirement(key, cameras):
     return rows
 
 
+def needs_of(sub):
+    """What one client needs: the counts chosen in the Subscription form's kit, or (older forms) the kit
+    recipe for its type and camera count. [] if neither is known."""
+    if sub.kit:
+        want = [(r["item"], r.get("unit") or "pcs", int(r.get("qty") or 0)) for r in sub.kit]
+        stock = {s.name: s for s in StockItem.objects.filter(name__in=[w[0] for w in want])}
+        rows = []
+        for name, unit, qty in want:
+            if qty <= 0:
+                continue
+            have = stock[name].quantity if name in stock else 0
+            rows.append({"item": name, "unit": stock[name].unit if name in stock else unit, "qty": qty,
+                         "in_stock": have, "enough": have >= qty, "rule": "", "per_qty": qty})
+        return rows
+    key = asset_key(sub)
+    return requirement(key, sub.camera_count) if key else []
+
+
 def buildable(key, cameras):
     """How many complete sets for a client with `cameras` cameras the store can build right now."""
     kit = parts(key)
@@ -99,11 +117,11 @@ def demand():
     """Material the clients waiting for material need (status 'Manager to arrange material'), per item."""
     need, clients = {}, []
     for job in ClientJob.objects.filter(status=ClientJob.FORWARDED).select_related("subscription"):
-        key = asset_key(job.subscription)
-        if key is None:
+        rows = needs_of(job.subscription)
+        if not rows:
             continue
         clients.append(job)
-        for r in requirement(key, job.subscription.camera_count):
+        for r in rows:
             need[r["item"]] = need.get(r["item"], 0) + r["qty"]
     stock = {s.name: s for s in StockItem.objects.filter(name__in=need)}
     rows = [{"item": n, "need": q, "have": stock[n].quantity if n in stock else 0,

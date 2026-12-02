@@ -82,6 +82,7 @@
         <input type="checkbox" name="job" value="{{ c.job.pk }}"{% if c.need and not c.wait_min %} checked{% endif %}{% if c.wait_min or not due %} disabled{% endif %}>
         <span><b>{{ c.job.subscription.name }}</b><small>{{ c.cameras }} camera{{ c.cameras|pluralize }}{% if c.covering %} · covering {{ c.covering.full_name }}{% endif %}{% if c.last %} · last {{ c.last|date:"h:i A" }}{% endif %}{% if c.wait_min %} · next in {{ c.wait_min }} min{% endif %}</small></span>
         <span class="cm-count">{{ c.sent }} / {{ per_night }}</span>
+        <button class="btn ghost sm cc-open" type="button" data-card="cc-{{ c.job.pk }}" aria-label="Details of {{ c.job.subscription.name }}"><span class="mi">contact_page</span>Details</button>
       </label>{% endfor %}
     </div>
     <label for="cm-text">Message</label>
@@ -95,7 +96,8 @@
 <div class="two-col" style="margin-top:16px">
   <section class="card">
     <h2 style="margin-top:0">Cameras you are watching</h2>
-    {% for w in watching %}<p style="margin:6px 0"><span class="mi" style="font-size:18px;vertical-align:-4px;color:var(--muted)">videocam</span> <b>{{ w.client }}</b> · {{ w.cameras }} camera{{ w.cameras|pluralize }}{% if w.for %} <span class="kind tone-blue">covering {{ w.for }}</span>{% endif %}</p>
+    {% for w in watching %}<div class="watch-row"><p style="margin:0"><span class="mi" style="font-size:18px;vertical-align:-4px;color:var(--muted)">videocam</span> <b>{{ w.client }}</b> · {{ w.cameras }} camera{{ w.cameras|pluralize }}{% if w.for %} <span class="kind tone-blue">covering {{ w.for }}</span>{% endif %}</p>
+      <span class="watch-acts"><a class="btn ghost sm" href="tel:{{ w.job.subscription.phone }}" aria-label="Call {{ w.client }}"><span class="mi">call</span>{{ w.job.subscription.phone }}</a><button class="btn ghost sm cc-open" type="button" data-card="cc-{{ w.job.pk }}"><span class="mi">contact_page</span>Details</button></span></div>
     {% empty %}<p class="help">No cameras assigned to you yet.</p>{% endfor %}
   </section>
   <section class="card">
@@ -106,8 +108,25 @@
     </table></div>
   </section>
 </div>
+{% for job in client_cards %}{% include "erp/_client_card.html" %}{% endfor %}
 {% endblock %}
 {% block scripts %}<script>
+(function () {
+  // client details: one click opens the card; Esc, the close button or a click outside closes it
+  document.querySelectorAll(".cc-open").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.preventDefault();  // inside a ticked row: never tick / untick it
+      e.stopPropagation();
+      var d = document.getElementById(b.dataset.card);
+      if (d && d.showModal) d.showModal();
+    });
+  });
+  document.querySelectorAll("dialog.client-card").forEach(function (d) {
+    d.addEventListener("click", function (e) {
+      if (e.target === d || e.target.closest("[data-close]")) d.close();
+    });
+  });
+})();
 (function () {
   // photo previews
   document.querySelectorAll(".shot input[type=file]").forEach(function (inp) {

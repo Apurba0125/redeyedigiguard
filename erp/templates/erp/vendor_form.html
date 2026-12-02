@@ -8,7 +8,7 @@
     <p class="sub" style="margin:0">{% if vendor %}Added {{ vendor.created_at|date:"d M Y" }}. {% endif %}Fields marked <span class="req">*</span> are required.</p></div>
 </div>
 
-<form class="hr-form" method="post" novalidate>{% csrf_token %}
+<form class="hr-form" method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
   <div class="hr-sections">
     <section class="card hr-sec">
@@ -19,12 +19,42 @@
       {% if vendor and not vendor.email %}<div class="msg warning" style="margin:6px 0 0"><span class="mi">mail</span><div>No email yet — the Manager cannot send this vendor a proposal until it is added.</div></div>{% endif %}
       {% include "erp/_simple_field.html" with f=form.address %}
     </section>
+    <section class="card hr-sec" id="tax">
+      <h2><span class="chip"><span class="mi">badge</span></span>PAN &amp; GST <span class="req">*</span></h2>
+      <p class="help" style="margin:0 0 4px">Both numbers and a copy of each document are required. The GST number must contain the vendor's PAN.</p>
+      {% for num, doc, which in tax_fields %}
+      <div class="hr-row two">
+        {% include "erp/_simple_field.html" with f=num %}
+        <div class="hf{% if doc.errors %} has-err{% endif %}">
+          <label for="{{ doc.id_for_label }}">{{ doc.label }} <span class="req">*</span></label>
+          <div class="upload{% if doc.value %} has-file{% endif %}">
+            <span class="up-ic"><span class="mi">{% if doc.value %}task{% else %}upload_file{% endif %}</span></span>
+            <div class="up-body">
+              {% if doc.value and vendor %}<div class="up-now"><span class="badge ok"><span class="mi" style="font-size:15px">check_circle</span>Uploaded</span>
+                <a href="{% url 'erp:vendor_file' vendor.pk which %}" target="_blank" rel="noopener">View</a></div>
+                <div class="help" style="margin:2px 0 6px">Choose a new file only to replace it.</div>{% endif %}
+              {{ doc }}
+              <div class="up-chosen help" aria-live="polite"></div>
+              <div class="help">{{ doc.help_text }}</div>
+            </div>
+          </div>
+          {{ doc.errors }}
+        </div>
+      </div>
+      {% endfor %}
+    </section>
     <section class="card hr-sec">
       <h2><span class="chip"><span class="mi">inventory_2</span></span>What they supply</h2>
       <div class="checks supply">
         <label>{{ form.supplies_material }}<span><b>CCTV material</b><small>Cameras, NVR, wire, hard disk…</small></span></label>
         <label>{{ form.does_installation }}<span><b>Installation</b><small>Their own fitter team installs</small></span></label>
         <label>{{ form.supplies_manpower }}<span><b>Manpower</b><small>Staff on contract</small></span></label>
+        <label>{{ form.supplies_other }}<span><b>Other</b><small>Type what they supply</small></span></label>
+      </div>
+      <div class="hf other-supplies{% if form.other_supplies.errors %} has-err{% endif %}" id="other-supplies"{% if not form.supplies_other.value %} hidden{% endif %}>
+        <label for="{{ form.other_supplies.id_for_label }}">What else do they supply? <span class="req">*</span></label>
+        {{ form.other_supplies }}
+        {{ form.other_supplies.errors }}
       </div>
       <h2 style="margin-top:20px"><span class="chip"><span class="mi">toggle_on</span></span>Status</h2>
       <label class="switch" for="{{ form.is_active.id_for_label }}">{{ form.is_active }}<span><b>Active</b><small>Shown to the Manager when ordering material or installation.</small></span></label>
@@ -89,4 +119,28 @@
   </div>
 </form>
 {% endblock %}
-{% block scripts %}<script src="{% vstatic 'erp/tags.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% vstatic 'erp/tags.js' %}" defer></script>
+<script>
+(function () {
+  // "Other": show the box to type what they supply only while it is ticked
+  var tick = document.getElementById("{{ form.supplies_other.id_for_label }}");
+  var box = document.getElementById("other-supplies");
+  if (tick && box) {
+    var input = box.querySelector("input");
+    tick.addEventListener("change", function () {
+      box.hidden = !tick.checked;
+      if (tick.checked && input) input.focus();
+    });
+  }
+  // the chosen file's name under each upload (shown once: the browser's own text is hidden)
+  var form = document.querySelector("form.hr-form");
+  if (form) form.classList.add("js-files");
+  document.querySelectorAll("#tax .upload input[type=file]").forEach(function (inp) {
+    inp.addEventListener("change", function () {
+      var out = inp.parentNode.querySelector(".up-chosen");
+      var f = inp.files && inp.files[0];
+      if (out) out.textContent = f ? f.name + " · " + Math.max(1, Math.round(f.size / 1024)) + " KB" : "";
+    });
+  });
+})();
+</script>{% endblock %}

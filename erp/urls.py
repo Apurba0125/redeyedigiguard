@@ -38,6 +38,7 @@ urlpatterns = [
     path("vendors/", vc.vendors, name="vendors"),
     path("vendors/new/", vc.vendor_edit, name="vendor_new"),
     path("vendors/<int:pk>/", vc.vendor_edit, name="vendor_edit"),
+    path("vendors/<int:pk>/file/<str:which>/", vc.vendor_file, name="vendor_file"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),
     path("password/", views.password_view, name="password"),

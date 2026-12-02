@@ -6,7 +6,7 @@ from website.tests import PDF, upload
 
 from . import workflow
 from .models import ClientJob, Vendor
-from .tests_workflow import WorkflowBase
+from .tests_workflow import WorkflowBase, vendor_tax
 
 
 def station(name, district):
@@ -47,7 +47,7 @@ class VendorAreaTests(WorkflowBase):
                                                  "police_stations": [self.bowbazar.pk]})
         self.assertContains(r, "Not in the districts ticked above: Bowbazar PS")
         r = hr.post(reverse("erp:vendor_new"), {**base, "districts": [self.kolkata.pk],
-                                                 "police_stations": [self.bowbazar.pk]})
+                                                 "police_stations": [self.bowbazar.pk], **vendor_tax()})
         self.assertEqual(r.status_code, 302, r.content.decode()[-1500:])
         v = Vendor.objects.get(name="PS Vendor")
         self.assertEqual(v.station_list, ["Bowbazar PS"])  # a police station alone is enough as an area
@@ -128,7 +128,7 @@ class AdminParityTests(WorkflowBase):
         r = boss.post(reverse("admin:erp_vendor_add"), {
             "name": "Admin Vendor", "mobile": "9830000177", "email": "admin@vendor.example", "supplies_material": "on",
             "towns": "Habra, Ashoknagar",
-            "pin_codes": "743263", "is_active": "on"})
+            "pin_codes": "743263", "is_active": "on", **vendor_tax()})
         self.assertEqual(r.status_code, 302, r.content.decode()[-1500:])
         v = Vendor.objects.get(name="Admin Vendor")
         self.assertEqual((v.towns, v.pin_codes), ("Habra, Ashoknagar", "743263"))

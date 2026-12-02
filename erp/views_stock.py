@@ -14,6 +14,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from website import catalog
+from website.models import SiteSettings
 
 from . import access, stock as S
 from .models import KIT_TYPES, KitPart, StockItem, StockMovement, Vendor
@@ -110,14 +111,16 @@ def stock(request):
         if which in ("move", "item"):
             messages.error(request, "Please correct the highlighted fields.")
 
-    caps = [S.buildable(key, _cams(request, key)) for key in catalog.ASSET_TYPES]
+    caps = [S.buildable(key, _cams(request, key)) for key in catalog.FORM_ASSET_TYPES]  # Type B is not sold now
     items = list(StockItem.objects.prefetch_related("kit_parts").order_by("name"))
     for i in items:
-        i.kits = S.kits_of(i)
+        i.kits = "+".join(k for k in S.kits_of(i).split("+") if k in catalog.FORM_ASSET_TYPES)
     history = StockMovement.objects.select_related("item", "job__subscription", "vendor", "by")[:15]
     return render(request, "erp/stock.html", _ctx(
         request, caps=caps, items=items, move_form=move_form, item_form=item_form, item=item, history=history,
-        demand=S.demand(), kit_rows=[(key, label, S.parts(key)) for key, label in KIT_TYPES],
+        demand=S.demand(),
+        kit_rows=[(key, label, S.parts(key)) for key, label in KIT_TYPES if key in catalog.FORM_ASSET_TYPES],
+        gst=SiteSettings.load().gst_percent,
         per_choices=KitPart.PER_CHOICES, all_items=StockItem.objects.order_by("name"),
         low=[i for i in items if i.low]))
 
@@ -135,21 +138,26 @@ def _save_kit(request):
                     continue
                 qty, group = post.get(key + "qty", "").strip(), post.get(key + "group", "").strip() or "1"
                 per = post.get(key + "per", p.per)
+                price = post.get(key + "price", str(p.unit_price)).strip() or "0"
                 if not qty.isdigit() or int(qty) < 1 or not group.isdigit() or int(group) < 1:
                     return "Quantities and group sizes must be whole numbers of 1 or more (%s)." % p.item.name
                 if per not in dict(KitPart.PER_CHOICES):
                     return "Choose per camera, per site or per group for %s." % p.item.name
-                p.qty, p.per, p.group_size = int(qty), per, int(group)
+                if not price.isdigit() or int(price) > 10000000:
+                    return "The price of %s must be a whole number of rupees." % p.item.name
+                p.qty, p.per, p.group_size, p.unit_price = int(qty), per, int(group), int(price)
                 p.save()
             add_item, add_type = post.get("add-item", ""), post.get("add-type", "")
             if add_item.isdigit() and add_type in dict(KIT_TYPES):
                 qty, group = post.get("add-qty", "1").strip() or "1", post.get("add-group", "8").strip() or "8"
                 per = post.get("add-per", KitPart.PER_SITE)
+                price = post.get("add-price", "0").strip() or "0"
                 if not qty.isdigit() or not group.isdigit() or int(qty) < 1 or int(group) < 1 \
-                        or per not in dict(KitPart.PER_CHOICES):
-                    return "Check the new kit line's quantity, rule and group size."
+                        or per not in dict(KitPart.PER_CHOICES) or not price.isdigit():
+                    return "Check the new kit line's quantity, rule, group size and price."
                 item = get_object_or_404(StockItem, pk=int(add_item))
                 KitPart.objects.create(asset_type=add_type, item=item, qty=int(qty), per=per, group_size=int(group),
+                                       unit_price=int(price),
                                        order=KitPart.objects.filter(asset_type=add_type).count())
     except IntegrityError:
         return "That item is already in this kit."

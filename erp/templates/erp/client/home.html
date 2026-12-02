@@ -46,6 +46,29 @@
     <span class="kind tone-{{ r.status.2 }}"><span class="mi" style="font-size:15px;margin-right:4px">{{ r.status.1 }}</span>{{ r.status.0 }}</span>
   </div>
 
+  {% if r.renewal %}{% with rn=r.renewal %}
+  <div class="renew rn-{{ rn.state }}" data-due="{{ rn.at }}">
+    <div class="renew-info">
+      <span class="mi renew-ic">{% if rn.state == "overdue" %}error{% elif rn.state == "ok" %}event_available{% else %}schedule{% endif %}</span>
+      <div>
+        <small>{% if rn.state == "overdue" %}Renewal overdue{% else %}Next payment{% endif %}</small>
+        <b>{{ rn.due|date:"d M Y" }}</b>
+        <span class="renew-sub">{% if rn.state == "overdue" %}{{ rn.late }} day{{ rn.late|pluralize }} late — please renew to keep your cameras watched.{% elif rn.state == "today" %}Due today — please renew your {{ r.s.plan }}.{% else %}{{ r.s.plan }} · renews every {{ r.months }} month{{ r.months|pluralize }}{% endif %}</span>
+      </div>
+    </div>
+    {% if rn.state != "overdue" %}
+    <div class="renew-count" aria-label="Time left until the next payment" role="timer">
+      <div><b data-u="d">{{ rn.days }}</b><small>days</small></div>
+      <div><b data-u="h">--</b><small>hours</small></div>
+      <div><b data-u="m">--</b><small>min</small></div>
+      <div><b data-u="s">--</b><small>sec</small></div>
+    </div>
+    {% else %}<a class="btn red renew-call" href="{{ company_tel }}"><span class="mi">call</span>Call us to renew</a>{% endif %}
+  </div>
+  {% endwith %}{% elif r.job.status != "live" %}
+  <p class="renew-note help"><span class="mi">event</span>Your first paid period starts on the day your cameras go live.</p>
+  {% endif %}
+
   {% if r.latest %}
   <div class="client-latest{% if r.latest.shift_date == night %} tonight{% endif %}">
     <span class="mi big">verified_user</span>
@@ -56,7 +79,7 @@
 
   <dl class="client-facts">
     <div><dt><span class="mi">receipt_long</span>Plan</dt><dd>{{ r.s.plan }}</dd></div>
-    <div><dt><span class="mi">inventory_2</span>System</dt><dd>{{ r.system }}<small>{{ r.s.asset_type }}</small></dd></div>
+    <div><dt><span class="mi">inventory_2</span>System</dt><dd>{{ r.system }}<small>{% if r.s.kit_text %}{{ r.s.kit_text }}{% else %}{{ r.s.asset_type }}{% endif %}</small></dd></div>
     <div><dt><span class="mi">videocam</span>Cameras</dt><dd>{{ r.s.camera_count }}</dd></div>
     <div><dt><span class="mi">storefront</span>Property</dt><dd>{{ r.s.property_type }}</dd></div>
     <div><dt><span class="mi">location_on</span>Address</dt><dd>{{ r.s.address_line1 }}{% if r.s.address_line2 %}, {{ r.s.address_line2 }}{% endif %}<small>{{ r.area }}</small></dd></div>
@@ -85,6 +108,26 @@
 // new messages arrive during the night: refresh every 2 minutes while the page is open (not while watching live)
 function rdgReload() { if (!document.hidden && !window.rdgWatching) location.reload(); }
 setInterval(rdgReload, 120000);
+// renewal countdown: days, hours, minutes and seconds to the next payment date
+(function () {
+  var boxes = [].slice.call(document.querySelectorAll(".renew[data-due]"));
+  if (!boxes.length) return;
+  function pad(n) { return n < 10 ? "0" + n : String(n); }
+  function tick() {
+    var now = Date.now();
+    boxes.forEach(function (b) {
+      var left = Math.max(0, Math.floor((Date.parse(b.dataset.due) - now) / 1000));
+      var parts = {d: Math.floor(left / 86400), h: pad(Math.floor(left % 86400 / 3600)),
+                   m: pad(Math.floor(left % 3600 / 60)), s: pad(left % 60)};
+      Object.keys(parts).forEach(function (k) {
+        var el = b.querySelector('[data-u="' + k + '"]');
+        if (el) el.textContent = parts[k];
+      });
+    });
+  }
+  tick();
+  setInterval(tick, 1000);
+})();
 document.addEventListener("DOMContentLoaded", function () {
   var card = document.getElementById("live-card");
   if (!card || !window.RedEyeLive) return;

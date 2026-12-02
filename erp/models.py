@@ -15,8 +15,9 @@ from django.db.models import Max
 from django.utils import timezone
 
 from website import catalog
-from website.models import EMPLOYEE_CODE_START, Counter, Employee, code_name
+from website.models import EMPLOYEE_CODE_START, Counter, Employee, _private_name, code_name
 from website.storage import private_storage
+from website.validators import clean_gstin, clean_pan
 
 # Capabilities a role can have. The Super Admin ticks them when creating a role.
 CAPABILITIES = [
@@ -344,6 +345,14 @@ NOTE_TEXT_TRIM = [
 # Vendors (listed by HR) and stock (Manager)
 # ---------------------------------------------------------------------------
 
+def vendor_pan_path(instance, filename):
+    return _private_name("vendors/pan", filename)
+
+
+def vendor_gst_path(instance, filename):
+    return _private_name("vendors/gst", filename)
+
+
 class Vendor(models.Model):
     name = models.CharField("Firm name", max_length=120)
     contact_person = models.CharField(max_length=100, blank=True)
@@ -353,6 +362,16 @@ class Vendor(models.Model):
     supplies_material = models.BooleanField("Supplies CCTV material", default=True)
     does_installation = models.BooleanField("Does installation (fitter team)", default=True)
     supplies_manpower = models.BooleanField("Supplies manpower", default=False)
+    supplies_other = models.BooleanField("Supplies something else", default=False)
+    other_supplies = models.CharField("Other — what they supply", max_length=200, blank=True,
+                                      help_text="e.g. Electrical work, networking, signboards")
+    # tax identity: both numbers and their documents are required for every vendor
+    pan_number = models.CharField("PAN number", max_length=10, blank=True, help_text="e.g. ABCDE1234F")
+    pan_document = models.FileField("PAN card document", upload_to=vendor_pan_path, storage=private_storage,
+                                    max_length=200, blank=True, help_text="PDF, JPG or PNG, up to 5 MB.")
+    gst_number = models.CharField("GST number (GSTIN)", max_length=15, blank=True, help_text="e.g. 19ABCDE1234F1ZX")
+    gst_document = models.FileField("GST certificate", upload_to=vendor_gst_path, storage=private_storage,
+                                    max_length=200, blank=True, help_text="PDF, JPG or PNG, up to 5 MB.")
     districts = models.ManyToManyField("website.District", blank=True, related_name="erp_vendors",
                                        help_text="Districts this vendor serves (its zone).")
     # areas served (at least one is required in the form)
@@ -381,14 +400,38 @@ class Vendor(models.Model):
         if not mobile:
             raise ValidationError({"mobile": "Enter a valid 10-digit Indian mobile number."})
         self.mobile = mobile
-        if not (self.supplies_material or self.does_installation or self.supplies_manpower):
+        if not (self.supplies_material or self.does_installation or self.supplies_manpower or self.supplies_other):
             raise ValidationError("Tick at least one thing this vendor supplies.")
+        self.other_supplies = " ".join((self.other_supplies or "").split())
+        if self.supplies_other and not self.other_supplies:
+            raise ValidationError({"other_supplies": "Type what else this vendor supplies."})
+        if not self.supplies_other:
+            self.other_supplies = ""
+        errors = {}
+        try:
+            self.pan_number = clean_pan(self.pan_number)
+        except ValueError as e:
+            errors["pan_number"] = str(e)
+        try:
+            self.gst_number = clean_gstin(self.gst_number, self.pan_number if "pan_number" not in errors else "")
+        except ValueError as e:
+            errors["gst_number"] = str(e)
+        if not self.pan_document:
+            errors["pan_document"] = "Upload the PAN card (PDF, JPG or PNG)."
+        if not self.gst_document:
+            errors["gst_document"] = "Upload the GST certificate (PDF, JPG or PNG)."
+        if errors:
+            raise ValidationError(errors)
 
     @property
     def kinds(self):
         parts = [("CCTV material", self.supplies_material), ("Installation", self.does_installation),
-                 ("Manpower", self.supplies_manpower)]
+                 ("Manpower", self.supplies_manpower), (self.other_supplies or "Other", self.supplies_other)]
         return ", ".join(k for k, on in parts if on)
+
+    @property
+    def tax_complete(self):
+        return bool(self.pan_number and self.pan_document and self.gst_number and self.gst_document)
 
     @staticmethod
     def split_list(text):
@@ -494,6 +537,10 @@ class KitPart(models.Model):
     group_size = models.PositiveIntegerField(
         "Cameras per group", default=8,
         help_text="Only for 'per group of cameras': e.g. 1 NVR for every 8 cameras.")
+    unit_price = models.PositiveIntegerField(
+        "Price per unit (₹)", default=0,
+        help_text="Type A only: the price the client pays per unit (before GST). Items with a price are listed in "
+                  "the website's Subscription form, with this rule as the suggested count.")
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -560,6 +607,9 @@ class StockMovement(models.Model):
 # Client jobs: from the website Subscription form to live monitoring
 # ---------------------------------------------------------------------------
 
+RENEWAL_SOON_DAYS = 7  # the client portal and the ERP warn this many days before the next payment
+
+
 class ClientJob(models.Model):
     NEW, REJECTED, APPROVED, FORWARDED = "new", "payment_rejected", "payment_approved", "forwarded"
     INSTALLATION, PHOTOS, WAITING, LIVE = "installation", "photos_uploaded", "waiting_observer", "live"
@@ -597,6 +647,12 @@ class ClientJob(models.Model):
     onboarded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="+")
     onboarded_at = models.DateTimeField(null=True, blank=True)
+    live_since = models.DateField("Live since", null=True, blank=True,
+                                  help_text="The day the cameras went live (the first paid period starts here).")
+    paid_until = models.DateField(
+        "Next payment due", null=True, blank=True,
+        help_text="Set automatically when the cameras go live (live date + the plan's months). Change it when the "
+                  "client renews; the client portal counts down to it.")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -611,6 +667,21 @@ class ClientJob(models.Model):
     @property
     def cameras(self):
         return self.subscription.camera_count
+
+    @property
+    def plan_months(self):
+        """Months one payment of this client's plan covers (Monthly 1, Quarterly 3, Yearly 12)."""
+        return catalog.plan_months(self.subscription.plan)
+
+    def renewal(self, today=None):
+        """{due, days, state} for the next payment, or None before the cameras go live.
+        state: 'ok', 'soon' (7 days or less), 'today', 'overdue'."""
+        if not self.paid_until:
+            return None
+        today = today or timezone.localdate()
+        days = (self.paid_until - today).days
+        state = "overdue" if days < 0 else "today" if days == 0 else "soon" if days <= RENEWAL_SOON_DAYS else "ok"
+        return {"due": self.paid_until, "days": days, "late": -days if days < 0 else 0, "state": state}
 
     @property
     def installer(self):
@@ -1005,7 +1076,7 @@ class VendorProposal(models.Model):
 # Salary sheets: HR prepares and approves each month; Accounts pays
 # ---------------------------------------------------------------------------
 
-FME_INCENTIVE_PER_CLIENT = 500
+FME_INCENTIVE_PER_CLIENT = 250
 
 
 class SalarySheet(models.Model):

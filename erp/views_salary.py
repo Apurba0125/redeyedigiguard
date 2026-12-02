@@ -49,7 +49,9 @@ def salary_list(request):
     this_month = SA.month_start(timezone.localdate())
     return render(request, "erp/salary_list.html", _c(
         request, sheets=sheets, this_month=this_month.strftime("%Y-%m"),
-        has_this_month=any(s.month == this_month for s in sheets)))
+        has_this_month=any(s.month == this_month for s in sheets),
+        incentive_rate=next((s.incentive_rate for s in sheets if s.month == this_month),
+                            SalarySheet._meta.get_field("incentive_rate").default)))
 
 
 @access.portal_login_required

@@ -1,7 +1,7 @@
 """
 Monthly salary sheet: HR prepares and approves it, Accounts pays it.
 
-Field Marketing incentive: Rs. 500 (SalarySheet.incentive_rate) for every client of the executive whose
+Field Marketing incentive: Rs. 250 (SalarySheet.incentive_rate; Rs. 500 until December 2026) for every client of the executive whose
 payment Accounts APPROVED in that month. It is counted from the Subscription form / client job data
 (ClientJob.payment_checked_at, executive code) — field visits are never counted, and a client whose
 payment was rejected or is not yet checked does not count.

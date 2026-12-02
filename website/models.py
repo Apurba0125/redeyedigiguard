@@ -4,7 +4,7 @@ import re
 import uuid
 
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator, MinValueValidator, RegexValidator
+from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, models, transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -34,14 +34,14 @@ class SiteSettings(models.Model):
         "Price per camera per month (₹)", default=4500, validators=[MinValueValidator(1)],
         help_text="Used for all prices and plan totals on the website.",
     )
-    asset_price_a = models.PositiveIntegerField(
-        "Type A asset price (₹)", default=0,
-        help_text="Fixed equipment cost for Type A (Wired IP system). 0 = shown as “confirmed by our team”.",
+    gst_percent = models.PositiveSmallIntegerField(
+        "GST (%)", default=18, validators=[MaxValueValidator(28)],
+        help_text="Added to the subscription and to the asset (kit) cost in the Subscription form.",
     )
-    asset_price_b = models.PositiveIntegerField(
-        "Type B asset price (₹)", default=0,
-        help_text="Fixed equipment cost for Type B (Wi-Fi system). 0 = shown as “confirmed by our team”.",
-    )
+    # No longer used: the asset cost now comes from the Type A kit prices (ERP › Stock › Kit recipes).
+    # Kept so nothing stored is lost.
+    asset_price_a = models.PositiveIntegerField("Type A asset price (₹, old)", default=0, editable=False)
+    asset_price_b = models.PositiveIntegerField("Type B asset price (₹, old)", default=0, editable=False)
     page_title = models.CharField(
         "Google title (home page)", max_length=80,
         default="Overnight CCTV Monitoring in Kolkata | RedEye Digi Guard",
@@ -72,9 +72,6 @@ class SiteSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
-
-    def asset_price(self, asset_key):
-        return {"A": self.asset_price_a, "B": self.asset_price_b}.get(asset_key, 0)
 
     @property
     def tel_link(self):
@@ -665,14 +662,20 @@ class Subscription(Submission):
     asset_type = models.CharField("Type of asset", max_length=200)
     plan = models.CharField("Payment plan", max_length=40)
     camera_count = models.PositiveIntegerField()
-    amount = models.PositiveIntegerField("Amount payable (₹)")
+    # kit chosen in the form: [{"item", "unit", "qty", "rate"}] — rate = price per unit before GST
+    kit = models.JSONField("Kit (items and counts)", default=list, blank=True)
+    gst_percent = models.PositiveSmallIntegerField("GST (%)", default=0,
+                                                   help_text="0 for forms sent before GST was added.")
+    amount_before_gst = models.PositiveIntegerField("Subscription before GST (₹)", default=0)
+    asset_before_gst = models.PositiveIntegerField("Asset cost before GST (₹)", default=0)
+    amount = models.PositiveIntegerField("Amount payable (₹)", help_text="Subscription, GST included.")
     payment_type = models.CharField(max_length=20)
     payment_date = models.DateField()
     transaction_number = models.CharField(max_length=40, blank=True)
     utr_number = models.CharField("UTR number", max_length=22, blank=True)
     payment_proof = models.FileField(upload_to=payment_proof_path, storage=private_storage, max_length=200)
     # asset (equipment) cost — paid separately from the subscription
-    asset_amount = models.PositiveIntegerField("Asset cost (₹)", default=0)
+    asset_amount = models.PositiveIntegerField("Asset cost (₹)", default=0, help_text="GST included.")
     asset_payment_type = models.CharField(max_length=20, blank=True)
     asset_payment_date = models.DateField(null=True, blank=True)
     asset_transaction_number = models.CharField(max_length=40, blank=True)
@@ -695,6 +698,26 @@ class Subscription(Submission):
     @property
     def total_amount(self):
         return (self.amount or 0) + (self.asset_amount or 0)
+
+    @property
+    def gst_lines(self):
+        """[(label, before GST, GST, with GST)] for the subscription and the asset; [] for forms sent before
+        GST was added (their amounts are shown as they are)."""
+        if not self.gst_percent:
+            return []
+        return [("Subscription", self.amount_before_gst, (self.amount or 0) - self.amount_before_gst, self.amount),
+                ("Asset (kit)", self.asset_before_gst, (self.asset_amount or 0) - self.asset_before_gst,
+                 self.asset_amount)]
+
+    @property
+    def kit_lines(self):
+        """The kit with the amount of each line: [{item, unit, qty, rate, total}]."""
+        return [dict(r, total=int(r.get("qty") or 0) * int(r.get("rate") or 0)) for r in (self.kit or [])]
+
+    @property
+    def kit_text(self):
+        """'4 × IP Camera, 1 × PoE Switch, …' (empty for forms sent before the kit counts)."""
+        return ", ".join("%s × %s" % (r["qty"], r["item"]) for r in (self.kit or []) if r.get("qty"))
 
 
 class JobApplication(Submission):

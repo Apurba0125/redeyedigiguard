@@ -92,6 +92,8 @@ def client_detail(request, pk):
                            "tonight": job.client_messages.filter(shift_date=shift_date_for())
                            .select_related("observer").order_by("sent_at"),
                            "default": CP.default_password()}
+    extra["renewal"] = job.renewal()
+    extra["can_renew"] = job.status == ClientJob.LIVE and access.sees_payments(u)
     return render(request, "erp/client_detail.html",
                   _ctx(request, job=job, s=job.subscription, act=can_act, pay=access.sees_payments(u),
                        events=job.events.select_related("actor"), photos=job.photos.all(),
@@ -149,6 +151,18 @@ def client_action(request, pk, action):
         elif action == "retry" and access.can(u, "manage_clients"):
             n = workflow.assign_waiting(u)
             messages.info(request, "%d waiting client(s) given to observers." % n)
+        elif action == "renewal" and access.sees_payments(u) and job.status == ClientJob.LIVE:
+            import datetime
+            extend = request.POST.get("extend") == "1"
+            due = None
+            if not extend:
+                try:
+                    due = datetime.date.fromisoformat(request.POST.get("due", "").strip())
+                except ValueError:
+                    raise workflow.WorkflowError("Choose the next payment date.")
+            job = workflow.set_renewal(job.pk, u, due=due, extend=extend, note=note)
+            messages.success(request, "Next payment due %s. The client portal shows the new date."
+                             % job.paid_until.strftime("%d %b %Y"))
         else:
             raise PermissionDenied
     except workflow.WorkflowError as e:
@@ -268,17 +282,24 @@ def vendors(request):
                        | Q(email__icontains=q)
                        | Q(towns__icontains=q) | Q(localities__icontains=q) | Q(pin_codes__icontains=q)
                        | Q(police_stations__name__icontains=q) | Q(address__icontains=q)
-                       | Q(districts__name__icontains=q)).distinct()
+                       | Q(districts__name__icontains=q) | Q(other_supplies__icontains=q)
+                       | Q(pan_number__icontains=q) | Q(gst_number__icontains=q)).distinct()
     if district.isdigit():
         qs = qs.filter(districts__pk=int(district))
-    if kind in ("supplies_material", "does_installation", "supplies_manpower"):
+    if kind in ("supplies_material", "does_installation", "supplies_manpower", "supplies_other"):
         qs = qs.filter(**{kind: True})
     no_email = Q(email="") & (Q(supplies_material=True) | Q(does_installation=True))
+    no_tax = Q(pan_number="") | Q(pan_document="") | Q(gst_number="") | Q(gst_document="")
     email = request.GET.get("email", "")
     if email == "missing":
         qs = qs.filter(no_email)
     else:
         email = ""
+    tax = request.GET.get("tax", "")
+    if tax == "missing":
+        qs = qs.filter(no_tax)
+    else:
+        tax = ""
     if status == "active":
         qs = qs.filter(is_active=True)
     elif status == "off":
@@ -288,9 +309,10 @@ def vendors(request):
               "material": all_v.filter(is_active=True, supplies_material=True).count(),
               "install": all_v.filter(is_active=True, does_installation=True).count(),
               "manpower": all_v.filter(is_active=True, supplies_manpower=True).count(),
-              "no_email": all_v.filter(no_email, is_active=True).count()}
+              "no_email": all_v.filter(no_email, is_active=True).count(),
+              "no_tax": all_v.filter(no_tax, is_active=True).count()}
     return render(request, "erp/vendor_list.html", _ctx(
-        request, vendors=qs, q=q, district=district, kind=kind, status=status, totals=totals, email=email,
+        request, vendors=qs, q=q, district=district, kind=kind, status=status, totals=totals, email=email, tax=tax,
         districts=District.objects.filter(erp_vendors__isnull=False).distinct().order_by("name")))
 
 
@@ -299,7 +321,7 @@ def vendors(request):
 @require_http_methods(["GET", "POST"])
 def vendor_edit(request, pk=None):
     vendor = get_object_or_404(Vendor, pk=pk) if pk else None
-    form = VendorForm(request.POST or None, instance=vendor)
+    form = VendorForm(request.POST or None, request.FILES or None, instance=vendor)
     if request.method == "POST" and form.is_valid():
         obj = form.save(commit=False)
         if vendor is None:
@@ -311,8 +333,41 @@ def vendor_edit(request, pk=None):
     if request.method == "POST":
         messages.error(request, "Please correct the highlighted fields below.")
     jobs = vendor.jobs.select_related("subscription").order_by("-created_at")[:10] if vendor else []
+    tax_fields = [(form["pan_number"], form["pan_document"], "pan"), (form["gst_number"], form["gst_document"], "gst")]
     return render(request, "erp/vendor_form.html", _ctx(request, form=form, vendor=vendor, jobs=jobs,
+                                                       tax_fields=tax_fields,
                                                        can_open_clients=access.sees_all_clients(request.user)))
+
+
+VENDOR_DOCS = {"pan": ("pan_document", "pan-card"), "gst": ("gst_document", "gst-certificate")}
+
+
+@never_cache
+@access.require("manage_vendors")
+def vendor_file(request, pk, which):
+    """A vendor's PAN card / GST certificate, shown in the browser (images, PDF) or downloaded (?download=1)."""
+    import re
+
+    if which not in VENDOR_DOCS:
+        raise Http404
+    vendor = get_object_or_404(Vendor, pk=pk)
+    field_name, label = VENDOR_DOCS[which]
+    f = getattr(vendor, field_name)
+    if not f:
+        raise Http404
+    try:
+        fh = f.open("rb")
+    except (FileNotFoundError, ValueError, OSError):
+        raise Http404
+    ext = ("." + f.name.rsplit(".", 1)[-1].lower()) if "." in f.name else ""
+    inline = ext in INLINE_EXTS and request.GET.get("download") != "1"
+    firm = re.sub(r"[^a-z0-9]+", "-", vendor.name.lower()).strip("-")[:40] or "vendor"
+    resp = FileResponse(fh, as_attachment=not inline, filename="%s-%s%s" % (firm, label, ext))
+    resp["Cache-Control"] = "private, no-store"
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = "sandbox"
+    resp["Referrer-Policy"] = "no-referrer"
+    return resp
 
 
 # ---------------------------------------------------------------------------

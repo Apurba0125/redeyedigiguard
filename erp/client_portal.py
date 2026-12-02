@@ -108,7 +108,12 @@ def client_view(acc, now=None):
         from .purchase import site_area
         from .stock import asset_key, kit_label
         key = asset_key(sub)
+        renewal = job.renewal(timezone.localdate(now))
+        if renewal:
+            # the countdown runs to the start of the due day (India time)
+            renewal["at"] = timezone.make_aware(datetime.datetime.combine(renewal["due"], datetime.time.min)).isoformat()
         rows.append({"system": kit_label(key) if key else sub.asset_type, "area": site_area(sub),
+                     "renewal": renewal, "months": job.plan_months,
                      "job": job, "s": sub, "status": STATUS_FOR_CLIENT.get(job.status, (job.get_status_display(),
                                                                                          "info", "slate")),
                      "watchers": watchers, "tonight": tonight, "earlier": [m for m in msgs if m.shift_date != night][:15],

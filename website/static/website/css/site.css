@@ -1302,3 +1302,36 @@ button.nav-staff{font-family:inherit;cursor:pointer}
   .dp-table .jobs td.pos{font-size:.76rem;padding-right:7px}
 }
 .qbody form>.fsec:first-child{border-top:0;padding-top:0;margin-top:0}
+
+/* ---------- Subscription form: one asset type, the kit counts, GST and the final payment ---------- */
+.acards:has(.acard.only){grid-template-columns:1fr}
+.acard li small{color:var(--muted);margin-left:2px}
+.gst-note{font-family:var(--mono);font-size:.72rem;letter-spacing:.3px;color:var(--muted);margin:-2px 0 6px}
+.kit-box{display:grid;gap:8px}
+.kit-table{border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--card)}
+.kit-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,.9fr) 92px minmax(0,.9fr);gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);font-size:.88rem;color:var(--text)}
+.kit-row:first-child{border-top:0}
+.kit-th{background:var(--field);font-family:var(--mono);font-size:.66rem;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.kit-th>span:nth-child(3){text-align:center}.kit-th>span:nth-child(4){text-align:right}
+.kit-item{font-weight:600;color:var(--ink)}.kit-item small{display:block;font-weight:400;color:var(--muted);font-size:.74rem}
+.kit-row input{padding:8px 10px;text-align:center;font-variant-numeric:tabular-nums}
+.kit-fixed{display:block;text-align:center;font-variant-numeric:tabular-nums;color:var(--ink)}
+.kit-amt{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)}
+.kit-sum{background:var(--field);font-size:.84rem}
+.kit-total{background:var(--sky);font-weight:700;color:var(--ink)}
+.kit-total .kit-amt{font-size:1rem}
+.kit-box.err .kit-table{border-color:var(--red)}
+.final-pay{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:10px}
+.final-pay>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--card)}
+.final-pay span{font-size:.78rem;color:var(--muted)}
+.final-pay b{font-size:1.1rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.final-pay .fp-total{background:var(--blue);border-color:var(--blue)}
+.final-pay .fp-total span{color:var(--on-blue);opacity:.85}.final-pay .fp-total b{color:var(--on-blue);font-size:1.3rem}
+@media(max-width:640px){
+  .kit-row{grid-template-columns:minmax(0,1fr) 76px minmax(0,.8fr);row-gap:4px}
+  .kit-row>span[data-l="Price"]{grid-column:1;grid-row:2;font-size:.76rem;color:var(--muted)}
+  .kit-row>span[data-l="Price"]:after{content:" / unit"}
+  .kit-th>span:nth-child(2){display:none}
+  .kit-sum>span:nth-child(2),.kit-total>span:nth-child(2){display:none}
+  .final-pay{grid-template-columns:1fr 1fr}.final-pay .fp-total{grid-column:1/-1}
+}

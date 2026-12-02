@@ -25,9 +25,21 @@ PROPERTY_TYPES = [
 ]
 
 ASSET_TYPES = {
-    "A": ("Type A", "Wired IP system", ["IP Camera", "NVR", "Speaker", "Switch / SMPS", "Wire", "Hard disk"]),
+    "A": ("Type A", "Wired IP system", ["IP Camera", "PoE Switch", "External Speaker", "Wire"]),
+    # no longer sold; kept so older Subscription forms and their kit recipe are still recognised
     "B": ("Type B", "Wi-Fi system", ["Wi-Fi Camera", "Memory card", "Wire"]),
 }
+FORM_ASSET_TYPES = ["A"]  # what the Subscription form offers now (its kit and prices: ERP › Stock › Kit recipes)
+
+# The Type A kit and its prices when the kit recipe has no prices yet (the ERP migration writes these).
+# item, unit, price per unit (₹, before GST), per (camera / site / group), quantity, cameras per group
+DEFAULT_KIT_A = [
+    ("IP Camera", "pcs", 6400, "camera", 1, 1),
+    ("PoE Switch", "pcs", 1050, "group", 1, 4),
+    ("External Speaker", "pcs", 1500, "site", 1, 1),
+    ("Wire", "unit", 250, "camera", 1, 1),
+]
+KIT_MAX_QTY = 500
 
 PAY_TYPES = ["Cash", "UPI", "Bank Transfer"]
 ONLINE_PAY_TYPES = {"UPI", "Bank Transfer"}
@@ -76,9 +88,35 @@ POLICE_VERIFICATION_POSTS = ["cctv monitoring"]  # posts (job title contains) wh
 EDUCATION_CHOICES = [(e, e) for e in EDUCATION_LEVELS]
 
 
+def js_round(value):
+    """Rounds like JavaScript's Math.round (halves go up)."""
+    return int(math.floor(value + 0.5))
+
+
 def plan_total(plan_key, cameras, rate):
-    """Amount payable in rupees, rounded like JavaScript's Math.round."""
+    """Subscription amount in rupees before GST, rounded like JavaScript's Math.round."""
     plan = PLANS[plan_key]
     months = plan["paid"] or plan["months"]
-    value = rate * months * cameras * (1 - plan["off"] / 100)
-    return int(math.floor(value + 0.5))
+    return js_round(rate * months * cameras * (1 - plan["off"] / 100))
+
+
+def with_gst(amount, percent):
+    """Amount + GST, in whole rupees (same rounding as the website form)."""
+    return amount + js_round(amount * percent / 100)
+
+
+def add_months(day, months):
+    """The same day `months` later (31 Jan + 1 month -> 28/29 Feb)."""
+    import calendar
+
+    m = day.month - 1 + months
+    year, month = day.year + m // 12, m % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def plan_months(plan_name):
+    """'Quarterly Plan' -> 3. Months one payment covers (1 if the plan is not recognised)."""
+    for p in PLANS.values():
+        if (plan_name or "").startswith(p["name"]):
+            return p["months"]
+    return 1

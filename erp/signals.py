@@ -12,7 +12,7 @@ from django.db.models.signals import post_delete, post_save
 
 from website.models import JobApplication, Subscription
 
-from .models import Role, StaffMember
+from .models import KitPart, Role, StaffMember, StockItem
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +22,8 @@ def clear_site_cache(**kwargs):
     clear()
 
 
-for _model in (StaffMember, Role):
+# StaffMember / Role: executive codes; KitPart / StockItem: the Type A kit and prices in the Subscription form
+for _model in (StaffMember, Role, KitPart, StockItem):
     post_save.connect(clear_site_cache, sender=_model, dispatch_uid="erp-cache-save-%s" % _model.__name__)
     post_delete.connect(clear_site_cache, sender=_model, dispatch_uid="erp-cache-del-%s" % _model.__name__)
 post_save.connect(clear_site_cache, sender=get_user_model(), dispatch_uid="erp-cache-save-user")

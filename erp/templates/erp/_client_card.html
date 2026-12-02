@@ -1,0 +1,29 @@
+{% comment %}A client's Subscription form details for the CCTV Observer — everything except the payments.
+Opened with one click from the observer panel; the phone numbers open the phone's dial pad.{% endcomment %}
+{% with s=job.subscription %}
+<dialog class="client-card" id="cc-{{ job.pk }}" aria-labelledby="cc-{{ job.pk }}-t">
+  <div class="cc-head">
+    <div><h2 id="cc-{{ job.pk }}-t">{{ s.name }}</h2>
+      <span class="help">Subscription #{{ s.pk }} · {{ s.camera_count }} camera{{ s.camera_count|pluralize }} · {{ job.get_status_display }}</span></div>
+    <button class="iconbtn" type="button" data-close aria-label="Close"><span class="mi">close</span></button>
+  </div>
+  <div class="cc-call">
+    <a class="btn" href="tel:{{ s.phone }}"><span class="mi">call</span>Call {{ s.phone }}</a>
+    <a class="btn ghost" href="tel:{{ s.emergency_contact }}"><span class="mi">contact_phone</span>Emergency {{ s.emergency_contact }}</a>
+  </div>
+  <dl class="cc-list">
+    <div><dt>Phone</dt><dd><a href="tel:{{ s.phone }}">{{ s.phone }}</a></dd></div>
+    <div><dt>Emergency contact</dt><dd><a href="tel:{{ s.emergency_contact }}">{{ s.emergency_contact }}</a></dd></div>
+    <div><dt>Email</dt><dd>{% if s.email %}<a href="mailto:{{ s.email }}">{{ s.email }}</a>{% else %}—{% endif %}</dd></div>
+    <div class="wide"><dt>Address</dt><dd>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>PIN {{ s.pin_code }} · PO {{ s.post_office }}</dd></div>
+    <div><dt>Police station</dt><dd>{{ s.police_station }}</dd></div>
+    <div><dt>Fire station</dt><dd>{{ s.fire_station }}</dd></div>
+    <div><dt>Property</dt><dd>{{ s.property_type }}</dd></div>
+    <div><dt>Plan</dt><dd>{{ s.plan }}</dd></div>
+    <div class="wide"><dt>Equipment</dt><dd>{{ s.asset_type }}{% if s.kit_text %}<br><span class="help">{{ s.kit_text }}</span>{% endif %}</dd></div>
+    <div><dt>Installed on</dt><dd>{{ s.delivery_date|date:"d M Y" }}<small>{{ s.delivery_time }}</small></dd></div>
+    <div><dt>Executive</dt><dd>{{ s.executive_code }}{% if job.executive %}<small>{{ job.executive.full_name }}{% if job.executive.mobile %} · <a href="tel:{{ job.executive.mobile }}">{{ job.executive.mobile }}</a>{% endif %}</small>{% endif %}</dd></div>
+  </dl>
+  <p class="help" style="margin:10px 0 0">Payment details are not shown here.</p>
+</dialog>
+{% endwith %}

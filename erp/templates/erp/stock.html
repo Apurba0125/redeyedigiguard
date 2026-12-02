@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Stock</h1>
-    <p class="sub" style="margin:0">One central store, counted by the Subscription form's kits: <b>Type A</b> (wired IP) and <b>Type B</b> (Wi-Fi).</p></div>
+    <p class="sub" style="margin:0">One central store, counted by the Subscription form's <b>Type A</b> kit (wired IP system).</p></div>
   <div class="row">
     <a class="btn ghost" href="{% url 'erp:stock_history' %}"><span class="mi">history</span>Stock history</a>
     <a class="btn" href="#update"><span class="mi">add_box</span>Update stock</a>
@@ -22,7 +22,7 @@
       <h3 id="kit-{{ c.key }}">{{ c.label }}</h3>
     </div>
     {% if c.empty %}
-      <p class="help">No kit recipe yet. Add the items below under <a href="#kits">Kit recipes</a>.</p>
+      <p class="help">No kit recipe yet. Add the items below under <a href="#kits">Kit recipe &amp; prices</a>.</p>
     {% else %}
     <div class="kit-sum">
       <div class="kit-n{% if not c.sets %} zero{% endif %}">{{ c.sets }}</div>
@@ -51,7 +51,7 @@
   </section>
   {% endfor %}
 </div>
-<p class="help">“Cameras per client” starts at the usual camera count in the Subscription forms for that type. Wire is shared by both kits, so the two numbers are each “if all the stock went to this type”.</p>
+<p class="help">“Cameras per client” starts at the usual camera count in the Subscription forms. New forms carry their own kit counts; the recipe below is what the form suggests.</p>
 
 {% if demand.clients %}
 <section class="card">
@@ -103,35 +103,37 @@
 </div>
 
 <form class="card" id="kits" method="post">{% csrf_token %}<input type="hidden" name="form" value="kit">
-  <h2 style="margin-top:0">Kit recipes</h2>
-  <p class="help">What one client of each type needs. The client page and the set counts above use these. Example: “1 for every 8 cameras” means 9–16 cameras need 2.</p>
+  <h2 style="margin-top:0">Kit recipe &amp; prices</h2>
+  <p class="help">The Type A kit sold in the website's Subscription form. Items with a <b>price</b> are listed in the form; the rule is the count it suggests (the executive can change it), and the client pays count × price + {{ gst }}% GST. The set counts above use this recipe. Example: “1 for every 4 cameras” means 5–8 cameras need 2.</p>
   <div class="kit-grid">
   {% for key, label, kit in kit_rows %}
     <div>
       <h3 style="margin:6px 0 8px"><span class="kind {% if key == 'A' %}tone-blue{% else %}tone-teal{% endif %}">Type {{ key }}</span> {{ label|cut:"Type A — "|cut:"Type B — " }}</h3>
       <div class="tablewrap"><table class="kit-edit">
-        <tr><th>Item</th><th>Qty</th><th>Rule</th><th>Group of</th><th></th></tr>
+        <tr><th>Item</th><th>Qty</th><th>Rule</th><th>Group of</th><th>Price / unit (₹)</th><th></th></tr>
         {% for p in kit %}<tr>
           <td><b>{{ p.item.name }}</b></td>
           <td><input type="number" min="1" name="p{{ p.pk }}-qty" value="{{ p.qty }}" aria-label="Quantity of {{ p.item.name }}"></td>
           <td><select name="p{{ p.pk }}-per" aria-label="Rule for {{ p.item.name }}">{% for k, l in per_choices %}<option value="{{ k }}"{% if p.per == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></td>
           <td><input type="number" min="1" name="p{{ p.pk }}-group" value="{{ p.group_size }}" aria-label="Cameras per group for {{ p.item.name }}"></td>
+          <td><input type="number" min="0" step="1" name="p{{ p.pk }}-price" value="{{ p.unit_price }}" aria-label="Price per unit of {{ p.item.name }}"></td>
           <td><label class="chk" title="Remove from the kit"><input type="checkbox" name="p{{ p.pk }}-remove" value="1"> Remove</label></td>
-        </tr>{% empty %}<tr><td colspan="5" class="help">No items yet.</td></tr>{% endfor %}
+        </tr>{% empty %}<tr><td colspan="6" class="help">No items yet.</td></tr>{% endfor %}
       </table></div>
     </div>
   {% endfor %}
   </div>
   <fieldset class="kit-add"><legend>Add an item to a kit</legend>
     <div class="filters">
-      <div><label for="add-type">Kit</label><select id="add-type" name="add-type"><option value="">—</option><option value="A">Type A</option><option value="B">Type B</option></select></div>
+      <input type="hidden" name="add-type" value="A">
       <div><label for="add-item">Item</label><select id="add-item" name="add-item"><option value="">—</option>{% for i in all_items %}<option value="{{ i.pk }}">{{ i.name }}</option>{% endfor %}</select></div>
       <div><label for="add-qty">Qty</label><input id="add-qty" type="number" min="1" name="add-qty" value="1"></div>
       <div><label for="add-per">Rule</label><select id="add-per" name="add-per">{% for k, l in per_choices %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
       <div><label for="add-group">Group of (cameras)</label><input id="add-group" type="number" min="1" name="add-group" value="8"></div>
+      <div><label for="add-price">Price / unit (₹)</label><input id="add-price" type="number" min="0" name="add-price" value="0"></div>
     </div>
   </fieldset>
-  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save kit recipes</button>
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save kit &amp; prices</button>
 </form>
 
 <section class="card" id="history">

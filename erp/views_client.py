@@ -124,9 +124,12 @@ def client_home(request):
     acc = request.client
     view = CP.client_view(acc)
     CP.mark_seen(acc)
+    from website.models import SiteSettings
+
     from . import live as LV
     return render(request, "erp/client/home.html", {"acc": acc, "cfg": LetterSettings.load(),
                                                     "per_night": CLIENT_MESSAGES_PER_NIGHT,
+                                                    "company_tel": SiteSettings.load().tel_link,
                                                     "live": LV.client_status(acc), **view})
 
 

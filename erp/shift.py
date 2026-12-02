@@ -93,15 +93,17 @@ def night_slots(checks, shift_date, now=None, covers=None, member_id=None):
     return rows
 
 
-def watching(member, at=None):
+def watching(member, at=None, with_jobs=False):
     """What the observer watches now: [{client, cameras}] (live clients only), plus the cameras of any
-    observer they are covering for at that moment."""
+    observer they are covering for at that moment. Plain data (it is saved with each check); with_jobs adds
+    each row's ClientJob for the observer's page."""
     from .cover import covering_now
 
     def rows(m, note=""):
         qs = (ObserverAssignment.objects.filter(observer=m, job__status=ClientJob.LIVE)
               .select_related("job__subscription").order_by("assigned_at"))
-        return [dict({"client": a.job.subscription.name, "cameras": a.cameras}, **({"for": note} if note else {}))
+        return [dict({"client": a.job.subscription.name, "cameras": a.cameras},
+                     **({"for": note} if note else {}), **({"job": a.job} if with_jobs else {}))
                 for a in qs]
     out = rows(member)
     for c in covering_now(member, at):

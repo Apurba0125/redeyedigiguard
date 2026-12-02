@@ -23,21 +23,23 @@ class StockKitTests(WorkflowBase):
     def test_sets_the_store_can_build_and_what_limits_it(self):
         for item in StockItem.objects.all():
             S.move(item.pk, StockMovement.RECEIVED, 40, self.mgr.user, reference="B-1")
-        a = S.buildable("A", 4)  # 4 cameras: 4 IP cameras, 1 NVR, 1 hard disk, 1 switch, 1 speaker, 1 wire roll
+        a = S.buildable("A", 4)  # 4 cameras: 4 IP cameras, 1 PoE switch, 1 external speaker, 4 wire
         self.assertEqual(a["sets"], 10)
-        self.assertEqual(a["limit"], ["IP Camera"])
+        self.assertEqual(a["limit"], ["IP Camera", "Wire"])
         b = S.buildable("B", 4)  # 4 Wi-Fi cameras + 4 memory cards + 1 wire roll
         self.assertEqual(b["sets"], 10)
         self.assertEqual(sorted(b["limit"]), ["Memory card", "Wi-Fi Camera"])
-        # 9 cameras need 2 NVRs ("1 for every 8 cameras")
+        # 9 cameras need 3 PoE switches ("1 for every 4 cameras")
         need = {r["item"]: r["qty"] for r in S.requirement("A", 9)}
-        self.assertEqual((need["IP Camera"], need["NVR"], need["Speaker"], need["Wire"]), (9, 2, 1, 3))
+        self.assertEqual((need["IP Camera"], need["PoE Switch"], need["External Speaker"], need["Wire"]),
+                         (9, 3, 1, 9))
         # editing the recipe changes the count
-        KitPart.objects.filter(asset_type="A", item__name="NVR").update(per=KitPart.PER_CAMERA)
+        KitPart.objects.filter(asset_type="A", item__name="PoE Switch").update(per=KitPart.PER_CAMERA)
         self.assertEqual(S.buildable("A", 8)["sets"], 5)
-        # the page shows it
-        page = self.login(self.mgr).get(reverse("erp:stock") + "?cams_a=4&cams_b=4").content.decode()
-        for text in ("What the store can build now", "Type A", "Type B", "Limited by", "Kit recipes", "Update stock"):
+        # the page shows it (Type A only: Type B is no longer sold)
+        page = self.login(self.mgr).get(reverse("erp:stock") + "?cams_a=4").content.decode()
+        for text in ("What the store can build now", "Type A", "Limited by", "Kit recipe &amp; prices",
+                     "Update stock"):
             self.assertIn(text, page, text)
 
     def test_stock_changes_are_checked_and_kept_in_history(self):
@@ -130,9 +132,9 @@ class VendorProposalTests(WorkflowBase):
         public = self.client.get(reverse("vendor_proposal", args=[p.token])).content.decode()
         self.assertIn("Send my prices", public)
         self.assertNotIn("9876543210", public)
-        data = {"choice": "counter", "note": "NVR price went up", "installation": "2500", "transport": "300"}
+        data = {"choice": "counter", "note": "PoE switch price went up", "installation": "2500", "transport": "300"}
         for n, i in enumerate(p.items):
-            data["rate-%d" % n] = i["rate"] + (200 if i["item"] == "NVR" else 0)
+            data["rate-%d" % n] = i["rate"] + (200 if i["item"] == "PoE Switch" else 0)
         self.client.post(reverse("vendor_proposal", args=[p.token]), data)
         p.refresh_from_db()
         self.assertEqual(p.status, P.COUNTER)
@@ -140,7 +142,7 @@ class VendorProposalTests(WorkflowBase):
         self.assertTrue(any("Vendor sent new prices: Bowbazar Security" in n for n in notes(self.mgr)))
         page = mgr.get(reverse("erp:client_detail", args=[self.job.pk])).content.decode()
         self.assertIn("sent their own prices", page)
-        self.assertIn("NVR price went up", page)
+        self.assertIn("PoE switch price went up", page)
         # Manager accepts the vendor's prices -> re-issued bill, approvers asked
         first = p.total
         mgr.post(reverse("erp:proposal_action", args=[self.job.pk, "counter_accept"]), {"proposal": p.pk})
@@ -149,7 +151,7 @@ class VendorProposalTests(WorkflowBase):
         self.assertEqual(p.installation_charge, 2500)
         c = p.compare()  # approvers see the first offer next to the agreed prices
         self.assertEqual((c["our_total"], c["their_total"], c["our_install"]), (first, p.total, 2000))
-        self.assertEqual([r["item"] for r in c["rows"] if r["changed"]], ["NVR"])
+        self.assertEqual([r["item"] for r in c["rows"] if r["changed"]], ["PoE Switch"])
         for m in (self.tech, self.sys):
             self.assertTrue(any("Approve vendor proposal: Bowbazar Security" in n for n in notes(m)), m)
         # the Manager cannot approve; the Technical Head and the System Admin each approve
@@ -267,7 +269,7 @@ class SalaryTests(WorkflowBase):
         workflow.approve_payment(job.pk, self.acc.user)
         return job
 
-    def test_incentive_is_500_per_approved_client_not_per_visit(self):
+    def test_incentive_is_250_per_approved_client_not_per_visit(self):
         self._approved_client(self.fme.code, "Client One")
         self._approved_client(self.fme.code, "Client Two")
         rejected = self.submit_form(cams=1, name="Rejected Client")
@@ -285,13 +287,13 @@ class SalaryTests(WorkflowBase):
         month = SA.month_start(timezone.localdate())
         sheet, added = SA.prepare(month, self.hr.user)
         line = sheet.lines.get(staff=self.fme)
-        self.assertEqual((line.is_fme, line.clients_closed, line.incentive), (True, 2, 1000))
-        self.assertEqual(sheet.lines.get(staff=self.fme2).incentive, 500)
+        self.assertEqual((line.is_fme, line.clients_closed, line.incentive), (True, 2, 500))
+        self.assertEqual(sheet.lines.get(staff=self.fme2).incentive, 250)
         self.assertEqual(sheet.lines.get(staff=self.mgr).incentive, 0)  # not Field Marketing
-        self.assertIn("₹1000", fme.get(reverse("erp:dashboard")).content.decode())  # their own incentive
+        self.assertIn("₹500", fme.get(reverse("erp:dashboard")).content.decode())  # their own incentive
         # HR sets salaries and days, approves; net = salary for days + incentive + allowance - deductions
         hr = self.login(self.hr)
-        post = {"do": "save", "incentive_rate": "500"}
+        post = {"do": "save", "incentive_rate": "250"}
         for ln in sheet.lines.all():
             post.update({"l%d-salary" % ln.pk: "15000", "l%d-days" % ln.pk: str(sheet.days), "l%d-allowance" % ln.pk: "0",
                          "l%d-deduction" % ln.pk: "0"})
@@ -299,7 +301,7 @@ class SalaryTests(WorkflowBase):
         post["l%d-deduction" % line.pk] = "200"
         hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), post)
         line.refresh_from_db()
-        expected = round(15000 * (sheet.days - 3) / sheet.days) + 1000 - 200
+        expected = round(15000 * (sheet.days - 3) / sheet.days) + 500 - 200
         self.assertEqual(line.net_pay, expected)
         # Accounts sees nothing until HR approves
         acc = self.login(self.acc)

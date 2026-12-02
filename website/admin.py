@@ -8,7 +8,8 @@ from django.db import models
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
 from .filepreview import hr_section_allowed, preview_url
 from .models import POLICE_VERIFICATION_CHOICES, YES_NO_CHOICES
@@ -107,7 +108,9 @@ class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Company", {"fields": ["brand_name", "legal_name", "phone", "email", "website_url"]}),
         ("Office address", {"fields": ["address_line1", "address_line2", "address_line3"]}),
-        ("Pricing", {"fields": ["monthly_rate", "asset_price_a", "asset_price_b"]}),
+        ("Pricing", {"fields": ["monthly_rate", "gst_percent"],
+                     "description": "The Type A kit (items and price per unit) is set in the staff portal: "
+                                    "Stock › Kit recipes (or Kit parts here)."}),
         ("Search engines", {"fields": ["page_title", "meta_description"]}),
     ]
 
@@ -491,13 +494,14 @@ class SubscriptionAdmin(SubmissionAdmin):
                    "executive_code"]
     search_fields = ["name", "phone", "email", "pin_code", "utr_number", "transaction_number",
                      "asset_utr_number", "asset_transaction_number", "executive_code"]
-    extra_readonly = ["proof_link", "asset_proof_link", "total"]
+    extra_readonly = ["proof_link", "asset_proof_link", "total", "kit_col", "gst_col"]
     fieldsets = [
         ("Status", {"fields": ["status", "admin_notes", "created_at"]}),
         ("Customer", {"fields": ["name", "phone", "email", "emergency_contact"]}),
         ("Property address", {"fields": ["address_line1", "address_line2", "landmark", "pin_code", "post_office",
                                          "police_station", "fire_station", "property_type"]}),
-        ("Equipment & plan", {"fields": ["asset_type", "plan", "camera_count", "amount", "total"]}),
+        ("Equipment & plan", {"fields": ["asset_type", "kit_col", "plan", "camera_count", "gst_col", "amount",
+                                         "total"]}),
         ("Subscription payment", {"fields": ["payment_type", "payment_date", "transaction_number", "utr_number",
                                              "proof_link"]}),
         ("Asset cost payment", {"fields": ["asset_amount", "asset_payment_type", "asset_payment_date",
@@ -508,6 +512,22 @@ class SubscriptionAdmin(SubmissionAdmin):
     @admin.display(description="Total — subscription + asset (₹)")
     def total(self, obj):
         return obj.total_amount
+
+    @admin.display(description="Kit (count × price per unit)")
+    def kit_col(self, obj):
+        lines = obj.kit_lines
+        if not lines:
+            return "—"
+        return format_html_join(mark_safe("<br>"), "{} × {} @ ₹{} = ₹{}",
+                                ((r["qty"], r["item"], r["rate"], r["total"]) for r in lines))
+
+    @admin.display(description="GST")
+    def gst_col(self, obj):
+        rows = obj.gst_lines
+        if not rows:
+            return "No GST (form sent before GST was added)"
+        return format_html_join(mark_safe("<br>"), "{}: ₹{} + GST {}% ₹{} = ₹{}",
+                                ((label, base, obj.gst_percent, gst, total) for label, base, gst, total in rows))
 
     @admin.display(description="Subscription payment proof")
     def proof_link(self, obj):

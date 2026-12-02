@@ -123,6 +123,31 @@ def clean_pan(value):
     return v
 
 
+_GSTIN_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_check_char(first14):
+    """The 15th (check) character of a GSTIN, from the first 14 (GSTN's mod-36 rule)."""
+    total = 0
+    for i, ch in enumerate(first14):
+        product = _GSTIN_CHARS.index(ch) * (2 if i % 2 else 1)
+        total += product // 36 + product % 36
+    return _GSTIN_CHARS[(36 - total % 36) % 36]
+
+
+def clean_gstin(value, pan=""):
+    """Return the 15-character GSTIN, or raise ValueError with a message. If `pan` is given, the GSTIN must
+    contain that PAN (characters 3–12)."""
+    v = re.sub(r"[\s-]", "", value or "").upper()
+    if not re.fullmatch(r"\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]", v) or not 1 <= int(v[:2]) <= 38:
+        raise ValueError("Enter a valid 15-character GST number, e.g. 19ABCDE1234F1ZX.")
+    if gstin_check_char(v[:14]) != v[14]:
+        raise ValueError("This GST number is not valid — please check the characters.")
+    if pan and v[2:12] != pan:
+        raise ValueError("The GST number must contain the vendor's PAN (%s)." % pan)
+    return v
+
+
 def clean_voter(value):
     v = re.sub(r"\s", "", value or "").upper()
     if not re.fullmatch(r"[A-Z0-9/]{8,20}", v) or not re.search(r"\d", v):

@@ -75,7 +75,8 @@ document.addEventListener("DOMContentLoaded", function () {
     var m = (f.getAttribute("method") || "get").toLowerCase();
     if (m !== "post" || keep.test(f.action)) return;
     f.classList.add("vo-locked");
-    f.querySelectorAll("button, input[type=submit]").forEach(function (b) { b.disabled = true; b.title = "Check in first to do any work"; });
+    // buttons that only show something (type="button", e.g. a client's details) keep working
+    f.querySelectorAll("button:not([type=button]), input[type=submit]").forEach(function (b) { b.disabled = true; b.title = "Check in first to do any work"; });
   });
 });
 </script>{% endif %}

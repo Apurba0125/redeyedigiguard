@@ -117,6 +117,7 @@ AREA_REQUIRED = "Add at least one area this vendor serves: a police station, tow
 
 VENDOR_EMAIL_HELP = ("Proposals with the bill PDF, work orders and payment advice are emailed here. "
                      "Required for vendors who supply material or do installation.")
+VENDOR_DOC_ACCEPT = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
 
 
 class VendorForm(forms.ModelForm):
@@ -128,10 +129,20 @@ class VendorForm(forms.ModelForm):
     class Meta:
         from .models import Vendor
         model = Vendor
-        fields = ["name", "contact_person", "mobile", "email", "address", "supplies_material", "does_installation",
-                  "supplies_manpower", "districts", "police_stations", "towns", "localities", "pin_codes", "notes",
-                  "is_active"]
+        fields = ["name", "contact_person", "mobile", "email", "address", "pan_number", "pan_document",
+                  "gst_number", "gst_document", "supplies_material", "does_installation",
+                  "supplies_manpower", "supplies_other", "other_supplies", "districts", "police_stations", "towns",
+                  "localities", "pin_codes", "notes", "is_active"]
         widgets = {
+            "pan_number": forms.TextInput(attrs={"placeholder": "ABCDE1234F", "autocapitalize": "characters",
+                                                 "style": "text-transform:uppercase", "maxlength": 12,
+                                                 "autocomplete": "off"}),
+            "gst_number": forms.TextInput(attrs={"placeholder": "19ABCDE1234F1ZX", "autocapitalize": "characters",
+                                                 "style": "text-transform:uppercase", "maxlength": 17,
+                                                 "autocomplete": "off"}),
+            "pan_document": forms.FileInput(attrs={"accept": VENDOR_DOC_ACCEPT}),
+            "gst_document": forms.FileInput(attrs={"accept": VENDOR_DOC_ACCEPT}),
+            "other_supplies": forms.TextInput(attrs={"placeholder": "e.g. Electrical work, networking"}),
             "districts": forms.CheckboxSelectMultiple, "police_stations": StationCheckboxes,
             "notes": forms.Textarea(attrs={"rows": 3}),
             "towns": forms.TextInput(attrs={"data-tags": "town", "placeholder": "Type a town, press Enter"}),
@@ -145,6 +156,9 @@ class VendorForm(forms.ModelForm):
         from website.models import District, PoliceStation
 
         super().__init__(*args, **kwargs)
+        for name in ("pan_number", "gst_number", "pan_document", "gst_document"):
+            if name in self.fields:
+                self.fields[name].required = True  # every vendor (an uploaded file stays when editing)
         self.fields["districts"].queryset = District.objects.filter(is_active=True).order_by("name")
         if "police_stations" in self.fields:
             ps_field = self.fields["police_stations"]
@@ -181,6 +195,22 @@ class VendorForm(forms.ModelForm):
         if bad:
             raise forms.ValidationError("Not a valid 6-digit West Bengal PIN code: %s." % ", ".join(bad))
         return text
+
+    def _doc(self, name):
+        from website.validators import check_upload
+
+        f = self.cleaned_data.get(name)
+        if f and hasattr(f, "content_type"):  # a new upload (not the file already saved)
+            error = check_upload(f, allow_pdf=True, allow_images=True)
+            if error:
+                raise forms.ValidationError(error)
+        return f
+
+    def clean_pan_document(self):
+        return self._doc("pan_document")
+
+    def clean_gst_document(self):
+        return self._doc("gst_document")
 
     def clean(self):
         data = super().clean()

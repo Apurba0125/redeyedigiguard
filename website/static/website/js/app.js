@@ -2,6 +2,13 @@
    delivered as JSON in <script id="site-data"> (see website/views.py). */
 const SITE = JSON.parse(document.getElementById("site-data").textContent);
 const RATE = SITE.rate; // ₹ per camera ("one eye") per month — Admin › Site settings
+const GST = SITE.gst || 0; // % added to the subscription and to the kit — Admin › Site settings
+const gstOf = a => Math.round(a * GST / 100);
+const withGst = a => a + gstOf(a);
+/* the Type A kit sold with the subscription (ERP › Stock › Kit recipe & prices):
+   [{item, unit, rate, per: camera|site|group, qty, group, fixed}] — fixed = follows the camera count */
+const KIT = SITE.kit || [];
+const kitSuggest = (r, cams) => cams <= 0 ? 0 : r.per === "camera" ? r.qty * cams : r.per === "group" ? r.qty * Math.ceil(cams / Math.max(1, r.group || 1)) : r.qty;
 
 /* ---------- Addresses ----------
    The sections have real addresses: /services/, /sectors/, /plans/, /subscribe/, /contact/, /careers/,
@@ -3849,7 +3856,9 @@ function PlanCard({
     className: "tag"
   }, p.tag), /*#__PURE__*/React.createElement("h3", null, p.name), /*#__PURE__*/React.createElement("div", {
     className: "price"
-  }, "\u20B9", inr(total), " ", /*#__PURE__*/React.createElement("span", null, "/ ", p.unit)), /*#__PURE__*/React.createElement("div", {
+  }, "\u20B9", inr(total), " ", /*#__PURE__*/React.createElement("span", null, "/ ", p.unit)), GST ? /*#__PURE__*/React.createElement("div", {
+    className: "gst-note"
+  }, "+ ", GST, "% GST \xB7 \u20B9", inr(withGst(planTotal(p, cams))), " in all") : null, /*#__PURE__*/React.createElement("div", {
     className: "annual-note",
     style: p.off || p.paid ? null : {
       color: "var(--muted)"
@@ -3934,7 +3943,7 @@ function Plans({
     show: mplan === p.key
   }))), /*#__PURE__*/React.createElement("p", {
     className: "fineprint reveal"
-  }, "Pricing: \u20B9" + inr(RATE) + " per camera per month. Quarterly = 3 months less 5% (\u20B9" + inr(planTotal(PLANS[1], 1)) + " per camera). Yearly = subscribe for 12 months, pay for 11 (\u20B9" + inr(planTotal(PLANS[2], 1)) + " per camera). GST/taxes, hardware, additional storage and special response services are excluded unless explicitly listed in your written quotation.")));
+  }, "Pricing: \u20B9" + inr(RATE) + " per camera per month. Quarterly = 3 months less 5% (\u20B9" + inr(planTotal(PLANS[1], 1)) + " per camera). Yearly = subscribe for 12 months, pay for 11 (\u20B9" + inr(planTotal(PLANS[2], 1)) + " per camera). " + (GST ? GST + "% GST is added to these prices. " : "") + "The equipment kit (cameras, PoE switch, speaker, wire) is priced separately in the Subscription form. Additional storage and special response services are excluded unless explicitly listed in your written quotation.")));
 }
 function Rules() {
   const [open, setOpen] = useState(0);
@@ -6182,7 +6191,7 @@ function Footer() {
 
 /* ---------- Request a Quote page (#quote): subscription form ---------- */
 const PROPERTY_TYPES = ["Residential Apartment", "Independent House / Bungalow", "Educational Institute", "Construction Site", "Retail Shop", "Jewellery / Electronics / Mobile Shop", "Supermarket / General Retail", "Industrial / Factory", "Warehouse / Godown", "Office", "Parking Area", "Hospital / Clinic", "Religious Centre", "Bank / Financial Institution", "Car & Bike Showroom", "Restaurant", "Other"];
-const ASSET_TYPES = [["A", "Type A", "Wired IP system", ["IP Camera", "NVR", "Speaker", "Switch / SMPS", "Wire", "Hard disk"]], ["B", "Type B", "Wi-Fi system", ["Wi-Fi Camera", "Memory card", "Wire"]]];
+const ASSET_TYPES = [["A", "Type A", "Wired IP system", KIT.length ? KIT.map(r => r.item) : ["IP Camera", "PoE Switch", "External Speaker", "Wire"]]];
 const PAY_TYPES = ["Cash", "UPI", "Bank Transfer"];
 // Executive codes: Admin › Employees (only active employees are listed)
 const EXEC_CODES = SITE.executives;
@@ -6217,7 +6226,7 @@ function SubscribeForm({
     police: "",
     fire: "",
     property: "",
-    asset: "",
+    asset: "A",
     payType: "",
     payDate: "",
     txn: "",
@@ -6234,6 +6243,8 @@ function SubscribeForm({
   });
   const [file, setFile] = useState(null);
   const [assetFile, setAssetFile] = useState(null);
+  /* kit counts typed by the executive (item -> text); empty = the suggested count for the camera count */
+  const [kitQty, setKitQty] = useState({});
   const [errors, setErrors] = useState({});
   const [state, setState] = useState("idle");
   const [failMsg, setFailMsg] = useState("");
@@ -6251,13 +6262,30 @@ function SubscribeForm({
   const camN = parseInt(f.cams, 10);
   const camOk = camN >= 1 && camN <= 64;
   const P0 = PLANS.find(x => x.key === f.planKey);
-  const amount = P0 && camOk ? planTotal(P0, camN) : 0;
+  const planAmount = P0 && camOk ? planTotal(P0, camN) : 0;
+  const amount = withGst(planAmount); // subscription payable, GST included
   const purchase = f.payDate || today;
   const minDel = addDays(purchase, DELIVERY_GAP);
   /* asset (equipment) cost: fixed price per asset type, set in Admin › Site settings */
   const assetOnline = f.assetPayType === "UPI" || f.assetPayType === "Bank Transfer";
-  const assetCost = f.asset ? SITE.assetPrices[f.asset] || 0 : 0;
   const A0 = ASSET_TYPES.find(a => a[0] === f.asset);
+  const camsForKit = camOk ? camN : 0;
+  const kitRows = KIT.map(r => {
+    const typed = kitQty[r.item];
+    const qty = r.fixed ? camsForKit : typed === undefined || typed === "" ? kitSuggest(r, camsForKit) : parseInt(typed, 10) || 0;
+    return {
+      ...r,
+      qty,
+      typed: r.fixed ? undefined : typed,
+      total: qty * r.rate
+    };
+  });
+  const kitAmount = kitRows.reduce((a, r) => a + r.total, 0); // before GST
+  const assetCost = withGst(kitAmount); // asset payable, GST included
+  const setKit = (item, v) => setKitQty(q => ({
+    ...q,
+    [item]: v.replace(/\D/g, "").slice(0, 3)
+  }));
   const pickFile = (setter, key) => e => {
     const fl = e.target.files && e.target.files[0] || null;
     if (fl && fl.size > 5 * 1024 * 1024) {
@@ -6293,7 +6321,8 @@ function SubscribeForm({
     if (!f.police.trim()) er.police = "Enter your nearest police station.";
     if (!f.fire.trim()) er.fire = "Enter your nearest fire station.";
     if (!f.property) er.property = "Choose the type of property.";
-    if (!f.asset) er.asset = "Choose Type A or Type B.";
+    if (!f.asset) er.asset = "Choose the type of asset.";
+    if (kitRows.some(r => r.qty > 500)) er.kit = "Each kit count must be 500 or less.";
     if (!f.planKey) er.planKey = "Choose a payment plan.";
     if (!/^\d+$/.test(f.cams) || !camOk) er.cams = "Enter the number of cameras (1\u201364).";
     if (!f.payType) er.payType = "Choose how you paid.";
@@ -6342,6 +6371,7 @@ function SubscribeForm({
       fire: f.fire.trim(),
       property: f.property,
       asset: f.asset,
+      kit: JSON.stringify(Object.fromEntries(kitRows.map(r => [r.item, r.qty]))),
       planKey: f.planKey,
       cams: f.cams,
       payType: f.payType,
@@ -6480,7 +6510,7 @@ function SubscribeForm({
     "aria-labelledby": "sub-asset-label"
   }, ASSET_TYPES.map(([k, name, tag, items]) => /*#__PURE__*/React.createElement("label", {
     key: k,
-    className: "acard" + (f.asset === k ? " on" : "")
+    className: "acard only" + (f.asset === k ? " on" : "")
   }, /*#__PURE__*/React.createElement("input", {
     type: "radio",
     name: "asset",
@@ -6495,11 +6525,13 @@ function SubscribeForm({
     className: "acard-name"
   }, name), /*#__PURE__*/React.createElement("span", {
     className: "acard-tag"
-  }, tag)), /*#__PURE__*/React.createElement("ul", null, items.map(x => /*#__PURE__*/React.createElement("li", {
-    key: x
-  }, x))), /*#__PURE__*/React.createElement("span", {
+  }, tag)), /*#__PURE__*/React.createElement("ul", null, (KIT.length ? KIT : items.map(x => ({
+    item: x
+  }))).map(x => /*#__PURE__*/React.createElement("li", {
+    key: x.item
+  }, x.item, x.rate ? /*#__PURE__*/React.createElement("small", null, " \u20B9", inr(x.rate), " / unit") : null))), /*#__PURE__*/React.createElement("span", {
     className: "acard-price"
-  }, SITE.assetPrices[k] ? /*#__PURE__*/React.createElement(React.Fragment, null, "Asset cost ", /*#__PURE__*/React.createElement("b", null, "₹", inr(SITE.assetPrices[k]))) : "Asset cost: confirmed by our team")))), errors.asset && /*#__PURE__*/React.createElement("span", {
+  }, KIT.length ? /*#__PURE__*/React.createElement(React.Fragment, null, "Priced per unit \xB7 counts below, under ", /*#__PURE__*/React.createElement("b", null, "Asset cost payment")) : "Asset cost: confirmed by our team")))), errors.asset && /*#__PURE__*/React.createElement("span", {
     className: "errmsg"
   }, errors.asset)), group("card", "Subscription payment"), /*#__PURE__*/React.createElement(Field, {
     id: "sub-planKey",
@@ -6532,7 +6564,7 @@ function SubscribeForm({
     className: "qsummary full"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "card"
-  }), /*#__PURE__*/React.createElement("span", null, amount ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Amount payable: \u20B9", inr(amount)), " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, planAmount ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Amount payable: \u20B9", inr(amount)), GST ? " (\u20B9" + inr(planAmount) + " + " + GST + "% GST \u20B9" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), /*#__PURE__*/React.createElement("div", {
     className: "field full" + (errors.payType ? " err" : "")
   }, /*#__PURE__*/React.createElement("span", {
     className: "flabel",
@@ -6598,7 +6630,85 @@ function SubscribeForm({
     className: "qsummary full"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "camera"
-  }), /*#__PURE__*/React.createElement("span", null, A0 ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Asset cost: ", assetCost ? "₹" + inr(assetCost) : "confirmed by our team"), " \xB7 ", A0[1], " (", A0[2], ")", amount && assetCost ? /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("b", null, "Total with subscription: ₹", inr(amount + assetCost))) : null) : "Choose Type A or Type B under Equipment to see the asset cost.")), /*#__PURE__*/React.createElement("div", {
+  }), /*#__PURE__*/React.createElement("span", null, A0 && KIT.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Asset cost: ", camOk ? "\u20B9" + inr(assetCost) : "enter the camera count"), camOk && GST ? " (\u20B9" + inr(kitAmount) + " + " + GST + "% GST \u20B9" + inr(gstOf(kitAmount)) + ")" : null, " \xB7 ", A0[1], " (", A0[2], ")") : "Asset cost: confirmed by our team.")), KIT.length ? /*#__PURE__*/React.createElement("div", {
+    className: "kit-box full" + (errors.kit ? " err" : "")
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "kit-table",
+    role: "table",
+    "aria-label": "Kit items, counts and prices"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "kit-row kit-th",
+    role: "row"
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "columnheader"
+  }, "Item"), /*#__PURE__*/React.createElement("span", {
+    role: "columnheader"
+  }, "Price / unit"), /*#__PURE__*/React.createElement("span", {
+    role: "columnheader"
+  }, "Count"), /*#__PURE__*/React.createElement("span", {
+    role: "columnheader"
+  }, "Amount")), kitRows.map(r => /*#__PURE__*/React.createElement("div", {
+    className: "kit-row",
+    role: "row",
+    key: r.item
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    className: "kit-item"
+  }, r.item, r.fixed ? /*#__PURE__*/React.createElement("small", null, "= camera count") : null), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    "data-l": "Price"
+  }, "\u20B9", inr(r.rate)), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    "data-l": "Count"
+  }, r.fixed ? /*#__PURE__*/React.createElement("b", {
+    className: "kit-fixed"
+  }, r.qty) : /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    inputMode: "numeric",
+    "aria-label": "Count of " + r.item,
+    value: r.typed === undefined ? String(r.qty) : r.typed,
+    placeholder: String(kitSuggest(r, camsForKit)),
+    onChange: e => setKit(r.item, e.target.value),
+    onBlur: e => {
+      if (e.target.value === "") setKit(r.item, String(kitSuggest(r, camsForKit)));
+    }
+  })), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    "data-l": "Amount",
+    className: "kit-amt"
+  }, "\u20B9", inr(r.total)))), /*#__PURE__*/React.createElement("div", {
+    className: "kit-row kit-sum",
+    role: "row"
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "cell"
+  }, "Kit subtotal"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    className: "kit-amt"
+  }, "\u20B9", inr(kitAmount))), GST ? /*#__PURE__*/React.createElement("div", {
+    className: "kit-row kit-sum",
+    role: "row"
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "cell"
+  }, "GST ", GST, "%"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    className: "kit-amt"
+  }, "\u20B9", inr(gstOf(kitAmount)))) : null, /*#__PURE__*/React.createElement("div", {
+    className: "kit-row kit-total",
+    role: "row"
+  }, /*#__PURE__*/React.createElement("span", {
+    role: "cell"
+  }, "Asset cost payable"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
+    role: "cell",
+    className: "kit-amt"
+  }, "\u20B9", inr(assetCost)))), /*#__PURE__*/React.createElement("p", {
+    className: "fhint"
+  }, "The counts are suggested from the camera count; change them to match the site. IP cameras always equal the camera count."), errors.kit && /*#__PURE__*/React.createElement("span", {
+    className: "errmsg"
+  }, errors.kit)) : null, planAmount && camOk ? /*#__PURE__*/React.createElement("div", {
+    className: "final-pay full"
+  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, "Subscription", GST ? " (incl. " + GST + "% GST)" : ""), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(amount))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, "Asset kit", GST ? " (incl. " + GST + "% GST)" : ""), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(assetCost))), /*#__PURE__*/React.createElement("div", {
+    className: "fp-total"
+  }, /*#__PURE__*/React.createElement("span", null, "Final payment"), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(amount + assetCost)))) : null, /*#__PURE__*/React.createElement("div", {
     className: "field full" + (errors.assetPayType ? " err" : "")
   }, /*#__PURE__*/React.createElement("span", {
     className: "flabel",

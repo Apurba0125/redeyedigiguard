@@ -251,17 +251,22 @@ class VendorAdminForm(VendorForm):
 @admin.register(Vendor)
 class VendorAdmin(SuperAdminOnly):
     form = VendorAdminForm
-    list_display = ["name", "contact_person", "mobile", "email_col", "kinds", "district_list", "areas_col",
+    list_display = ["name", "contact_person", "mobile", "email_col", "kinds", "tax_col", "district_list", "areas_col",
                     "jobs_count", "is_active"]
-    list_filter = ["is_active", "supplies_material", "does_installation", "supplies_manpower", "districts",
-                   "police_stations"]
+    list_filter = ["is_active", "supplies_material", "does_installation", "supplies_manpower", "supplies_other",
+                   "districts", "police_stations"]
     search_fields = ["name", "contact_person", "mobile", "email", "towns", "localities", "pin_codes",
-                     "police_stations__name", "address"]
+                     "police_stations__name", "address", "pan_number", "gst_number", "other_supplies"]
     filter_horizontal = ["districts", "police_stations"]
-    readonly_fields = ["created_by", "created_at", "portal_link"]
+    readonly_fields = ["created_by", "created_at", "portal_link", "pan_link", "gst_link"]
     fieldsets = [
         ("Firm & contact", {"fields": ["name", "contact_person", "mobile", "email", "address"]}),
-        ("Supplies", {"fields": ["supplies_material", "does_installation", "supplies_manpower"]}),
+        ("PAN & GST (required)", {"fields": ["pan_number", "pan_document", "pan_link", "gst_number", "gst_document",
+                                             "gst_link"],
+                                  "description": "The GST number must contain the vendor's PAN. Documents: PDF, "
+                                                 "JPG or PNG, up to 5 MB."}),
+        ("Supplies", {"fields": ["supplies_material", "does_installation", "supplies_manpower", "supplies_other",
+                                 "other_supplies"]}),
         ("Areas served (at least one)", {"fields": ["districts", "police_stations", "towns", "localities", "pin_codes"],
                                           "description": "Towns, localities and PIN codes: separate them with commas."}),
         ("Other", {"fields": ["notes", "is_active", "created_by", "created_at", "portal_link"]}),
@@ -288,6 +293,27 @@ class VendorAdmin(SuperAdminOnly):
         if obj.email:
             return obj.email
         return format_html('<b style="color:#b91c1c">No email</b>') if (obj.supplies_material or obj.does_installation)             else "—"
+
+    @admin.display(description="PAN / GST")
+    def tax_col(self, obj):
+        if obj.tax_complete:
+            return "%s / %s" % (obj.pan_number, obj.gst_number)
+        return format_html('<b style="color:#b91c1c">Missing</b>')
+
+    def _doc_link(self, obj, which, field):
+        if not (obj and obj.pk and getattr(obj, field)):
+            return "—"
+        url = reverse("erp:vendor_file", args=[obj.pk, which])
+        return format_html('<a href="{}" target="_blank" rel="noopener">View</a> · <a href="{}?download=1">Download</a>',
+                           url, url)
+
+    @admin.display(description="PAN card file")
+    def pan_link(self, obj):
+        return self._doc_link(obj, "pan", "pan_document")
+
+    @admin.display(description="GST certificate file")
+    def gst_link(self, obj):
+        return self._doc_link(obj, "gst", "gst_document")
 
     @admin.display(description="Districts")
     def district_list(self, obj):
@@ -324,7 +350,7 @@ class StockMoveInline(admin.TabularInline):
 class KitPartInline(admin.TabularInline):
     model = KitPart
     extra = 0
-    fields = ["asset_type", "qty", "per", "group_size", "order"]
+    fields = ["asset_type", "qty", "per", "group_size", "unit_price", "order"]
 
 
 @admin.register(StockItem)
@@ -430,8 +456,8 @@ class StockMovementAdmin(SuperAdminOnly):
 
 @admin.register(KitPart)
 class KitPartAdmin(SuperAdminOnly):
-    list_display = ["asset_type", "item", "qty", "per", "group_size", "order"]
-    list_editable = ["qty", "per", "group_size", "order"]
+    list_display = ["asset_type", "item", "qty", "per", "group_size", "unit_price", "order"]
+    list_editable = ["qty", "per", "group_size", "unit_price", "order"]
     list_filter = ["asset_type"]
 
     def has_add_permission(self, request):
@@ -490,7 +516,8 @@ JOB_FIELDS = ["subscription_link", "status", "executive", "portal_link", "paymen
 
 @admin.register(ClientJob)
 class ClientJobAdmin(SuperAdminOnly):
-    list_display = ["client", "status", "executive", "cameras_col", "installer_col", "created_at", "updated_at"]
+    list_display = ["client", "status", "executive", "cameras_col", "installer_col", "paid_until", "created_at",
+                    "updated_at"]
     list_filter = ["status", "material_source", "executive", "vendor"]
     search_fields = ["subscription__name", "subscription__phone", "subscription__pin_code", "executive__code",
                      "executive__full_name"]
@@ -502,15 +529,30 @@ class ClientJobAdmin(SuperAdminOnly):
         ("Material & installation (Manager)", {"fields": ["forwarded_at", "material_source", "materials", "vendor",
                                                           "vendor_note", "fitter", "installation_note"]}),
         ("Photos & onboarding", {"fields": ["photos_by", "photos_at", "onboarded_by", "onboarded_at"]}),
+        ("Renewal (the client portal counts down to the next payment)", {"fields": ["live_since", "paid_until"]}),
         ("Record", {"fields": ["created_at", "updated_at"]}),
     ]
-    readonly_fields = JOB_FIELDS
+    readonly_fields = JOB_FIELDS + ["live_since"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("subscription", "executive", "vendor", "fitter")
 
     def has_change_permission(self, request, obj=None):
-        return False  # view only: steps run in the staff portal
+        # only the next payment date can be changed here; every other step runs in the staff portal
+        return self._ok(request) and (obj is None or obj.status == ClientJob.LIVE)
+
+    def get_inline_instances(self, request, obj=None):
+        # the inlines are read-only: nothing of theirs is posted when the renewal date is saved
+        return [] if request.method == "POST" else super().get_inline_instances(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        if change and "paid_until" in form.changed_data:
+            from . import workflow
+            try:
+                workflow.set_renewal(obj.pk, request.user, due=obj.paid_until, note="changed in the admin panel")
+            except workflow.WorkflowError as e:
+                self.message_user(request, str(e), level="error")
+            return  # set_renewal saved it (with a timeline entry)
 
     @admin.display(description="Client", ordering="subscription__name")
     def client(self, obj):

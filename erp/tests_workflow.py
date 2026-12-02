@@ -20,6 +20,13 @@ from .tests import Base, jpeg
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
 
 
+def vendor_tax(pan="ABCDE1234F", gstin="19ABCDE1234F1ZX"):
+    """The PAN and GST numbers and documents every vendor form needs (fresh files for each request)."""
+    return {"pan_number": pan, "gst_number": gstin,
+            "pan_document": SimpleUploadedFile("pan.pdf", PDF, content_type="application/pdf"),
+            "gst_document": SimpleUploadedFile("gst.pdf", PDF, content_type="application/pdf")}
+
+
 def png():
     buf = io.BytesIO()
     Image.new("RGB", (4, 4), (255, 0, 0)).save(buf, "PNG")
@@ -41,9 +48,6 @@ class WorkflowBase(Base):
         self.obs1, self.obs2 = mk("Ozzy One", "9830000105", "OBS"), mk("Omar Two", "9830000106", "OBS")
         self.vendor = Vendor.objects.create(name="Kolkata CCTV Supply", mobile="9830000199", supplies_material=True,
                                             does_installation=True)
-        s = SiteSettings.load()
-        s.asset_price_a = 18000
-        s.save()
 
     def notes(self, member):
         return list(Notification.objects.filter(user=member.user).values_list("message", flat=True))
@@ -290,7 +294,8 @@ class WorkflowTests(WorkflowBase):
         r = hr.post(reverse("erp:vendor_new"), {**data, "pin_codes": "700124, 110001"})
         self.assertContains(r, "Not a valid 6-digit West Bengal PIN code: 110001")
         r = hr.post(reverse("erp:vendor_new"), {**data, "towns": " Barasat ,madhyamgram;  Barasat",
-                                                 "localities": "Champadali", "pin_codes": "700124,700124"})
+                                                 "localities": "Champadali", "pin_codes": "700124,700124",
+                                                 **vendor_tax()})
         self.assertEqual(r.status_code, 302, r.content[-800:])
         v = Vendor.objects.get(name="New Vendor")
         self.assertEqual(v.mobile, "9830000198")
@@ -305,7 +310,7 @@ class WorkflowTests(WorkflowBase):
         self.assertIn("New Vendor", hr.get(reverse("erp:vendors") + "?q=newvendor.example").content.decode())
         # manpower-only vendors never get proposals, so no email is needed
         r = hr.post(reverse("erp:vendor_new"), {"name": "Guards Co", "mobile": "9830000197", "supplies_manpower": "on",
-                                                 "is_active": "on", "towns": "Barasat"})
+                                                 "is_active": "on", "towns": "Barasat", **vendor_tax()})
         self.assertEqual(r.status_code, 302, r.content[-800:])
         page = hr.get(reverse("erp:vendors") + "?q=madhyam").content.decode()
         self.assertIn("New Vendor", page)

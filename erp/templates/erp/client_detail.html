@@ -41,7 +41,7 @@
 {% if act.material %}
 <div class="card" style="border-color:var(--blue)">
   <h2 style="margin-top:0">Material for this client</h2>
-  <p class="help">From the Subscription form: {{ s.asset_type }} · {{ s.camera_count }} camera(s). Quantities come from the kit recipe on the Stock page.</p>
+  <p class="help">From the Subscription form: {% if s.kit_text %}{{ s.kit_text }}{% else %}{{ s.asset_type }} · {{ s.camera_count }} camera(s) — quantities from the kit recipe on the Stock page{% endif %}.</p>
   {% if materials %}
   <form method="post" action="{% url 'erp:client_action' job.pk 'stock' %}">{% csrf_token %}
     <h3 style="margin:6px 0">Use our stock and an in-house CCTV Fitter</h3>
@@ -101,15 +101,37 @@
 </div>
 {% endif %}
 
+{% if renewal or can_renew %}
+<div class="card renewal-card{% if renewal %} rn-{{ renewal.state }}{% endif %}" id="renewal">
+  <h2 style="margin-top:0"><span class="mi" style="vertical-align:-5px">event_repeat</span> Renewal</h2>
+  {% if renewal %}
+  <p class="rn-line"><b>Next payment due {{ renewal.due|date:"d M Y" }}</b>
+    <span class="kind {% if renewal.state == 'ok' %}tone-green{% elif renewal.state == 'overdue' %}tone-red{% else %}tone-amber{% endif %}">{% if renewal.state == "overdue" %}{{ renewal.late }} day{{ renewal.late|pluralize }} overdue{% elif renewal.state == "today" %}Due today{% else %}{{ renewal.days }} day{{ renewal.days|pluralize }} left{% endif %}</span></p>
+  <p class="help" style="margin:0">{{ s.plan }} — each payment covers {{ job.plan_months }} month{{ job.plan_months|pluralize }}.{% if job.live_since %} Live since {{ job.live_since|date:"d M Y" }}.{% endif %} The client portal counts down to this date.</p>
+  {% else %}<p class="help" style="margin:0">The first paid period starts when the cameras go live.</p>{% endif %}
+  {% if can_renew %}
+  <div class="rn-actions">
+    {% if renewal %}<form method="post" action="{% url 'erp:client_action' job.pk 'renewal' %}" onsubmit="return confirm('Renewal paid: move the next payment date {{ job.plan_months }} month{{ job.plan_months|pluralize }} on?')">{% csrf_token %}<input type="hidden" name="extend" value="1">
+      <button class="btn" type="submit"><span class="mi">add_task</span>Renewal paid — add {{ job.plan_months }} month{{ job.plan_months|pluralize }}</button></form>{% endif %}
+    <form method="post" action="{% url 'erp:client_action' job.pk 'renewal' %}" class="rn-date">{% csrf_token %}
+      <div><label for="rn-due">Next payment date</label><input id="rn-due" type="date" name="due" value="{{ job.paid_until|date:'Y-m-d' }}" required></div>
+      <div><label for="rn-note">Note (optional)</label><input id="rn-note" type="text" name="note" maxlength="150" placeholder="e.g. Paid by UPI, ref 1234"></div>
+      <button class="btn ghost" type="submit"><span class="mi">edit_calendar</span>Save date</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
 {# ---------------- details ---------------- #}
 <div class="card"><h2 style="margin-top:0">Client details (Subscription form)</h2><div class="tablewrap" style="border:0"><table class="kv">
   <tr><th>Name</th><td>{{ s.name }}</td></tr>
-  <tr><th>Phone / emergency</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a> · {{ s.emergency_contact }}</td></tr>
+  <tr><th>Phone / emergency</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a> · <a href="tel:{{ s.emergency_contact }}">{{ s.emergency_contact }}</a> <span class="help">(emergency)</span></td></tr>
   <tr><th>Email</th><td>{{ s.email }}</td></tr>
   <tr><th>Address</th><td>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>PIN {{ s.pin_code }} · PO {{ s.post_office }}</td></tr>
   <tr><th>Police station / fire station</th><td>{{ s.police_station }} · {{ s.fire_station }}</td></tr>
   <tr><th>Property type</th><td>{{ s.property_type }}</td></tr>
-  <tr><th>Asset type</th><td>{{ s.asset_type }}</td></tr>
+  <tr><th>Asset type</th><td>{{ s.asset_type }}{% if s.kit_text %}<br><span class="help">Kit: {{ s.kit_text }}</span>{% endif %}</td></tr>
   <tr><th>Cameras / plan</th><td>{{ s.camera_count }} camera(s) · {{ s.plan }}</td></tr>
   <tr><th>Delivery</th><td>{{ s.delivery_date|date:"d M Y" }} · {{ s.delivery_time }}</td></tr>
   <tr><th>Executive</th><td>{{ s.executive_code }}{% if job.executive %} — {{ job.executive.full_name }} ({{ job.executive.mobile }}){% endif %}</td></tr>
@@ -118,6 +140,8 @@
 
 {% if pay %}
 <div class="card"><h2 style="margin-top:0">Payments</h2><div class="tablewrap" style="border:0"><table class="kv">
+  {% if s.gst_lines %}<tr><th>With GST ({{ s.gst_percent }}%)</th><td>{% for label, base, gst, total in s.gst_lines %}{{ label }}: ₹{{ base }} + GST ₹{{ gst }} = <b>₹{{ total }}</b><br>{% endfor %}Final payment: <b>₹{{ s.total_amount }}</b></td></tr>{% endif %}
+  {% if s.kit_lines %}<tr><th>Kit</th><td>{% for r in s.kit_lines %}{{ r.qty }} × {{ r.item }} @ ₹{{ r.rate }} = ₹{{ r.total }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
   <tr><th>Subscription payment</th><td><b>₹{{ s.amount }}</b> · {{ s.payment_type }} · {{ s.payment_date|date:"d M Y" }}{% if s.transaction_number %}<br>Transaction no. {{ s.transaction_number }}{% endif %}{% if s.utr_number %} · UTR {{ s.utr_number }}{% endif %}
     <br>{% if s.payment_proof %}<a href="{% url 'erp:client_file' job.pk 'payment' %}" target="_blank">Open payment proof</a> · <a href="{% url 'erp:client_file' job.pk 'payment' %}?download=1">Download</a>{% else %}<span class="help">No proof file</span>{% endif %}</td></tr>
   <tr><th>Asset cost payment</th><td><b>₹{{ s.asset_amount }}</b> · {{ s.asset_payment_type|default:"—" }} · {{ s.asset_payment_date|date:"d M Y" }}{% if s.asset_transaction_number %}<br>Transaction no. {{ s.asset_transaction_number }}{% endif %}{% if s.asset_utr_number %} · UTR {{ s.asset_utr_number }}{% endif %}

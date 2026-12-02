@@ -362,7 +362,7 @@ role(
         ], []),
         ("Material from our stock + in-house fitter", [
             "Open the client (status “With System Admin & Technical Head — Manager to arrange material”).",
-            "%s lists what the Subscription form needs (Type A or B kit × cameras)." % H("Material for this client"),
+            "%s lists the kit counts from the Subscription form (IP cameras, PoE switch, speaker, wire)." % H("Material for this client"),
             "In %s check the quantities, choose the %s → %s." % (
                 H("Use our stock and an in-house CCTV Fitter"), F("CCTV Fitter (in-house)"),
                 B("Use stock & assign the fitter")),
@@ -395,12 +395,12 @@ role(
             "observer is free press %s." % B("Try assigning now"),
         ], []),
         ("Keep the stock correct", [
-            "%s: %s shows how many Type A / Type B sets the store can build for the cameras per client." % (
+            "%s: %s shows how many Type A sets the store can build for the cameras per client." % (
                 M("Stock"), H("What the store can build now")),
             "%s: choose the item and what happened (received / purchased, returned, damaged / lost, physical count "
             "correction), the quantity, vendor and bill no. → %s." % (H("Update stock"), B("Save stock change")),
-            "New item: %s → %s. Kit contents: %s → %s." % (H("Add a stock item"), B("Save item"), H("Kit recipes"),
-                                                           B("Save kit recipes")),
+            "New item: %s → %s. Kit contents: %s → %s." % (H("Add a stock item"), B("Save item"), H("Kit recipe & prices"),
+                                                           B("Save kit & prices")),
             "%s shows every change with who did it." % B("Stock history"),
         ], [("tip", "Every material taken for a job is subtracted automatically; low stock sends a "
                     "“Low stock” notification.")]),
@@ -485,7 +485,7 @@ role(
     who="Checks the technical side of every installation: approves vendor proposals (technical check) and uploads the "
         "installation photos.",
     responsible=[
-        "Approve or reject vendor proposals (right items and quantities for Type A / B and the camera count).",
+        "Approve or reject vendor proposals (right items and quantities for the client's kit and camera count).",
         "After installation, upload the installation photos so the Manager can onboard the client.",
         "Fix and re-upload when the Manager sends a job back.",
     ],
@@ -653,7 +653,7 @@ role(
             "Ask the client to fill the Subscription form on %s (Plans → subscribe)." % SITE,
             "In %s they must choose YOUR code (e.g. REDG-FME-PRIYA-106)." % "<b>RedEye executive code</b>",
             "When Accounts approves the payment you get “Payment approved”; when the cameras go live, “Client live”.",
-            "%s shows the clients you closed. You get ₹500 for each client whose payment is approved in the month, "
+            "%s shows the clients you closed. You get ₹250 for each client whose payment is approved in the month, "
             "added to your salary sheet automatically." % M("My sales"),
         ], [("warn", "If the client chooses another code or “No executive”, the sale is not yours — check before they "
                      "submit.")]),
@@ -720,7 +720,7 @@ CLIENT = role(
                     "The link in the email works for 3 days. Or call us and we reset it." % B("Email me a reset link"))]),
         ("Your page", [
             "Each subscription shows its status (for example “Live — your cameras are being watched”), plan, system "
-            "(Type A / B), cameras, property, address and installation date.",
+            "(Type A), cameras, property, address and installation date, and counts down to the next payment.",
             "%s shows the CCTV Observers watching your cameras tonight." % H("Watching your cameras"),
             "%s shows the observers' messages (at least 3 every night, 10:30 PM – 6:30 AM)." % H("Tonight's messages"),
         ], []),

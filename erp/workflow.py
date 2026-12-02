@@ -13,6 +13,7 @@ from django.db.models import Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from website.catalog import add_months
 from website.models import Counter
 
 from .models import (
@@ -161,14 +162,10 @@ def asset_key(sub):
 
 
 def required_materials(job):
-    """What the Subscription form needs, from the Type A / Type B kit recipe and the camera count."""
-    from .stock import requirement
+    """What the Subscription form needs: its kit counts, or (older forms) the kit recipe and camera count."""
+    from .stock import needs_of
 
-    sub = job.subscription
-    key = asset_key(sub)
-    if key is None:
-        return []
-    return requirement(key, sub.camera_count)
+    return needs_of(job.subscription)
 
 
 @transaction.atomic
@@ -338,8 +335,14 @@ def _assign(job, actor):
         notify([m.user], "New customer added today: %s — %d camera(s). Address: %s, %s."
                % (sub.name, n, sub.address_line1, sub.landmark), _link(job))
     job.status = ClientJob.LIVE
-    job.save(update_fields=["status", "updated_at"])
-    _event(job, actor, "Live. Cameras given to: " + ", ".join(f"{m.full_name} ({n})" for m, n in plan) + ".")
+    fields = ["status", "updated_at"]
+    if job.paid_until is None:  # first time live: the first paid period starts today
+        job.live_since = timezone.localdate()
+        job.paid_until = add_months(job.live_since, job.plan_months)
+        fields += ["live_since", "paid_until"]
+    job.save(update_fields=fields)
+    _event(job, actor, "Live. Cameras given to: " + ", ".join(f"{m.full_name} ({n})" for m, n in plan) + "."
+           + (" Next payment due %s." % job.paid_until.strftime("%d %b %Y") if "paid_until" in fields else ""))
     if job.executive_id:
         notify([job.executive.user], "Your client %s is now live." % sub.name, _link(job))
     last = members[-1]
@@ -364,6 +367,32 @@ def onboard(job_pk, user):
     job.save(update_fields=["onboarded_by", "onboarded_at", "updated_at"])
     _event(job, user, "Details checked and client onboarded by the Manager.")
     _assign(job, user)
+    return job
+
+
+@transaction.atomic
+def set_renewal(job_pk, user, due=None, extend=False, note=""):
+    """Accounts / Manager: the client's next payment date — a date typed in, or (extend) one more plan period
+    after the current due date, when the client has paid the renewal."""
+    job = ClientJob.objects.select_for_update().select_related("subscription").get(pk=job_pk)
+    if extend:
+        if job.paid_until is None:
+            raise WorkflowError("The first paid period starts when the cameras go live.")
+        due = add_months(job.paid_until, job.plan_months)
+        text = "Renewal paid — next payment due %s (%s)." % (due.strftime("%d %b %Y"), job.subscription.plan)
+    else:
+        if due is None:
+            raise WorkflowError("Choose the next payment date.")
+        if job.live_since and due <= job.live_since:
+            raise WorkflowError("The next payment date must be after the live date (%s)."
+                                % job.live_since.strftime("%d %b %Y"))
+        text = "Next payment date changed to %s%s." % (
+            due.strftime("%d %b %Y"),
+            " (was %s)" % job.paid_until.strftime("%d %b %Y") if job.paid_until else "")
+    note = " ".join((note or "").split())[:150]
+    job.paid_until = due
+    job.save(update_fields=["paid_until", "updated_at"])
+    _event(job, user, text + (" Note: " + note if note else ""))
     return job
 
 
