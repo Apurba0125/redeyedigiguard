@@ -148,7 +148,7 @@ button{font:inherit}
 .section-head{max-width:700px;margin:0 auto 56px;text-align:center}
 .kicker{display:inline-flex;align-items:center;gap:12px;font-family:var(--mono);font-size:.72rem;letter-spacing:3px;text-transform:uppercase;color:var(--blue)}
 .kicker:before,.kicker:after{content:"";width:28px;height:1px;background:currentColor;opacity:.5}
-.section h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.9rem,3.6vw,3rem);line-height:1.12;letter-spacing:-.8px;margin:16px 0;color:var(--ink);text-wrap:balance}
+.section h2,.section-head h1{font-family:var(--serif);font-weight:600;font-size:clamp(1.9rem,3.6vw,3rem);line-height:1.12;letter-spacing:-.8px;margin:16px 0;color:var(--ink);text-wrap:balance}
 .section-head p{color:var(--muted);margin:0}
 .muted{color:var(--muted)}
 
@@ -577,9 +577,16 @@ a.jpdf:hover{background:#ffe9e9;border-color:var(--red)}
 .qp-head{text-align:center;max-width:680px;margin:28px auto 40px}
 .qp-head h1{font-family:var(--serif);font-weight:600;color:var(--ink);font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.1;letter-spacing:-1px;margin:14px 0 12px;text-wrap:balance}
 .qp-head p{color:var(--muted);margin:0}
-/* heading of the section pages (/services/, /sectors/, /plans/, /contact/) — the sections follow below */
-.qpage.pagehead{min-height:0;padding-block:28px 8px}
-.qpage.pagehead .qp-head{margin:22px auto 8px}
+/* section pages (/services/, /sectors/, /plans/, /contact/): a slim bar ("Back to home" · Home › Page); the page's
+   own section follows with its heading as the page title */
+.pagebar{background:var(--bg2);border-bottom:1px solid var(--line)}
+.pagebar-in{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px;flex-wrap:wrap}
+.crumbs{display:flex;align-items:center;gap:8px;font-size:.86rem;color:var(--muted);min-width:0}
+.crumbs a{color:var(--blue);font-weight:600;text-decoration:none}
+.crumbs a:hover{text-decoration:underline}
+.crumbs [aria-current]{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pagebar + .section{padding-top:64px}
+@media (max-width:560px){.pagebar-in{padding-block:10px}.crumbs{font-size:.8rem}.pagebar + .section{padding-top:40px}}
 .qp-choices{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:980px;margin:0 auto}
 .qchoice{position:relative;display:flex;flex-direction:column;gap:10px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:28px;color:var(--text);cursor:pointer;overflow:hidden;transition:transform .35s,box-shadow .35s,border-color .35s,opacity .35s}
 .qchoice:before{content:"";position:absolute;inset:0;background:radial-gradient(420px 220px at 100% 0%,var(--sky),transparent 70%);opacity:.7;pointer-events:none}
@@ -807,7 +814,7 @@ a.jpdf:hover{background:#ffe9e9;border-color:var(--red)}
 }
 /* sectors we protect (dark band + endless card slider) */
 .sectors{background:radial-gradient(900px 420px at 85% 0%,rgba(56,182,255,.18),transparent 60%),linear-gradient(160deg,#0b1f3a 0%,#0d3b8c 100%);position:relative;overflow:hidden}
-.sectors .section-head h2{color:#fff}
+.sectors .section-head h2,.sectors .section-head h1{color:#fff}
 .sectors .section-head p{color:#b9c9de}
 .sectors .kicker{color:#7fd0ff}
 .sx{--per:4}
@@ -998,7 +1005,7 @@ button.nav-staff{font-family:inherit;cursor:pointer}
   /* sections */
   .section{padding-block:52px}
   .section-head{margin-bottom:28px}
-  .section h2{font-size:1.85rem}
+  .section h2,.section-head h1{font-size:1.85rem}
   .section-head p{font-size:.92rem}
   .kicker{font-size:.62rem;letter-spacing:2.4px}
 
@@ -1130,7 +1137,7 @@ button.nav-staff{font-family:inherit;cursor:pointer}
 }
 @media(max-width:360px){
   .hero h1{font-size:1.95rem}
-  .section h2{font-size:1.6rem}
+  .section h2,.section-head h1{font-size:1.6rem}
   .stats{gap:6px}
   .stats>div{padding:10px 6px}
   .stats span{font-size:.6rem}

@@ -90,8 +90,30 @@ document.addEventListener("click", e => {
   }
   if (r === null) return;
   e.preventDefault();
+  /* One page for visitors: Services, Sectors, Plans, Contact (and their parts) are sections of the home page.
+     On the home page the menu scrolls to them; from the other pages it goes to the home page at that section.
+     Their own addresses (/plans/ …) are landing pages for search engines — the page of that address shows only
+     that section, and inside it its parts (/services/#how) stay on the page. */
+  const here = pageOfRoute(currentRoute());
+  if (SECTION_PAGE[r] && SECTION_PAGE[r] !== here) {
+    goHomeAt(r);
+    return;
+  }
   go(r);
 });
+const pageOfRoute = r => !r || r === "home" ? "home" : r.startsWith("quote") ? "quote" : r === "careers" || r.startsWith("careers/") ? "careers" : r === "distributor" ? "distributor" : SECTION_PAGE[r] || "home";
+let pendingScroll = null; // the home-page section to show once the home page is there
+function goHomeAt(r) {
+  const el = pageOfRoute(currentRoute()) === "home" && document.getElementById(r);
+  if (el) {
+    el.scrollIntoView();
+    if (location.hash) history.replaceState(null, "", withSearch("/"));
+    return;
+  }
+  pendingScroll = r;
+  history.pushState(null, "", withSearch("/"));
+  dispatchEvent(new Event("rdg-route"));
+}
 const csrfToken = () => {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
@@ -473,33 +495,42 @@ function useTween(target, ms = 700) {
 }
 
 /* ---------- data ---------- */
-/* Headings of the section pages (/services/, /sectors/, /plans/, /contact/ — see SECTION_PAGE at the top). */
-const PAGE_HEADS = {
-  services: ["Our Services", "Overnight CCTV monitoring services", "Trained observers watch your cameras live, 11 PM – 6 AM, every night of the year — and alert you the moment something is wrong."],
-  sectors: ["Sectors", "Sectors we protect", "Overnight monitoring for shops, jewellery stores, banks, offices, factories, homes and more."],
-  plans: ["Plans & Pricing", "Plans & pricing", null],
-  contact: ["Contact Us", "Contact us", null]
+/* The section pages (/services/, /sectors/, /plans/, /contact/ — see SECTION_PAGE at the top): a slim bar with
+   "Back to home" and where you are; the page's own section follows, and its heading is the page's title (h1). */
+const PAGE_NAMES = {
+  services: "Our Services",
+  sectors: "Sectors We Protect",
+  plans: "Plans & Pricing",
+  contact: "Contact Us"
 };
+// true inside the first section of a section page: its heading is the page title (h1 instead of h2)
+const LeadContext = React.createContext(false);
 function PageHead({
   page
 }) {
-  const [kicker, title, text] = PAGE_HEADS[page];
-  const intro = text || (page === "plans" ? "From ₹" + inr(RATE) + " per camera per month. Choose a plan, see what is included and subscribe online." : "Call " + BIZ.phone + " or send us your details below for a free site assessment.");
-  return /*#__PURE__*/React.createElement("section", {
-    className: "qpage pagehead wrap"
+  return /*#__PURE__*/React.createElement("div", {
+    className: "pagebar wrap"
   }, /*#__PURE__*/React.createElement("div", {
-    className: "container"
+    className: "container pagebar-in"
   }, /*#__PURE__*/React.createElement("a", {
-    href: "#home",
+    href: "/",
     className: "qback"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevL"
-  }), "Back to home"), /*#__PURE__*/React.createElement("div", {
-    className: "qp-head enter"
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "kicker"
-  }, kicker), /*#__PURE__*/React.createElement("h1", null, title), /*#__PURE__*/React.createElement("p", null, intro))));
+  }), "Back to home"), /*#__PURE__*/React.createElement("nav", {
+    className: "crumbs",
+    "aria-label": "You are here"
+  }, /*#__PURE__*/React.createElement("a", {
+    href: "/"
+  }, "Home"), /*#__PURE__*/React.createElement("span", {
+    "aria-hidden": "true"
+  }, "›"), /*#__PURE__*/React.createElement("span", {
+    "aria-current": "page"
+  }, PAGE_NAMES[page]))));
 }
+const lead = el => /*#__PURE__*/React.createElement(LeadContext.Provider, {
+  value: true
+}, el);
 const NAV = [["services", "Services", "eye"], ["promo", "Video", "play"], ["sectors", "Sectors", "building"], ["protection", "Protection", "shield"], ["how", "Process", "list"], ["plans", "Plans", "card"], ["rules", "Rules", "file"], ["careers", "Careers", "user"], ["distributor", "Distributor", "star"], ["contact", "Contact", "phone"]].filter(([id]) => (id !== "promo" || SITE.films.length > 0) && (id !== "sectors" || SITE.sectors.length > 0));
 const CAMS = [{
   label: "CAM 01 · MAIN ENTRANCE",
@@ -1484,11 +1515,12 @@ function SectionHead({
   title,
   children
 }) {
+  const isLead = React.useContext(LeadContext); // the page's own section on /services/, /plans/ …: its title
   return /*#__PURE__*/React.createElement("div", {
     className: "section-head reveal"
   }, /*#__PURE__*/React.createElement("div", {
     className: "kicker"
-  }, kicker), /*#__PURE__*/React.createElement("h2", null, title), children && /*#__PURE__*/React.createElement("p", null, children));
+  }, kicker), /*#__PURE__*/React.createElement(isLead ? "h1" : "h2", null, title), children && /*#__PURE__*/React.createElement("p", null, children));
 }
 
 /* ---------- service illustrations (one per slide) ---------- */
@@ -6725,8 +6757,10 @@ function App() {
   useEffect(() => {
     if (page !== prevPage.current || hash !== prevHash.current) {
       // a part of the page (e.g. #how on the Services page, #promo on home): go to it; else to the top
-      const el = hash && hash !== page && document.getElementById(hash);
-      if (el && (page === "home" || SECTION_PAGE[hash])) el.scrollIntoView();else if (page !== prevPage.current || hash === page || !hash) scrollTo(0, 0);
+      const want = page === "home" && pendingScroll;
+      pendingScroll = null;
+      const el = want ? document.getElementById(want) : hash && hash !== page && document.getElementById(hash);
+      if (el && (want || page === "home" || SECTION_PAGE[hash])) el.scrollIntoView();else if (page !== prevPage.current || hash === page || !hash) scrollTo(0, 0);
       prevPage.current = page;
       prevHash.current = hash;
     }
@@ -6754,18 +6788,18 @@ function App() {
     setPlan: setPlan
   })) : page === "careers" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Careers, null)) : page === "distributor" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Distributor, null)) : page === "services" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
     page: page
-  }), /*#__PURE__*/React.createElement(Services, null), /*#__PURE__*/React.createElement(Protection, null), /*#__PURE__*/React.createElement(Steps, null)) : page === "sectors" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+  }), lead(/*#__PURE__*/React.createElement(Services, null)), /*#__PURE__*/React.createElement(Protection, null), /*#__PURE__*/React.createElement(Steps, null)) : page === "sectors" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
     page: page
-  }), /*#__PURE__*/React.createElement(Sectors, null)) : page === "plans" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+  }), lead(/*#__PURE__*/React.createElement(Sectors, null))) : page === "plans" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
     page: page
-  }), /*#__PURE__*/React.createElement(Plans, {
+  }), lead(/*#__PURE__*/React.createElement(Plans, {
     setPlan: setPlan
-  }), /*#__PURE__*/React.createElement(Rules, null)) : page === "contact" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
+  })), /*#__PURE__*/React.createElement(Rules, null)) : page === "contact" ? /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(PageHead, {
     page: page
-  }), /*#__PURE__*/React.createElement(Contact, {
+  }), lead(/*#__PURE__*/React.createElement(Contact, {
     plan: plan,
     setPlan: setPlan
-  })) : /*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Hero, null), /*#__PURE__*/React.createElement(Trust, null), /*#__PURE__*/React.createElement(Services, null), PROMO.length > 0 && /*#__PURE__*/React.createElement(Promo, {
+  }))) :/*#__PURE__*/React.createElement("main", null, /*#__PURE__*/React.createElement(Hero, null), /*#__PURE__*/React.createElement(Trust, null), /*#__PURE__*/React.createElement(Services, null), PROMO.length > 0 && /*#__PURE__*/React.createElement(Promo, {
     onPlay: setVideo,
     hold: !!video
   }), SECTORS.length > 0 && /*#__PURE__*/React.createElement(Sectors, null), /*#__PURE__*/React.createElement(Protection, null), /*#__PURE__*/React.createElement(Steps, null), /*#__PURE__*/React.createElement(Plans, {
