@@ -15,7 +15,7 @@ Opened with one click from the observer panel; the phone numbers open the phone'
     <div><dt>Phone</dt><dd><a href="tel:{{ s.phone }}">{{ s.phone }}</a></dd></div>
     <div><dt>Emergency contact</dt><dd><a href="tel:{{ s.emergency_contact }}">{{ s.emergency_contact }}</a></dd></div>
     <div><dt>Email</dt><dd>{% if s.email %}<a href="mailto:{{ s.email }}">{{ s.email }}</a>{% else %}—{% endif %}</dd></div>
-    <div class="wide"><dt>Address</dt><dd>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>PIN {{ s.pin_code }} · PO {{ s.post_office }}</dd></div>
+    <div class="wide"><dt>Address</dt><dd>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>{% if s.district %}{{ s.district }} district · {% endif %}PIN {{ s.pin_code }} · PO {{ s.post_office }}</dd></div>
     <div><dt>Police station</dt><dd>{{ s.police_station }}</dd></div>
     <div><dt>Fire station</dt><dd>{{ s.fire_station }}</dd></div>
     <div><dt>Property</dt><dd>{{ s.property_type }}</dd></div>

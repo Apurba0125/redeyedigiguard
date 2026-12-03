@@ -18,13 +18,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import catalog, seo
 from .filepreview import INLINE_EXTS, can_open_private, download_name
 from .models import (
     BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
-    JobApplication, JobOpening, Perk, PoliceStation, Sector, ServiceRule, SiteSettings, Subscription,
+    FireStation, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule, SiteSettings,
+    Subscription,
 )
 from .seo import job_slug
 from .upi import UPI_WAIT_SECONDS
@@ -171,7 +172,9 @@ def build_site_data():
         "upi": s.upi_ready,
         "upiWait": UPI_WAIT_SECONDS,
         "distributor": _distributor_data(),
+        "places": _places_data(),
         "api": {
+            "postOffices": reverse("api-post-offices"),
             "enquiry": reverse("api-enquiry"),
             "subscription": reverse("api-subscription"),
             "apply": reverse("api-apply"),
@@ -208,6 +211,39 @@ def _distributor_data():
         "minEducation": catalog.MIN_EDUCATION,
         "districts": _district_data(),
     }
+
+
+def _places_data():
+    """[{name, police: [...], fire: [...]}] — the District → Police station / Fire station dropdowns of the
+    Subscription and job forms (post offices come by PIN code from api_post_offices: there are thousands)."""
+    out = {d.pk: {"name": d.name, "police": set(), "fire": []} for d in District.objects.filter(is_active=True)}
+    for row in PoliceStation.districts.through.objects.filter(district_id__in=out.keys(),
+                                                               policestation__is_active=True).select_related(
+            "policestation"):
+        out[row.district_id]["police"].add(row.policestation.name)
+    for fs in FireStation.objects.filter(is_active=True, district_id__in=out.keys()).order_by("name"):
+        out[fs.district_id]["fire"].append(fs.name)
+    return [{"name": d["name"], "police": sorted(d["police"]), "fire": d["fire"]} for d in out.values()]
+
+
+@require_GET
+def api_post_offices(request):
+    """The post offices of a PIN code: {ok, pin, district, offices: [names]} (public data, cached a day)."""
+    pin = (request.GET.get("pin") or "").strip()
+    if not re.fullmatch(r"[1-9]\d{5}", pin):
+        return JsonResponse({"ok": False, "offices": [], "district": ""}, status=400)
+    key = "post-offices:" + pin
+    data = cache.get(key)
+    if data is None:
+        rows = list(PostOffice.objects.filter(pin=pin, is_active=True).select_related("district")
+                    .order_by("name"))
+        districts = [r.district.name for r in rows if r.district_id]
+        data = {"ok": True, "pin": pin, "offices": [r.name for r in rows],
+                "district": max(set(districts), key=districts.count) if districts else ""}
+        cache.set(key, data, 24 * 3600)
+    resp = JsonResponse(data)
+    resp["Cache-Control"] = "public, max-age=86400"
+    return resp
 
 
 def _district_data():
@@ -497,7 +533,7 @@ def api_subscription(request):
     today = timezone.localdate()
     site = SiteSettings.load()
     v = {k: _text(p, k, 200) for k in [
-        "name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "pincode", "postOffice",
+        "name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "district", "pincode", "postOffice",
         "police", "fire", "property", "asset", "planKey", "cams", "payType", "payDate", "txn", "utr", "upiRef",
         "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "referral", "exec", "delDate", "delTime",
     ]}
@@ -636,8 +672,9 @@ def api_subscription(request):
     obj = Subscription(
         name=v["name"][:80], phone=v["phone"][:16], email=v["email"][:120],
         emergency_contact=v["emergency"][:16], address_line1=v["addr1"], address_line2=v["addr2"],
-        landmark=v["landmark"][:120], pin_code=v["pincode"], post_office=v["postOffice"][:80],
-        police_station=v["police"][:80], fire_station=v["fire"][:80], property_type=v["property"],
+        landmark=v["landmark"][:120], district=v["district"][:60], pin_code=v["pincode"],
+        post_office=v["postOffice"][:80], police_station=v["police"][:80], fire_station=v["fire"][:80],
+        property_type=v["property"],
         asset_type=("%s (%s)" % (label, ", ".join(r["item"] for r in kit if r["qty"]) or kind))[:200],
         plan=catalog.PLANS[v["planKey"]]["name"], camera_count=cams, kit=kit, gst_percent=gst,
         amount_before_gst=plan_amount, amount=amount,
@@ -667,8 +704,8 @@ def api_apply(request):
         return security.too_many()
     p, files = request.POST, request.FILES
     v = {k: _text(p, k, 200) for k in [
-        "position", "name", "phone", "email", "exp", "expYears", "address", "postOffice", "police", "refName",
-        "refPhone",
+        "position", "name", "phone", "email", "exp", "expYears", "address", "district", "pincode", "postOffice",
+        "police", "refName", "refPhone",
     ]}
     er = {}
     if len(v["name"]) < 2:
@@ -692,6 +729,8 @@ def api_apply(request):
             er["expYears"] = "Enter your years of experience (e.g. 2 or 1.5)."
     if not v["address"]:
         er["address"] = "Enter your address."
+    if v["pincode"] and not re.fullmatch(r"[1-9]\d{5}", v["pincode"]):
+        er["pincode"] = "Enter a valid 6-digit PIN code."
     if not v["postOffice"]:
         er["postOffice"] = "Enter your post office."
     if not v["police"]:
@@ -708,7 +747,8 @@ def api_apply(request):
         return _bad(er)
     obj = JobApplication(
         job=job, position=job.title, name=v["name"][:80], phone=v["phone"][:16], email=v["email"][:120],
-        experience=v["exp"], experience_years=exp_years, address=v["address"], post_office=v["postOffice"][:80],
+        experience=v["exp"], experience_years=exp_years, address=v["address"], district=v["district"][:60],
+        pin_code=v["pincode"][:6], post_office=v["postOffice"][:80],
         police_station=v["police"][:80], reference_name=v["refName"][:80], reference_phone=v["refPhone"][:16],
         no_criminal_record=True, cv_original_name=(cv.name or "")[:200],
     )

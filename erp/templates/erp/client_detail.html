@@ -131,7 +131,7 @@
   <tr><th>Name</th><td>{{ s.name }}</td></tr>
   <tr><th>Phone / emergency</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a> · <a href="tel:{{ s.emergency_contact }}">{{ s.emergency_contact }}</a> <span class="help">(emergency)</span></td></tr>
   <tr><th>Email</th><td>{{ s.email }}</td></tr>
-  <tr><th>Address</th><td>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>PIN {{ s.pin_code }} · PO {{ s.post_office }}</td></tr>
+  <tr><th>Address</th><td>{{ s.address_line1 }}{% if s.address_line2 %}, {{ s.address_line2 }}{% endif %}<br>Landmark: {{ s.landmark }}<br>{% if s.district %}{{ s.district }} district · {% endif %}PIN {{ s.pin_code }} · PO {{ s.post_office }}</td></tr>
   <tr><th>Police station / fire station</th><td>{{ s.police_station }} · {{ s.fire_station }}</td></tr>
   <tr><th>Property type</th><td>{{ s.property_type }}</td></tr>
   <tr><th>Asset type</th><td>{{ s.asset_type }}{% if s.kit_text %}<br><span class="help">Kit: {{ s.kit_text }}</span>{% endif %}</td></tr>

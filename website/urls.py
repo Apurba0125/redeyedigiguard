@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/enquiry/", views.api_enquiry, name="api-enquiry"),
     path("api/subscription/", views.api_subscription, name="api-subscription"),
     path("api/upi-qr/", views.api_upi_qr, name="api-upi-qr"),
+    path("api/post-offices/", views.api_post_offices, name="api-post-offices"),
     path("api/apply/", views.api_apply, name="api-apply"),
     path("api/distributor/", views.api_distributor, name="api-distributor"),
     re_path(r"^%s/(?P<path>.+)$" % private_prefix, views.private_media, name="private-media"),

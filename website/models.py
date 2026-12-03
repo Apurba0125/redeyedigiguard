@@ -394,6 +394,44 @@ class PoliceStation(models.Model):
         return "%s (%s)" % (self.name, self.unit)
 
 
+class PostOffice(models.Model):
+    """India Post office in West Bengal: the Subscription and job forms list the offices of the PIN code typed."""
+
+    KINDS = [("HO", "Head office"), ("SO", "Sub office"), ("BO", "Branch office")]
+    name = models.CharField(max_length=100)
+    pin = models.CharField("PIN code", max_length=6, db_index=True)
+    kind = models.CharField("Type", max_length=2, choices=KINDS, blank=True)
+    district = models.ForeignKey(District, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="post_offices")
+    is_active = models.BooleanField("Show in forms", default=True)
+
+    class Meta:
+        ordering = ["pin", "name"]
+        unique_together = [("name", "pin")]
+        verbose_name = "Post office"
+        verbose_name_plural = "Post offices"
+
+    def __str__(self):
+        return "%s — %s" % (self.name, self.pin)
+
+
+class FireStation(models.Model):
+    """West Bengal Fire & Emergency Services station, offered by district in the Subscription form."""
+
+    name = models.CharField(max_length=100)
+    district = models.ForeignKey(District, on_delete=models.CASCADE, related_name="fire_stations")
+    is_active = models.BooleanField("Show in forms", default=True)
+
+    class Meta:
+        ordering = ["district__order", "district__name", "name"]
+        unique_together = [("name", "district")]
+        verbose_name = "Fire station"
+        verbose_name_plural = "Fire stations"
+
+    def __str__(self):
+        return "%s (%s)" % (self.name, self.district.name)
+
+
 # ---------------------------------------------------------------------------
 # Employees and executive codes
 # ---------------------------------------------------------------------------
@@ -715,6 +753,7 @@ class Subscription(Submission):
     address_line2 = models.CharField(max_length=200, blank=True)
     landmark = models.CharField(max_length=120)
     pin_code = models.CharField("PIN code", max_length=6)
+    district = models.CharField(max_length=60, blank=True)
     post_office = models.CharField(max_length=80)
     police_station = models.CharField(max_length=80)
     fire_station = models.CharField(max_length=80)
@@ -816,6 +855,8 @@ class JobApplication(Submission):
         help_text="Filled in when the applicant is experienced.",
     )
     address = models.CharField(max_length=200)
+    district = models.CharField(max_length=60, blank=True)
+    pin_code = models.CharField("PIN code", max_length=6, blank=True)
     post_office = models.CharField(max_length=80)
     police_station = models.CharField(max_length=80)
     cv = models.FileField("CV", upload_to=cv_path, storage=private_storage, max_length=200)

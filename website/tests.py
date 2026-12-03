@@ -9,6 +9,7 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.contrib.staticfiles import finders
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
@@ -305,9 +306,9 @@ class SubscriptionApiTests(Base):
         today = timezone.localdate()
         self.data = {
             "name": "Amit Roy", "phone": "9876543210", "email": "amit@example.com", "emergency": "9123456780",
-            "addr1": "12 Lake Road", "addr2": "", "landmark": "Near park", "pincode": "700157",
-            "postOffice": "Noapara", "police": "Baguiati", "fire": "Salt Lake", "property": "Retail Shop",
-            "asset": "A", "planKey": "quarterly", "cams": "2", "payType": "UPI",
+            "addr1": "12 Lake Road", "addr2": "", "landmark": "Near park", "district": "North 24 Parganas",
+            "pincode": "700157", "postOffice": "Noapara", "police": "Baguiati", "fire": "Salt Lake",
+            "property": "Retail Shop", "asset": "A", "planKey": "quarterly", "cams": "2", "payType": "UPI",
             "payDate": today.isoformat(), "txn": "TXN12345", "utr": "abc123def456",
             "assetPayType": "Cheque", "assetPayDate": today.isoformat(), "chequeNo": "123456",
             "chequeBank": "State Bank of India",
@@ -417,6 +418,7 @@ class SubscriptionApiTests(Base):
         self.assertEqual(sub.amount, 25650 + 4617)  # + 18% GST
         self.assertEqual(sub.executive, self.emp)
         self.assertEqual(sub.executive_code, "REDG-EMP-ABHIRUP-101")
+        self.assertEqual((sub.district, sub.post_office, sub.fire_station), ("North 24 Parganas", "Noapara", "Salt Lake"))
         self.assertEqual(sub.utr_number, "ABC123DEF456")
         self.assertTrue(sub.payment_proof.url.startswith("/private-media/payment-proofs/"))
         self.assertTrue((PRIVATE / sub.payment_proof.name).is_file())
@@ -638,6 +640,7 @@ class ApplyApiTests(Base):
         self.data = {
             "position": "Telecalling Executive", "name": "Priya Das", "phone": "9876543210",
             "email": "priya@example.com", "exp": "Fresher", "address": "5 Station Road, Barasat",
+            "district": "North 24 Parganas", "pincode": "700124",
             "postOffice": "Barasat", "police": "Barasat", "refName": "", "refPhone": "", "clean": "1",
         }
 
@@ -654,6 +657,8 @@ class ApplyApiTests(Base):
         self.assertEqual(app.job, self.job)
         self.assertEqual(app.cv_original_name, "Priya CV.pdf")
         self.assertTrue(app.no_criminal_record)
+        self.assertEqual((app.district, app.pin_code), ("North 24 Parganas", "700124"))
+        self.assertIn("pincode", self.post(pincode="12").json()["errors"])
         self.assertTrue(app.cv.url.startswith("/private-media/cvs/"))
         self.assertTrue((PRIVATE / app.cv.name).is_file())
 
@@ -1647,3 +1652,55 @@ class GstinTests(TestCase):
             clean_gstin("19ABCDE1234F1ZY")  # wrong check character
         with self.assertRaisesMessage(ValueError, "15-character"):
             clean_gstin("19ABCDE1234F1")
+
+
+# ---------------------------------------------------------------------------
+# West Bengal places: District → police / fire stations, PIN code → post offices
+# ---------------------------------------------------------------------------
+
+class PlacesTests(Base):
+    def setUp(self):
+        from .models import District, FireStation, PoliceStation, PostOffice
+        cache.clear()
+        self.n24 = District.objects.get_or_create(name="North 24 Parganas")[0]
+        kol = District.objects.get_or_create(name="Kolkata")[0]
+        ps = PoliceStation.objects.create(name="Baguiati", unit="Bidhannagar Police Commissionerate")
+        ps.districts.add(self.n24)
+        FireStation.objects.create(name="Salt Lake", district=self.n24)
+        FireStation.objects.create(name="Free School Street", district=kol)
+        FireStation.objects.create(name="Old Closed Station", district=self.n24, is_active=False)
+        PostOffice.objects.create(name="Noapara", pin="700157", kind="BO", district=self.n24)
+        PostOffice.objects.create(name="Kaikhali", pin="700157", kind="SO", district=self.n24)
+        PostOffice.objects.create(name="Hidden", pin="700157", district=self.n24, is_active=False)
+
+    def test_site_data_lists_police_and_fire_stations_by_district(self):
+        cache.clear()
+        places = {d["name"]: d for d in build_site_data()["places"]}
+        self.assertIn("Baguiati", places["North 24 Parganas"]["police"])
+        self.assertEqual(places["North 24 Parganas"]["fire"], ["Salt Lake"])  # inactive ones hidden
+        self.assertEqual(places["Kolkata"]["fire"], ["Free School Street"])
+        self.assertEqual(build_site_data()["api"]["postOffices"], "/api/post-offices/")
+
+    def test_post_offices_of_a_pin(self):
+        r = self.client.get("/api/post-offices/?pin=700157")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"ok": True, "pin": "700157", "offices": ["Kaikhali", "Noapara"],
+                                    "district": "North 24 Parganas"})
+        self.assertIn("max-age", r["Cache-Control"])
+        self.assertEqual(self.client.get("/api/post-offices/?pin=999999").json()["offices"], [])
+        self.assertEqual(self.client.get("/api/post-offices/?pin=12ab").status_code, 400)
+        self.assertEqual(self.client.post("/api/post-offices/?pin=700157").status_code, 405)
+
+    def test_admin_lists_and_edits_places(self):
+        from django.contrib.auth import get_user_model
+        from .models import PostOffice
+        boss = get_user_model().objects.create_superuser("boss-places", "b@example.com", "Strong-pass-77")
+        self.client.force_login(boss)
+        self.assertContains(self.client.get("/admin/website/postoffice/?q=700157"), "Kaikhali")
+        self.assertContains(self.client.get("/admin/website/firestation/"), "Free School Street")
+        self.client.get("/api/post-offices/?pin=700157")  # cached now
+        po = PostOffice.objects.get(name="Kaikhali")
+        r = self.client.post("/admin/website/postoffice/%d/change/" % po.pk, {
+            "name": "Kaikhali Bazar", "pin": "700157", "kind": "SO", "district": self.n24.pk, "is_active": "on"})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("Kaikhali Bazar", self.client.get("/api/post-offices/?pin=700157").json()["offices"])

@@ -46,6 +46,7 @@
       <h2 class="sec-h"><span class="mi">home</span>Address</h2>
       <dl class="kvg">
         <dt>Address</dt><dd>{{ a.address }}</dd>
+        <dt>District</dt><dd>{{ a.district|default:"—" }}{% if a.pin_code %} · PIN {{ a.pin_code }}{% endif %}</dd>
         <dt>Post office</dt><dd>{{ a.post_office }}</dd>
         <dt>Police station</dt><dd>{{ a.police_station }}</dd>
       </dl>

@@ -16,7 +16,8 @@ from .models import POLICE_VERIFICATION_CHOICES, YES_NO_CHOICES
 from .validators import check_upload, clean_aadhaar, clean_pan, clean_passport, clean_voter, valid_wb_pin
 from .models import (
     BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
-    JobApplication, JobOpening, Perk, PoliceStation, Sector, ServiceRule, SiteSettings, Subscription,
+    FireStation, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule, SiteSettings,
+    Subscription,
 )
 from .security import csv_writer
 
@@ -514,7 +515,7 @@ class SubscriptionAdmin(SubmissionAdmin):
     fieldsets = [
         ("Status", {"fields": ["status", "admin_notes", "created_at"]}),
         ("Customer", {"fields": ["name", "phone", "email", "emergency_contact"]}),
-        ("Property address", {"fields": ["address_line1", "address_line2", "landmark", "pin_code", "post_office",
+        ("Property address", {"fields": ["address_line1", "address_line2", "landmark", "district", "pin_code", "post_office",
                                          "police_station", "fire_station", "property_type"]}),
         ("Equipment & plan", {"fields": ["asset_type", "kit_col", "plan", "camera_count", "gst_col", "amount",
                                          "total"]}),
@@ -570,7 +571,7 @@ class JobApplicationAdmin(SubmissionAdmin):
         ("Status", {"fields": ["status", "admin_notes", "created_at"]}),
         ("Applicant", {"fields": ["position", "job", "name", "phone", "email", "experience", "experience_years",
                                   "cv_link"]}),
-        ("Address", {"fields": ["address", "post_office", "police_station"]}),
+        ("Address", {"fields": ["address", "district", "pin_code", "post_office", "police_station"]}),
         ("Reference (optional)", {"fields": ["reference_name", "reference_phone"]}),
         ("Declaration", {"fields": ["no_criminal_record"]}),
     ]
@@ -751,3 +752,30 @@ class PoliceStationAdmin(admin.ModelAdmin):
     @admin.display(description="District(s)")
     def district_names(self, obj):
         return ", ".join(d.name for d in obj.districts.all())
+
+
+@admin.register(PostOffice)
+class PostOfficeAdmin(admin.ModelAdmin):
+    """India Post offices of West Bengal: the forms list the offices of the PIN code the visitor types."""
+    list_display = ["name", "pin", "kind", "district", "is_active"]
+    list_editable = ["is_active"]
+    list_filter = ["is_active", "kind", "district"]
+    search_fields = ["name", "pin", "district__name"]
+    list_select_related = ["district"]
+    list_per_page = 100
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        from django.core.cache import cache
+        cache.delete("post-offices:" + obj.pin)  # the form sees the change at once
+
+
+@admin.register(FireStation)
+class FireStationAdmin(admin.ModelAdmin):
+    """Fire stations offered by district in the Subscription form."""
+    list_display = ["name", "district", "is_active"]
+    list_editable = ["is_active"]
+    list_filter = ["is_active", "district"]
+    search_fields = ["name", "district__name"]
+    list_select_related = ["district"]
+    list_per_page = 100

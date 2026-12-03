@@ -4009,6 +4009,158 @@ function Field({
     className: "errmsg"
   }, error));
 }
+/* West Bengal places for the Subscription and job forms: District → police / fire stations (SITE.places),
+   PIN code → post offices (fetched, there are thousands). Every list ends with "Not in the list — type it",
+   and a field without a list is a plain text box, so nobody is ever stuck. */
+const PLACES = SITE.places || [];
+const placeOf = name => PLACES.find(d => d.name === name);
+const PLACE_OTHER = "__other__";
+const _poCache = {};
+function usePostOffices(pin) {
+  const ok = /^[1-9]\d{5}$/.test(pin || "");
+  const [res, setRes] = useState(ok ? _poCache[pin] || null : null);
+  useEffect(() => {
+    if (!ok) {
+      setRes(null);
+      return undefined;
+    }
+    if (_poCache[pin]) {
+      setRes(_poCache[pin]);
+      return undefined;
+    }
+    let live = true;
+    setRes(null);
+    fetch(SITE.api.postOffices + "?pin=" + pin, {
+      credentials: "same-origin"
+    }).then(r => r.ok ? r.json() : null).then(j => {
+      const v = j && j.ok ? j : {
+        offices: [],
+        district: ""
+      };
+      _poCache[pin] = v;
+      if (live) setRes(v);
+    }).catch(() => {
+      if (live) setRes({
+        offices: [],
+        district: ""
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [pin]);
+  return res;
+}
+function PickOrType({
+  id,
+  name,
+  label,
+  icon,
+  value,
+  options,
+  onChange,
+  error,
+  placeholder,
+  typeHint,
+  otherText,
+  full
+}) {
+  const h = React.createElement;
+  const listed = !!(options && options.length);
+  const [typing, setTyping] = useState(listed && !!value && !options.includes(value));
+  const key = listed ? options.join("|") : "";
+  useEffect(() => {
+    // a new list (another district / PIN): keep "type it" only if the typed name is not in it
+    if (!listed) setTyping(false);else if (value && !options.includes(value)) setTyping(true);else if (value) setTyping(false);
+  }, [key]);
+  if (!listed) return h(Field, {
+    id,
+    label,
+    icon,
+    full,
+    error
+  }, h("input", {
+    id,
+    name,
+    type: "text",
+    value,
+    maxLength: 80,
+    placeholder: typeHint || placeholder,
+    onChange: e => onChange(e.target.value),
+    "aria-invalid": !!error
+  }));
+  return h(React.Fragment, null, h(Field, {
+    id,
+    label,
+    icon,
+    full,
+    error: typing ? undefined : error
+  }, h("select", {
+    id,
+    name: typing ? undefined : name,
+    value: typing ? PLACE_OTHER : options.includes(value) ? value : "",
+    onChange: e => {
+      if (e.target.value === PLACE_OTHER) {
+        setTyping(true);
+        onChange("");
+      } else {
+        setTyping(false);
+        onChange(e.target.value);
+      }
+    },
+    "aria-invalid": !!error && !typing
+  }, h("option", {
+    value: "",
+    disabled: true
+  }, placeholder), options.map(o => h("option", {
+    key: o,
+    value: o
+  }, o)), h("option", {
+    value: PLACE_OTHER
+  }, otherText || "Not in the list — type it"))), typing && h(Field, {
+    id: id + "-type",
+    label: label.replace(/ \*$/, "") + " (type it) *",
+    icon,
+    full,
+    error
+  }, h("input", {
+    id: id + "-type",
+    name,
+    type: "text",
+    value,
+    maxLength: 80,
+    autoFocus: true,
+    placeholder: typeHint || "Type the name",
+    onChange: e => onChange(e.target.value),
+    "aria-invalid": !!error
+  })));
+}
+/* The PIN code's post offices: picks the district (if empty) and the office (if there is only one). */
+function usePlaceAutoFill(f, setF) {
+  const po = usePostOffices(f.pincode);
+  useEffect(() => {
+    if (!po) return;
+    setF(p => {
+      const n = {
+        ...p
+      };
+      if (!p.district && po.district) n.district = po.district;
+      if (!p.postOffice && po.offices.length === 1) n.postOffice = po.offices[0];
+      return n;
+    });
+  }, [po]);
+  return po;
+}
+/* Choosing another district: police / fire stations that are not in its list are cleared. */
+const pickDistrict = (setF, v) => setF(p => {
+  const d = placeOf(v);
+  return {
+    ...p,
+    district: v,
+    police: d && p.police && !d.police.includes(p.police) ? "" : p.police,
+    fire: d && p.fire && !d.fire.includes(p.fire) ? "" : p.fire
+  };
+});
 function QuoteForm({
   plan,
   setPlan,
@@ -4477,6 +4629,8 @@ function ApplyForm({
     exp: "",
     expYears: "",
     address: "",
+    district: "",
+    pincode: "",
     postOffice: "",
     police: "",
     refName: "",
@@ -4510,6 +4664,8 @@ function ApplyForm({
     [k]: v
   }));
   const up = k => e => set(k, e.target.type === "checkbox" ? e.target.checked : e.target.value);
+  const po = usePlaceAutoFill(f, setF);
+  const place = placeOf(f.district);
   /* phone: keep only digits, spaces and a leading + while typing */
   const upTel = k => e => set(k, e.target.value.replace(/[^\d+\s]/g, "").replace(/(?!^)\+/g, ""));
   const digits = v => v.replace(/\D/g, "");
@@ -4528,6 +4684,8 @@ function ApplyForm({
       if (!f.expYears || !(y > 0) || y > 60) er.expYears = "Enter your years of experience (e.g. 2 or 1.5).";
     }
     if (!f.address.trim()) er.address = "Enter your address.";
+    if (!f.district.trim()) er.district = "Choose your district.";
+    if (f.pincode && !/^[1-9]\d{5}$/.test(f.pincode)) er.pincode = "Enter a valid 6-digit PIN code.";
     if (!f.postOffice.trim()) er.postOffice = "Enter your post office.";
     if (!f.police.trim()) er.police = "Enter your police station.";
     if (f.refPhone.trim() && (rp.length < 10 || rp.length > 13)) er.refPhone = "Enter a valid phone number, or leave it blank.";
@@ -4561,6 +4719,8 @@ function ApplyForm({
       exp: f.exp,
       expYears: f.exp === "Experienced" ? f.expYears : "",
       address: f.address.trim(),
+      district: f.district.trim(),
+      pincode: f.pincode,
       postOffice: f.postOffice.trim(),
       police: f.police.trim(),
       refName: f.refName.trim(),
@@ -4676,14 +4836,47 @@ function ApplyForm({
     autoComplete: "street-address",
     maxLength: 200,
     placeholder: "House / flat, street, area, city"
-  }, true), input("postOffice", "Post office *", "send", {
+  }, true), h(PickOrType, {
+    id: "ap-district",
+    name: "district",
+    label: "District *",
+    icon: "map",
+    value: f.district,
+    options: PLACES.map(d => d.name),
+    onChange: v => pickDistrict(setF, v),
+    error: errors.district,
+    placeholder: "Select your district",
+    otherText: "Outside West Bengal / not listed — type it",
+    typeHint: "Your district"
+  }), input("pincode", "PIN code", "map", {
     type: "text",
-    maxLength: 80,
-    placeholder: "Your post office"
-  }), input("police", "Police station *", "shield", {
-    type: "text",
-    maxLength: 80,
-    placeholder: "Your police station"
+    inputMode: "numeric",
+    autoComplete: "postal-code",
+    maxLength: 6,
+    placeholder: "6-digit PIN code (lists your post offices)",
+    onChange: e => set("pincode", e.target.value.replace(/\D/g, "").slice(0, 6))
+  }), h(PickOrType, {
+    id: "ap-postOffice",
+    name: "postOffice",
+    label: "Post office *",
+    icon: "send",
+    value: f.postOffice,
+    options: po ? po.offices : [],
+    onChange: v => set("postOffice", v),
+    error: errors.postOffice,
+    placeholder: "Select your post office",
+    typeHint: /^[1-9]\d{5}$/.test(f.pincode) ? po ? "Your post office" : "Finding the post offices…" : "Type it, or enter the PIN code above"
+  }), h(PickOrType, {
+    id: "ap-police",
+    name: "police",
+    label: "Police station *",
+    icon: "shield",
+    value: f.police,
+    options: place ? place.police : [],
+    onChange: v => set("police", v),
+    error: errors.police,
+    placeholder: "Select your police station",
+    typeHint: f.district ? "Your police station" : "Choose the district first, or type it"
   }), h(Field, {
     id: "ap-cv",
     label: "Upload CV *",
@@ -6583,7 +6776,7 @@ const DIST_CODES = SITE.distributors || [];
 const REFERRALS = [["fme", "Field Marketing Executive", "user"], ["distributor", "Distributor", "star"], ["online", "No one — I applied online", "eye"]];
 const SUB_STEPS = [["details", "Your details", "user"], ["pay", "Subscription payment", "card"], ["asset", "Asset cost payment", "camera"], ["delivery", "Delivery", "send"], ["referral", "Executive code", "star"]];
 const STEP_FIELDS = {
-  details: ["name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "pincode", "postOffice", "police", "fire", "property", "asset"],
+  details: ["name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "district", "pincode", "postOffice", "police", "fire", "property", "asset"],
   pay: ["planKey", "cams", "payType", "payDate", "txn", "utr", "file", "paidUpi", "upiRef"],
   asset: ["kit", "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "assetFile"],
   delivery: ["delDate", "delTime"],
@@ -6854,6 +7047,7 @@ function NewClientForm({
     addr1: "",
     addr2: "",
     landmark: "",
+    district: "",
     pincode: "",
     postOffice: "",
     police: "",
@@ -6891,6 +7085,8 @@ function NewClientForm({
     [k]: v
   }));
   const up = k => e => set(k, e.target.value);
+  const po = usePlaceAutoFill(f, setF);
+  const place = placeOf(f.district);
   const upTel = k => e => set(k, e.target.value.replace(/[^\d+\s]/g, "").replace(/(?!^)\+/g, ""));
   const digits = v => v.replace(/\D/g, "");
   const online = !UPI_ON && (f.payType === "UPI" || f.payType === "Bank Transfer");
@@ -6951,6 +7147,7 @@ function NewClientForm({
       if (em.length < 10 || em.length > 13) er.emergency = "Enter a valid emergency number with at least 10 digits.";else if (em.slice(-10) === ph.slice(-10)) er.emergency = "Use a different number from your own phone.";
       if (!f.addr1.trim()) er.addr1 = "Enter address line 1.";
       if (!f.landmark.trim()) er.landmark = "Enter a nearby landmark.";
+      if (!f.district.trim()) er.district = "Choose your district.";
       if (!/^[1-9]\d{5}$/.test(f.pincode)) er.pincode = "Enter a valid 6-digit PIN code.";
       if (!f.postOffice.trim()) er.postOffice = "Enter your post office.";
       if (!f.police.trim()) er.police = "Enter your nearest police station.";
@@ -7038,6 +7235,7 @@ function NewClientForm({
       addr1: f.addr1.trim(),
       addr2: f.addr2.trim(),
       landmark: f.landmark.trim(),
+      district: f.district.trim(),
       pincode: f.pincode,
       postOffice: f.postOffice.trim(),
       police: f.police.trim(),
@@ -7211,21 +7409,57 @@ function NewClientForm({
   }, true), input("landmark", "Landmark *", "map", {
     maxLength: 100,
     placeholder: "Near a known place"
+  }), h(PickOrType, {
+    id: "sub-district",
+    name: "district",
+    label: "District *",
+    icon: "map",
+    value: f.district,
+    options: PLACES.map(d => d.name),
+    onChange: v => pickDistrict(setF, v),
+    error: errors.district,
+    placeholder: "Select your district",
+    otherText: "Outside West Bengal / not listed — type it",
+    typeHint: "Your district"
   }), input("pincode", "PIN code *", "map", {
     inputMode: "numeric",
     autoComplete: "postal-code",
     maxLength: 6,
     placeholder: "6-digit PIN code",
     onChange: e => set("pincode", digits(e.target.value).slice(0, 6))
-  }), input("postOffice", "Post office *", "mail", {
-    maxLength: 80,
-    placeholder: "Your post office"
-  }), input("police", "Police station *", "shield", {
-    maxLength: 80,
-    placeholder: "Nearest police station"
-  }), input("fire", "Fire station *", "zap", {
-    maxLength: 80,
-    placeholder: "Nearest fire station"
+  }), h(PickOrType, {
+    id: "sub-postOffice",
+    name: "postOffice",
+    label: "Post office *",
+    icon: "mail",
+    value: f.postOffice,
+    options: po ? po.offices : [],
+    onChange: v => set("postOffice", v),
+    error: errors.postOffice,
+    placeholder: "Select your post office",
+    typeHint: /^[1-9]\d{5}$/.test(f.pincode) ? po ? "Your post office" : "Finding the post offices…" : "Enter the PIN code first, or type it"
+  }), h(PickOrType, {
+    id: "sub-police",
+    name: "police",
+    label: "Police station *",
+    icon: "shield",
+    value: f.police,
+    options: place ? place.police : [],
+    onChange: v => set("police", v),
+    error: errors.police,
+    placeholder: "Select the nearest police station",
+    typeHint: f.district ? "Nearest police station" : "Choose the district first, or type it"
+  }), h(PickOrType, {
+    id: "sub-fire",
+    name: "fire",
+    label: "Fire station *",
+    icon: "zap",
+    value: f.fire,
+    options: place ? place.fire : [],
+    onChange: v => set("fire", v),
+    error: errors.fire,
+    placeholder: "Select the nearest fire station",
+    typeHint: f.district ? "Nearest fire station" : "Choose the district first, or type it"
   }), select("property", "Type of property *", "building", PROPERTY_TYPES, "Select property type")),
   /* 2 — subscription payment */
   pane(1, group("card", "Subscription payment"), h(Field, {
