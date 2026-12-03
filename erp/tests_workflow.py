@@ -59,13 +59,27 @@ class WorkflowBase(Base):
                 "pincode": "700073", "postOffice": "Bowbazar", "police": "Bowbazar", "fire": "Central",
                 "property": "Jewellery / Electronics / Mobile Shop", "asset": "A", "planKey": "quarterly",
                 "cams": str(cams), "payType": "UPI", "payDate": today.isoformat(), "txn": "TXN12345",
-                "utr": "abc123def456", "assetPayType": "Bank Transfer", "assetPayDate": today.isoformat(),
-                "assetTxn": "ATXN9999", "assetUtr": "zz9988776655", "exec": exec_code or self.fme.code,
+                "utr": "abc123def456", "assetPayType": "Cheque", "assetPayDate": today.isoformat(),
+                "chequeNo": "123456", "chequeBank": "State Bank of India",
+                "referral": "online" if exec_code == catalog.NO_EXECUTIVE else "fme",
+                "exec": exec_code or self.fme.code,
                 "delDate": (today + datetime.timedelta(days=15)).isoformat(), "delTime": catalog.DELIVERY_SLOTS[0],
                 "file": png(), "assetFile": SimpleUploadedFile("receipt.pdf", PDF, content_type="application/pdf")}
         r = Client().post("/api/subscription/", data)
         self.assertEqual(r.status_code, 200, r.content)
         return ClientJob.objects.get(subscription_id=r.json()["id"])
+
+    def client_login(self, mobile, password="Sunrise-Shop-91"):
+        """A client who has set their own portal password (through the emailed link)."""
+        from .client_portal import ensure_account
+        from .models import ClientAccount
+        acc = ensure_account(mobile)
+        acc.user.set_password(password)
+        acc.user.save()
+        ClientAccount.objects.filter(pk=acc.pk).update(must_change_password=False)
+        c = Client()
+        c.post(reverse("client_login"), {"mobile": mobile, "password": password})
+        return c
 
     def quick_job(self, cams):
         """A client already at 'photos uploaded' (for the observer rules)."""
@@ -93,7 +107,7 @@ class WorkflowTests(WorkflowBase):
         self.assertTrue(any("New client: Sen & Sons Jewellers" in n and "4 camera" in n for n in self.notes(self.acc)))
         acc = self.login(self.acc)
         page = acc.get(reverse("erp:client_detail", args=[job.pk])).content.decode()
-        for text in ("12 College Street", "Near Medical College", "700073", "ABC123DEF456", "ZZ9988776655",
+        for text in ("12 College Street", "Near Medical College", "700073", "ABC123DEF456", "State Bank of India",
                      "Open payment proof", "Open asset payment proof", "Approve payment", "Bowbazar"):
             self.assertIn(text, page, text)
         self.assertEqual(acc.get(reverse("erp:client_file", args=[job.pk, "payment"])).status_code, 200)

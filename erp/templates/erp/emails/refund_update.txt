@@ -1,0 +1,10 @@
+{% autoescape off %}Dear {% if name %}{{ name }}{% else %}{{ req.name }}{% endif %},
+{% for line in lines %}
+{{ line }}{% endfor %}
+
+{{ label|default:'Refund request' }} #{{ req.pk }} - Subscription #{{ req.subscription_id }} - mobile {{ req.mobile }}
+
+Accounts
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

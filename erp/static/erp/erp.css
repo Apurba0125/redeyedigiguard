@@ -502,11 +502,27 @@ td.num input{max-width:120px;text-align:right;margin-left:auto}
 .shift-timer.late{background:var(--warn-bg);color:var(--warn)}
 .shift-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 6px}
 .shot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin:0;
-  min-height:170px;padding:16px;border:2px dashed var(--line-2);border-radius:var(--r);background:#fafbfe;text-align:center;cursor:pointer;overflow:hidden}
-.shot .mi{font-size:34px;color:var(--primary)}.shot small{color:var(--muted);font-weight:500}
-.shot input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  min-height:200px;padding:16px;border:2px dashed var(--line-2);border-radius:var(--r);background:#fafbfe;text-align:center;overflow:hidden}
+.shot>.mi{font-size:34px;color:var(--primary)}.shot small{color:var(--muted);font-weight:500;max-width:320px}
+.shot input[type=file]{display:none}
 .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .shot.has{border-style:solid;border-color:var(--ok)}
+.shot.has>.mi,.shot.has>b,.shot.has>small{visibility:hidden}
+.shot.drop{border-color:var(--primary);background:#eef4ff}
+.shot:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.shot-btns{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+.shot.has .shot-btns{position:absolute;left:8px;right:8px;bottom:8px;margin:0}
+.shot.has .shot-btns .btn{box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.shot.has .shot-btns .btn.ghost{background:#fff}
+.cam-dlg{width:min(720px,96vw);padding:0;border:0;border-radius:var(--r);overflow:hidden}
+.cam-dlg::backdrop{background:rgba(6,16,33,.7)}
+.cam-top,.cam-bottom{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.cam-top b{flex:1}.cam-top select{width:auto;max-width:45%;min-height:38px}
+.cam-bottom{justify-content:flex-end;border-top:1px solid var(--line)}
+.cam-view{position:relative;background:#000;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+.cam-view video{width:100%;height:100%;object-fit:contain}
+.cam-view video.mirror{transform:scaleX(-1)}
+.cam-msg{position:absolute;inset:auto 16px 16px;margin:0;padding:10px 12px;border-radius:10px;background:#fff;color:#7a1d1d;font-weight:600}
 .shift-status{margin-top:10px}
 .shift-hours{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:10px}
 .hour{border:1px solid var(--line);border-radius:12px;padding:9px;background:#fff;min-height:96px;font-size:12px}

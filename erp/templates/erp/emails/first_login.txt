@@ -1,0 +1,15 @@
+{% autoescape off %}Dear {{ name }},
+
+{% if staff %}Your login to the RedEye Digi Guard staff portal is ready.{% else %}Your cameras are live and watched by our CCTV Observer. Your login to the RedEye client portal is ready.{% endif %}
+
+User ID: {{ mobile }} (your mobile number)
+Password: {{ password }}
+Log in: {{ link }}
+
+At your first login you must choose your own password. Do not share it with anyone - RedEye staff will never ask for it.
+If you did not expect this email, please call {{ cfg.contact_phone }}.
+
+{% if staff %}HR Team{% else %}Customer Care{% endif %}
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

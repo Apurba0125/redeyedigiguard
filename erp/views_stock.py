@@ -19,6 +19,7 @@ from website.models import SiteSettings
 from . import access, stock as S
 from .models import KIT_TYPES, KitPart, StockItem, StockMovement, Vendor
 from .views import _ctx
+from website.security import csv_writer
 
 MANUAL_KINDS = [(k, l) for k, l in StockMovement.KINDS if k not in (StockMovement.OPENING, StockMovement.USED)]
 
@@ -177,7 +178,7 @@ def stock_history(request):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="stock-history-%s.csv"' % timezone.localdate()
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Date & time", "Item", "What happened", "Change", "Stock after", "Client", "Vendor",
                     "Bill / challan", "Note", "By"])
         for m in qs.iterator():

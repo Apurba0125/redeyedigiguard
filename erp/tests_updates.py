@@ -223,5 +223,5 @@ class KitAndIncentiveTests(WorkflowBase):
     def test_new_salary_sheets_pay_250_per_client(self):
         self.assertEqual(SalarySheet._meta.get_field("incentive_rate").default, 250)
         page = self.login(self.hr).get(reverse("erp:salary_list")).content.decode()
-        self.assertIn("get ₹250 per client", page)
+        self.assertIn("₹250 per successful client", page)
         self.assertNotIn("₹500", page)

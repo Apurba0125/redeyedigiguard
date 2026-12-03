@@ -1,0 +1,79 @@
+{% extends "erp/base.html" %}
+{% load erp_hr %}
+{% block title %}Distributor application #{{ app.pk }} · {{ app.name }}{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:distributor_applications' %}">Distributor applications</a><span class="mi">chevron_right</span>#{{ app.pk }}</nav>
+<h1>{{ app.name }} <span class="kind tone-{{ tone|get_item:app.status|default:'slate' }}" style="white-space:normal;vertical-align:4px">{{ app.get_status_display }}</span></h1>
+<p class="sub">Application #{{ app.pk }} · received {{ app.created_at|date:"d M Y, h:i A" }}{% if app.handled_at %} · last step {{ app.handled_at|date:"d M Y, h:i A" }}{% if app.handled_by %} by {{ app.handled_by.get_full_name|default:app.handled_by.get_username }}{% endif %}{% endif %}</p>
+
+{% if distributor %}
+<div class="msg success"><span class="mi">handshake</span><div>Approved — distributor code <b>{{ distributor.code }}</b>. <a href="{% url 'erp:distributor_detail' distributor.pk %}">Open the distributor</a> to add the bank account for commission.</div></div>
+{% endif %}
+{% if app.status == "interview" and app.interview_at %}
+<div class="msg info"><span class="mi">event</span><div>Interview on <b>{{ app.interview_at|date:"l, d M Y, h:i A" }}</b>.</div></div>
+{% endif %}
+{% if app.decision_note %}<div class="card"><b>Note:</b> {{ app.decision_note }}</div>{% endif %}
+
+{% if open %}
+<div class="card" style="border-color:var(--primary)">
+  <h2 style="margin-top:0">Next step</h2>
+  <p class="help">{{ same }} active distributor{{ same|pluralize }} already in <b>{{ app.territory }}</b> (at most {{ limit }} per police station).{% if same >= limit %} <b style="color:var(--bad)">This police station is full — approving is blocked.</b>{% endif %}</p>
+  <div class="two-col">
+    <div>
+      {% if app.status == "new" %}
+      <form method="post" style="margin-bottom:14px">{% csrf_token %}<input type="hidden" name="action" value="shortlist">
+        <label for="d-sl-note">Note (optional, internal)</label><input id="d-sl-note" type="text" name="note" maxlength="300">
+        <button class="btn ghost" type="submit" style="margin-top:8px"><span class="mi">playlist_add_check</span>Shortlist</button>
+      </form>
+      {% endif %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="interview">
+        <label for="d-at">Interview date and time</label><input id="d-at" type="datetime-local" name="at" min="{{ min_at }}"{% if app.interview_at %} value="{{ app.interview_at|date:'Y-m-d\TH:i' }}"{% endif %} required>
+        <label for="d-iv-note" style="margin-top:8px">Message to the applicant (optional — added to the email)</label><input id="d-iv-note" type="text" name="note" maxlength="300">
+        <button class="btn ghost" type="submit" style="margin-top:8px"><span class="mi">event</span>{% if app.status == "interview" %}Change the interview{% else %}Set the interview — email the applicant{% endif %}</button>
+      </form>
+    </div>
+    <div>
+      <form method="post" style="margin-bottom:14px">{% csrf_token %}<input type="hidden" name="action" value="approve">
+        <label for="d-ap-note">Note (optional)</label><input id="d-ap-note" type="text" name="note" maxlength="300">
+        <button class="btn" type="submit" style="margin-top:8px"{% if same >= limit %} disabled{% endif %} onclick="return confirm('Approve {{ app.name|escapejs }} as a distributor? A code is made and emailed, and it appears in the Subscription form.')"><span class="mi">handshake</span>Approve — make the distributor code</button>
+      </form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject">
+        <label for="d-rj-note">Reason * (emailed to the applicant)</label><input id="d-rj-note" type="text" name="note" maxlength="300" required placeholder="e.g. The territory already has a distributor">
+        <button class="btn ghost" type="submit" style="margin-top:8px;color:var(--bad)" onclick="return confirm('Mark this application as not selected? The applicant is emailed.')"><span class="mi">block</span>Not selected</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2 style="margin-top:0">Applicant</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Name</th><td>{{ app.name }} (age {{ app.age }})</td></tr>
+      <tr><th>Mobile</th><td><a href="tel:{{ app.mobile }}">{{ app.mobile }}</a></td></tr>
+      <tr><th>WhatsApp</th><td>{{ app.whatsapp }}</td></tr>
+      <tr><th>Email</th><td><a href="mailto:{{ app.email }}">{{ app.email }}</a></td></tr>
+      <tr><th>Address</th><td>{{ app.address }}{% if app.pin_code %} — {{ app.pin_code }}{% endif %}</td></tr>
+      <tr><th>Education</th><td>{{ app.get_education_display }}</td></tr>
+      <tr><th>Occupation</th><td>{{ app.occupation }}</td></tr>
+      <tr><th>Experience</th><td>{% if app.has_experience %}{{ app.experience|linebreaksbr|default:"Yes" }}{% else %}No previous sales experience{% endif %}</td></tr>
+      {% if app.intro %}<tr><th>About</th><td>{{ app.intro|linebreaksbr }}</td></tr>{% endif %}
+      <tr><th>Agrees to</th><td>{% if app.consent_interview %}Interview &amp; training{% endif %}{% if app.consent_interview and app.consent_target %} · {% endif %}{% if app.consent_target %}Monthly target{% endif %}</td></tr>
+    </table></div>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Territory &amp; files</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Police station</th><td>{{ app.territory }}{% if not app.police_station_listed %} <span class="help">(typed — not in our list)</span>{% endif %}</td></tr>
+      <tr><th>District</th><td>{{ app.district|default:"—" }}</td></tr>
+      <tr><th>Area</th><td>{{ app.area }}</td></tr>
+      <tr><th>Photo</th><td>{% if app.photo %}<a href="{% url 'erp:distributor_app_file' app.pk 'photo' %}" target="_blank" rel="noopener">Open</a> · <a href="{% url 'erp:distributor_app_file' app.pk 'photo' %}?download=1">Download</a>{% else %}—{% endif %}</td></tr>
+      <tr><th>CV</th><td>{% if app.cv %}<a href="{% url 'erp:distributor_app_file' app.pk 'cv' %}" target="_blank" rel="noopener">Open</a> · <a href="{% url 'erp:distributor_app_file' app.pk 'cv' %}?download=1">Download</a>{% if app.cv_original_name %} <span class="help">{{ app.cv_original_name }}</span>{% endif %}{% else %}—{% endif %}</td></tr>
+    </table></div>
+  </section>
+</div>
+<a class="btn ghost" href="{% url 'erp:distributor_applications' %}">‹ All applications</a>
+{% endblock %}

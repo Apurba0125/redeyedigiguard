@@ -33,10 +33,7 @@ class LiveBase(WorkflowBase):
     def client_portal(self):
         job = self.quick_job(4)
         workflow.onboard(job.pk, self.mgr.user)  # LIVE
-        c = Client()
-        c.post(reverse("client_login"), {"mobile": "9876500000", "password": "First-Pass-2026"})
-        c.post(reverse("client_password"), {"password1": "Sunrise-Shop-91", "password2": "Sunrise-Shop-91"})
-        return c, job
+        return self.client_login("9876500000"), job
 
     def media(self, action, path, secret, secret_param="test-live-secret"):
         body = json.dumps({"action": action, "path": path, "password": secret, "protocol": "hls", "user": "viewer"})
@@ -202,10 +199,9 @@ class LiveWatchTests(LiveBase):
             self.assertEqual(c2.get(reverse("client_live_status")).json()["state"], "closed")
 
     def test_no_live_subscription_and_staff_check(self):
-        self.submit_form(cams=2)  # payment still being checked: no live view yet
-        c = Client()
-        c.post(reverse("client_login"), {"mobile": "9876543210", "password": "First-Pass-2026"})
-        c.post(reverse("client_password"), {"password1": "Sunrise-Shop-91", "password2": "Sunrise-Shop-91"})
+        job = self.submit_form(cams=2)
+        workflow.approve_payment(job.pk, self.acc.user)  # payment approved, cameras not live yet: no live view
+        c = self.client_login("9876543210")
         with now(NIGHT, 23, 0):
             sess = LV.start(self.sys.user)
             st = c.get(reverse("client_live_status")).json()

@@ -57,6 +57,14 @@
       </dl>
     </section>
     <section class="card">
+      <h2 class="sec-h"><span class="mi">account_balance_wallet</span>Payroll</h2>
+      <dl class="kvg">
+        <dt>Paid by</dt><dd>{% if e.on_vendor_payroll %}<b>Vendor manpower</b>{% else %}Company — direct payroll{% endif %}</dd>
+        {% if e.on_vendor_payroll %}<dt>Vendor</dt><dd>{% if e.vendor %}{% if "manage_vendors" in caps %}<a href="{% url 'erp:vendor_edit' e.vendor.pk %}">{{ e.vendor.name }}</a>{% else %}{{ e.vendor.name }}{% endif %}{% else %}—{% endif %}</dd>
+        <dt>Salary sheet</dt><dd>Not on the company sheet — the vendor pays</dd>{% endif %}
+      </dl>
+    </section>
+    <section class="card">
       <h2 class="sec-h"><span class="mi">school</span>Education &amp; experience</h2>
       <dl class="kvg">
         <dt>Previous experience</dt><dd>{{ e.get_has_experience_display|default:"—" }}</dd>

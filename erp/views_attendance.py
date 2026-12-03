@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from . import access, attendance as AT
 from .models import Attendance, AttendanceRule, Role, StaffMember, WorkLocation
 from .views import _ctx
+from website.security import client_ip, csv_writer
 
 
 def sees_all(user):
@@ -32,7 +33,7 @@ def attendance(request):
         try:
             if post.get("do") == "in":
                 rec = AT.check_in(member, post.get("lat"), post.get("lng"), post.get("accuracy"),
-                                  ip=request.META.get("REMOTE_ADDR") or None)
+                                  ip=client_ip(request))
                 messages.success(request, "Checked in at %s%s. Your work pages are open." % (
                     timezone.localtime(rec.check_in_at).strftime("%I:%M %p").lstrip("0"),
                     (" — %d min late" % rec.late_minutes) if rec.late_minutes else ""))
@@ -97,7 +98,7 @@ def attendance_all(request):
             resp = HttpResponse(content_type="text/csv; charset=utf-8")
             resp["Content-Disposition"] = 'attachment; filename="attendance-%s.csv"' % month.strftime("%Y-%m")
             resp.write("﻿")
-            w = csv.writer(resp)
+            w = csv_writer(resp)
             w.writerow(["Month", "Code", "Name", "Role", "Duty hours", "Days present", "Late days", "No check-out",
                         "Hours worked"])
             for r in rows:
@@ -128,7 +129,7 @@ def attendance_all(request):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="attendance-%s.csv"' % day.isoformat()
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Date", "Code", "Name", "Role", "Duty", "Status", "Check-in", "Late (min)", "Check-in place",
                     "Check-in map", "Check-out", "Check-out map", "Hours worked"])
         for r in rows:

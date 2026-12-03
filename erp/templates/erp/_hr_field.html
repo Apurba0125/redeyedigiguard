@@ -17,9 +17,10 @@
 {% endwith %}
 {% elif f.name == "is_active" %}
   <label class="switch" for="{{ f.id_for_label }}">{{ f }}<span><b>Active employee</b><small>{{ f.help_text }} The executive code is shown in the Subscription form while active.</small></span></label>
-{% elif f.name == "has_experience" or f.name == "police_verification_status" %}
+{% elif f.name == "has_experience" or f.name == "police_verification_status" or f.name == "payroll" %}
   <span class="lbl">{{ f.label }}{% if f.field.required %} <span class="req">*</span>{% endif %}</span>
-  <div class="radios{% if f.name == 'has_experience' %} two{% endif %}">{{ f }}</div>
+  <div class="radios{% if f.name == 'has_experience' or f.name == 'payroll' %} two{% endif %}">{{ f }}</div>
+  {% if f.name == "payroll" %}<div class="help">Vendor manpower is paid by the vendor, so it is left off the company's salary sheet. Only vendors with “Manpower” ticked in Vendors can be chosen.</div>{% endif %}
   {% if f.name == "police_verification_status" %}<div class="help">Mandatory for CCTV Monitoring Executive: upload it now, or choose “Will submit within 1 month” — the due date is set automatically{% if emp.police_verification_due %} (now due {{ emp.police_verification_due|date:"d M Y" }}){% endif %}.</div>{% endif %}
 {% else %}
   <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %} <span class="req">*</span>{% endif %}</label>

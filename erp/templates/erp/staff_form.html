@@ -29,7 +29,7 @@
     {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
     {{ field.errors }}
   {% endfor %}
-  {% if creating %}<p class="help" style="margin-top:12px">The employee code (REDG-ROLE-NAME-number) is created automatically. The first password is the default one; the person must set their own password at the first login.</p>{% endif %}
+  {% if creating %}<p class="help" style="margin-top:12px">The employee code (REDG-ROLE-NAME-number) is created automatically. The login gets the default first password; the user ID (mobile number) and password are emailed to the person, who must choose their own password at the first login.</p>{% endif %}
   <button class="btn big" type="submit" style="margin-top:14px">{% if creating %}Create login{% else %}Save changes{% endif %}</button>
 </form>
 <a class="btn ghost" href="{% url 'erp:staff' %}">‹ All staff logins</a>

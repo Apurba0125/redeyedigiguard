@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Logins &amp; passwords</h1>
-    <p class="sub" style="margin:0">Every staff login and client portal login. Everyone starts with the first password <b>{{ default_password }}</b> and must set their own at the first login; after that only you (Super Admin) can reset it.</p></div>
+    <p class="sub" style="margin:0">Every staff login and client portal login. A new login gets the default first password, and the user ID (mobile number) and password are emailed — staff when their login is made, clients when their cameras go live (given to a CCTV Observer). Everyone must choose their own at the first login; after that only you (Super Admin) can reset it back to the default.</p></div>
   {% if kind == "staff" %}<a class="btn" href="{% url 'erp:staff_new' %}"><span class="mi">person_add</span>New staff login</a>{% endif %}
 </div>
 
@@ -43,7 +43,7 @@
     <td class="help">{{ o.user.last_login|date:"d M Y, h:i A"|default:"Never" }}</td>
     <td class="login-actions">
       <a class="btn ghost sm" href="{% if kind == 'staff' %}{% url 'erp:staff_detail' o.pk %}{% else %}{% url 'erp:client_login_edit' o.pk %}{% endif %}"><span class="mi">edit</span>Edit</a>
-      <form method="post" action="{% url 'erp:login_action' kind o.pk 'reset' %}" onsubmit="return confirm('Reset the password of {{ o|escapejs }} to {{ default_password }}?')">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset password</button></form>
+      <form method="post" action="{% url 'erp:login_action' kind o.pk 'reset' %}" onsubmit="return confirm('Reset the password of {{ o|escapejs }}? It goes back to the default first password, and the login details are emailed.')">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset password</button></form>
       {% if o.login_blocked %}
       <form method="post" action="{% url 'erp:login_action' kind o.pk 'unblock' %}">{% csrf_token %}<input type="hidden" name="back" value="{{ request.get_full_path }}"><button class="btn ghost sm" type="submit"><span class="mi">lock_open</span>Unblock</button></form>
       {% else %}

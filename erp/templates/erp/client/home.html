@@ -65,6 +65,7 @@
       <div><b data-u="s">--</b><small>sec</small></div>
     </div>
     {% else %}<a class="btn red renew-call" href="{{ company_tel }}"><span class="mi">call</span>Call us to renew</a>{% endif %}
+    {% if renew_online %}<a class="btn renew-pay" href="/subscribe/?renew=1"><span class="mi">qr_code_2</span>Renew online (UPI)</a>{% endif %}
   </div>
   {% endwith %}{% elif r.job.status != "live" %}
   <p class="renew-note help"><span class="mi">event</span>Your first paid period and the countdown to your next payment start on the day a CCTV Observer is given your cameras.</p>

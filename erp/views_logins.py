@@ -5,6 +5,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -12,7 +13,7 @@ from website.models import Subscription
 
 from . import access, client_portal as CP, logins as L
 from .models import ClientAccount, Role, StaffMember, normalize_mobile
-from .views import _ctx
+from .views import _ctx, first_pw_note
 
 
 class ClientAccountForm(forms.ModelForm):
@@ -80,7 +81,7 @@ def logins(request):
               + ClientAccount.objects.filter(login_blocked=True).count()}
     return render(request, "erp/logins.html", _ctx(
         request, page=page, kind=kind, q=q, status=status, role=request.GET.get("role", ""),
-        roles=Role.objects.all(), missing=missing, counts=counts, default_password=CP.default_password()))
+        roles=Role.objects.all(), missing=missing, counts=counts))
 
 
 @access.super_admin_only
@@ -91,9 +92,8 @@ def login_action(request, kind, pk, action):
     if kind == "staff" and obj.user.is_superuser:
         raise Http404
     if action == "reset":
-        L.reset_password(obj)
-        messages.success(request, "%s: password reset to %s. They must set their own at the next login."
-                         % (name, CP.default_password()))
+        raw, sent = L.reset_password(obj, request.user)
+        messages.success(request, format_html("{}: password reset. {}", name, first_pw_note(raw, sent)))
     elif action == "block":
         L.block(obj, request.POST.get("reason", ""))
         messages.success(request, "%s: login blocked (signed out now). The account and its data stay." % name)
@@ -142,5 +142,7 @@ def client_logins_create(request):
             if CP.ensure_account(m):
                 n += 1
             have.add(m)
-    messages.success(request, "%d client login(s) created with the first password %s." % (n, CP.default_password()))
+    messages.success(request, "%d client login(s) created (Accounts-approved forms only). Each client sets the "
+                              "password with 'First time / forgot password' on the client login page — the link "
+                              "goes to the email of their approved Subscription form." % n)
     return redirect("/erp/logins/?kind=client")

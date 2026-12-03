@@ -1,0 +1,42 @@
+{% extends "erp/base.html" %}
+{% load erp_hr %}
+{% block title %}Distributor applications{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<div class="page-head">
+  <div><h1>Distributor applications</h1>
+    <p class="sub" style="margin:0">From the website's "Apply to become a distributor" form. HR, the Manager and the Super Admin handle them: shortlist, set an interview (the applicant is emailed the time), then approve — the distributor gets a code (emailed) that clients choose in the Subscription form — or mark as not selected.</p></div>
+</div>
+<div class="grid" style="margin-bottom:14px">
+  <a class="tile t-violet{% if not counts.new %} zero{% endif %}" href="?tab=new"><div class="top"><span class="chip"><span class="mi">inbox</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.new }}</div><div class="l">New</div></a>
+  <a class="tile t-blue{% if not counts.shortlisted %} zero{% endif %}" href="?tab=shortlisted"><div class="top"><span class="chip"><span class="mi">playlist_add_check</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.shortlisted }}</div><div class="l">Shortlisted</div></a>
+  <a class="tile t-amber{% if not counts.interview %} zero{% endif %}" href="?tab=interview"><div class="top"><span class="chip"><span class="mi">event</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.interview }}</div><div class="l">Interview set</div></a>
+  <a class="tile t-green{% if not counts.approved %} zero{% endif %}" href="?tab=approved"><div class="top"><span class="chip"><span class="mi">handshake</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.approved }}</div><div class="l">Approved</div></a>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="da-q">Search</label><input id="da-q" type="search" name="q" value="{{ q }}" placeholder="Name, mobile, email, police station, district or area"></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Applicant</th><th>Territory</th><th>Status</th><th>Received</th></tr>
+  {% for a in page.object_list %}<tr>
+    <td><a href="{% url 'erp:distributor_application' a.pk %}"><b>{{ a.name }}</b></a><div class="help">#{{ a.pk }} · {{ a.mobile }} · age {{ a.age }}</div></td>
+    <td>{{ a.territory }}<div class="help">{{ a.district }}{% if a.area %} · {{ a.area }}{% endif %}</div></td>
+    <td><span class="kind tone-{{ tone|get_item:a.status|default:'slate' }}" style="white-space:normal">{{ a.get_status_display }}</span>{% if a.status == "interview" and a.interview_at %}<div class="help">{{ a.interview_at|date:"d M Y, h:i A" }}</div>{% endif %}</td>
+    <td>{{ a.created_at|date:"d M Y" }}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">inbox</span>{% if tab == "open" %}No distributor application is waiting.{% else %}Nothing here{% if q %} for “{{ q }}”{% endif %}.{% endif %}</div>
+{% endif %}
+{% endblock %}

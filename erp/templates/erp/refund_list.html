@@ -1,0 +1,43 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Refund requests{% endblock %}
+{% block heading %}Refund requests{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Refund requests</h1>
+    <p class="sub" style="margin:0">Sent by clients from the website (mobile number confirmed with an email code). Clients can ask from 5 months after their cameras went live, for up to 60% of the asset payment. The Manager approves the amount → Accounts pays it and records the UTR.</p></div>
+</div>
+<div class="grid" style="margin-bottom:14px">
+  <a class="tile t-violet{% if not counts.new %} zero{% endif %}" href="?tab=new"><div class="top"><span class="chip"><span class="mi">currency_rupee</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.new }}</div><div class="l">New — Manager to check</div></a>
+  <a class="tile t-amber{% if not counts.approved %} zero{% endif %}" href="?tab=approved"><div class="top"><span class="chip"><span class="mi">account_balance</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.approved }}</div><div class="l">Approved — Accounts to pay</div></a>
+  <a class="tile t-green{% if not counts.paid %} zero{% endif %}" href="?tab=paid"><div class="top"><span class="chip"><span class="mi">paid</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.paid }}</div><div class="l">Refunds paid</div></a>
+  <a class="tile t-red{% if not counts.rejected %} zero{% endif %}" href="?tab=rejected"><div class="top"><span class="chip"><span class="mi">gpp_bad</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.rejected }}</div><div class="l">Rejected</div></a>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="r-q">Search</label><input id="r-q" type="search" name="q" value="{{ q }}" placeholder="Client name, mobile, email, subscription no. or UTR"></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Request</th><th>Client</th><th>Status</th><th class="num">Asset paid</th><th class="num">Refund</th><th>Bank</th></tr>
+  {% for r in page.object_list %}<tr>
+    <td><a href="{% url 'erp:refund_detail' r.pk %}"><b>#{{ r.pk }}</b></a><div class="help">{{ r.created_at|date:"d M Y, h:i A" }}</div></td>
+    <td>{{ r.name }}<div class="help">{{ r.mobile }} · Subscription #{{ r.subscription_id }}</div></td>
+    <td><span class="kind {% if r.status == 'paid' %}tone-green{% elif r.status == 'approved' %}tone-amber{% elif r.status == 'new' %}tone-violet{% else %}tone-red{% endif %}" style="white-space:normal">{{ r.get_status_display }}</span></td>
+    <td class="num">₹{{ r.asset_paid|inr }}</td>
+    <td class="num">{% if r.approved_amount %}<b>₹{{ r.approved_amount|inr }}</b>{% else %}<span class="help">up to ₹{{ r.max_refund|inr }}</span>{% endif %}{% if r.status == "paid" %}<div class="help">paid {{ r.paid_on|date:"d M Y" }}</div>{% endif %}</td>
+    <td>{{ r.bank_name }}<div class="help">A/c {{ r.account_masked }} · {{ r.ifsc }}</div></td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">currency_rupee</span>{% if tab == "todo" %}No refund request is waiting for you.{% else %}Nothing here{% if q %} for “{{ q }}”{% endif %}.{% endif %}</div>
+{% endif %}
+{% endblock %}

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from . import client_portal as CP, services
 from .forms import LoginForm
 from .models import CLIENT_MESSAGES_PER_NIGHT, LetterSettings
+from website.security import client_ip
 
 
 class ClientPasswordForm(forms.Form):
@@ -38,8 +39,8 @@ class ClientPasswordForm(forms.Form):
         if p1 and p2:
             if p1 != p2:
                 self.add_error("password2", "The two passwords do not match.")
-            elif p1 == CP.default_password():
-                self.add_error("password1", "Choose a new password, not the first one we gave you.")
+            elif services.is_default_password(p1):
+                self.add_error("password1", "Choose a password of your own, not the default first password.")
             elif user.check_password(p1):
                 self.add_error("password1", "Choose a password different from your current one.")
             else:
@@ -71,7 +72,7 @@ def client_login(request):
     form = LoginForm(request.POST or None)
     error = None
     if request.method == "POST" and form.is_valid():
-        ident, pw, ip = form.cleaned_data["mobile"], form.cleaned_data["password"], request.META.get("REMOTE_ADDR")
+        ident, pw, ip = form.cleaned_data["mobile"], form.cleaned_data["password"], client_ip(request)
         key = "client:" + ident
         if services.login_locked(key, ip):
             error = "Too many wrong attempts. Please wait 15 minutes and try again."
@@ -127,9 +128,10 @@ def client_home(request):
     from website.models import SiteSettings
 
     from . import live as LV
+    site = SiteSettings.load()
     return render(request, "erp/client/home.html", {"acc": acc, "cfg": LetterSettings.load(),
                                                     "per_night": CLIENT_MESSAGES_PER_NIGHT,
-                                                    "company_tel": SiteSettings.load().tel_link,
+                                                    "company_tel": site.tel_link, "renew_online": site.upi_ready,
                                                     "live": LV.client_status(acc), **view})
 
 
@@ -157,22 +159,21 @@ def client_forgot(request):
     cfg = LetterSettings.load()
     sent_to, error = "", ""
     if request.method == "POST":
-        ident, ip = request.POST.get("mobile", ""), request.META.get("REMOTE_ADDR")
+        ident, ip = request.POST.get("mobile", ""), client_ip(request)
         key = "client-reset:" + ident
         if services.login_locked(key, ip):
             error = "Too many tries. Please wait 15 minutes, or call %s." % cfg.contact_phone
         else:
             services.login_failed(key, ip)  # counts tries, so the form cannot be used to send many emails
             acc = CP.ensure_account(ident)
-            subs = CP.subscriptions_for(acc.mobile) if acc else []
-            email = (acc.email if acc else "") or (subs[0].email if subs else "")
+            email = CP.reset_email(acc) if acc else ""  # only an Accounts-approved form's email
             if acc is not None and email and acc.user.is_active and not acc.login_blocked:
                 uid = urlsafe_base64_encode(force_bytes(acc.user.pk))
-                link = request.build_absolute_uri(reverse("client_reset", args=[uid,
-                                                                                  default_token_generator.make_token(acc.user)]))
+                link = settings.SITE_URL + reverse("client_reset", args=[uid,
+                                                                         default_token_generator.make_token(acc.user)])
                 from .mailer import send_logged
                 send_logged(email, "other", "Reset your RedEye client portal password", "client_reset",
-                            {"acc": acc, "link": link}, None)
+                            {"acc": acc, "link": link}, None, redact=True)  # the log never keeps the link
                 sent_to = _mask(email)
             else:
                 error = "We could not send a link for this number. Please call %s." % cfg.contact_phone

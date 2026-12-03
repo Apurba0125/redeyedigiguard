@@ -3978,7 +3978,16 @@ function Rules() {
     className: "body",
     role: "region",
     "aria-labelledby": "rule-" + i
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("p", null, p))))))));
+  }, /*#__PURE__*/React.createElement("div", null, String(p).split(/\n\s*\n/).map((t, j) => /*#__PURE__*/React.createElement("p", {
+    key: j
+  }, t)), /\brefund/i.test(p) && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "btn ghost rule-refund",
+    onClick: openRefund
+  }, "Request a refund ", /*#__PURE__*/React.createElement(Icon, {
+    n: "arrowR",
+    className: "mv"
+  })))))))));
 }
 function Field({
   id,
@@ -6074,10 +6083,358 @@ function VideoModal({
     n: "ext"
   })))));
 }
+/* ---------- Refund request (footer link and rule 8): mobile → email code → details → bank account ---------- */
+const REFUND = SITE.refund || {
+  minMonths: 5,
+  percent: 60
+};
+const openRefund = () => window.dispatchEvent(new Event("rdg-refund"));
+function RefundDialog({
+  onClose
+}) {
+  const h = React.createElement;
+  const [step, setStep] = useState("phone"); // phone → code → form → done
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [masked, setMasked] = useState("");
+  const [subs, setSubs] = useState([]);
+  const [subId, setSubId] = useState(null);
+  const [b, setB] = useState({
+    holder: "",
+    account: "",
+    account2: "",
+    ifsc: "",
+    bank: "",
+    branch: "",
+    branchCode: "",
+    reason: ""
+  });
+  const [agree, setAgree] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  useEffect(() => {
+    const k = e => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", k);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", k);
+      document.body.style.overflow = "";
+    };
+  }, []);
+  const sub = subs.find(s => s.id === subId) || null;
+  const call = (url, data, ok) => {
+    setBusy(true);
+    setMsg("");
+    setErrors({});
+    postForm(url, data).then(res => {
+      setBusy(false);
+      ok(res);
+    }).catch(err => {
+      setBusy(false);
+      setErrors(err.errors || {});
+      setMsg(err.message);
+    });
+  };
+  const sendCode = e => {
+    e && e.preventDefault();
+    if (phone.replace(/\D/g, "").length < 10) {
+      setErrors({
+        phone: "Enter the 10-digit mobile number of your Subscription form."
+      });
+      return;
+    }
+    call(SITE.api.refundCode, {
+      phone
+    }, res => {
+      setMasked(res.email);
+      setCode("");
+      setStep("code");
+    });
+  };
+  const verify = e => {
+    e.preventDefault();
+    call(SITE.api.refundVerify, {
+      phone,
+      code
+    }, res => {
+      setSubs(res.subs || []);
+      const first = (res.subs || []).find(s => s.canRequest) || (res.subs || [])[0];
+      setSubId(first ? first.id : null);
+      setStep("form");
+    });
+  };
+  const submit = e => {
+    e.preventDefault();
+    const er = {};
+    if (b.holder.trim().length < 3) er.holder = "Enter the account holder's name as in the bank.";
+    if (!/^\d{9,18}$/.test(b.account.replace(/[\s-]/g, ""))) er.account = "Enter the account number (9–18 digits).";else if (b.account.replace(/[\s-]/g, "") !== b.account2.replace(/[\s-]/g, "")) er.account2 = "The two account numbers do not match.";
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(b.ifsc.trim().toUpperCase())) er.ifsc = "Enter the 11-character IFSC code, e.g. SBIN0001234.";
+    if (b.bank.trim().length < 2) er.bank = "Enter the bank name.";
+    if (b.branch.trim().length < 2) er.branch = "Enter the branch name.";
+    if (!agree) er.agree = "Tick the box to agree to the refund terms.";
+    if (Object.keys(er).length) {
+      setErrors(er);
+      setMsg("Please fix the highlighted fields.");
+      return;
+    }
+    call(SITE.api.refundSubmit, {
+      ...b,
+      sub: subId,
+      agree: agree ? "1" : ""
+    }, res => {
+      setDone(res);
+      setStep("done");
+    });
+  };
+  const setF = k => e => setB(p => ({
+    ...p,
+    [k]: k === "ifsc" ? e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11) : k.startsWith("account") ? e.target.value.replace(/[^\d]/g, "").slice(0, 18) : e.target.value
+  }));
+  const inp = (k, label, icon, props = {}, full = false) => h(Field, {
+    id: "rf-" + k,
+    label,
+    icon,
+    full,
+    error: errors[k]
+  }, h("input", {
+    id: "rf-" + k,
+    type: "text",
+    value: b[k],
+    onChange: setF(k),
+    "aria-invalid": !!errors[k],
+    ...props
+  }));
+  const row = (label, value) => value ? h("div", null, h("small", null, label), h("b", null, value)) : null;
+  return ReactDOM.createPortal(h("div", {
+    className: "qmodal",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "rf-title",
+    onClick: e => e.target === e.currentTarget && onClose()
+  }, h("div", {
+    className: "qbox rfbox"
+  }, h("div", {
+    className: "qhead"
+  }, h("div", {
+    className: "qhead-txt"
+  }, h("div", {
+    className: "kicker",
+    style: {
+      color: "#9fd8ff"
+    }
+  }, "Clients"), h("h3", {
+    id: "rf-title"
+  }, "Request a refund"), h("p", null, "Leaving after at least ", REFUND.minMonths, " months? Get up to ", REFUND.percent, "% of your asset payment back, depending on the terms and conditions.")), h("button", {
+    className: "qclose",
+    onClick: onClose,
+    "aria-label": "Close refund request",
+    autoFocus: true
+  }, h(Icon, {
+    n: "x"
+  }))), h("div", {
+    className: "qbody rfbody"
+  }, h("ol", {
+    className: "rfsteps",
+    "aria-label": "Steps"
+  }, [["phone", "Mobile"], ["code", "Email code"], ["form", "Bank details"], ["done", "Sent"]].map(([k, l], i) => h("li", {
+    key: k,
+    className: step === k ? "on" : ["phone", "code", "form", "done"].indexOf(step) > i ? "done" : ""
+  }, h("b", null, i + 1), l))), step === "phone" && h("form", {
+    className: "subform",
+    onSubmit: sendCode,
+    noValidate: true
+  }, h(Field, {
+    id: "rf-phone",
+    label: "Mobile number of your Subscription form *",
+    icon: "phone",
+    full: true,
+    error: errors.phone
+  }, h("input", {
+    id: "rf-phone",
+    type: "tel",
+    inputMode: "tel",
+    autoComplete: "tel",
+    maxLength: 16,
+    value: phone,
+    placeholder: "10-digit mobile number",
+    onChange: e => setPhone(e.target.value.replace(/[^\d+\s]/g, "")),
+    "aria-invalid": !!errors.phone
+  })), h("p", {
+    className: "fhint full"
+  }, "We email a 6-digit code to the email address of your Subscription form. Your details are shown only after you enter it."), h("div", {
+    className: "field full"
+  }, h("button", {
+    className: "btn",
+    type: "submit",
+    disabled: busy
+  }, busy ? "Sending…" : "Send code ", h(Icon, {
+    n: "send",
+    className: "mv"
+  })))), step === "code" && h("form", {
+    className: "subform",
+    onSubmit: verify,
+    noValidate: true
+  }, h("p", {
+    className: "qsummary full"
+  }, h(Icon, {
+    n: "mail"
+  }), h("span", null, "We sent a code to ", h("b", null, masked), ". It works for 10 minutes.")), h(Field, {
+    id: "rf-code",
+    label: "6-digit code *",
+    icon: "key",
+    full: true,
+    error: errors.code
+  }, h("input", {
+    id: "rf-code",
+    type: "text",
+    inputMode: "numeric",
+    autoComplete: "one-time-code",
+    maxLength: 6,
+    value: code,
+    placeholder: "••••••",
+    onChange: e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6)),
+    "aria-invalid": !!errors.code
+  })), h("div", {
+    className: "field full rfrow"
+  }, h("button", {
+    className: "btn",
+    type: "submit",
+    disabled: busy || code.length !== 6
+  }, busy ? "Checking…" : "Confirm ", h(Icon, {
+    n: "check",
+    className: "mv"
+  })), h("button", {
+    className: "btn ghost",
+    type: "button",
+    onClick: () => {
+      setStep("phone");
+      setErrors({});
+      setMsg("");
+    }
+  }, "Change number"), h("button", {
+    className: "btn ghost",
+    type: "button",
+    onClick: sendCode,
+    disabled: busy
+  }, "Send a new code"))), step === "form" && h("form", {
+    className: "subform",
+    onSubmit: submit,
+    noValidate: true
+  }, subs.length > 1 && h(Field, {
+    id: "rf-sub",
+    label: "Subscription *",
+    icon: "file",
+    full: true,
+    error: errors.sub
+  }, h("select", {
+    id: "rf-sub",
+    value: subId || "",
+    onChange: e => setSubId(parseInt(e.target.value, 10))
+  }, subs.map(s => h("option", {
+    key: s.id,
+    value: s.id
+  }, "#", s.id, " · ", s.address.split(",")[0], " · ", s.plan)))), sub && h("div", {
+    className: "rfinfo full"
+  }, row("Name", sub.name), row("Email", sub.email), row("Emergency contact number", sub.emergency), row("Type of asset", sub.assetType), row("Equipment", sub.asset), row("Property address", sub.address), row("Last subscription payment", "₹" + inr(sub.subPaid) + (sub.subPaidOn ? " · " + sub.subPaidOn : "")), row("Asset payment", "₹" + inr(sub.assetPaid) + (sub.assetPaidOn ? " · " + sub.assetPaidOn : "")), row("Live since", sub.liveSince), sub.canRequest && h("div", {
+    className: "rfmax"
+  }, h("small", null, "Refund up to (", sub.percent, "% of the asset payment)"), h("b", null, "₹" + inr(sub.maxRefund)))), sub && !sub.canRequest && h("div", {
+    className: "formmsg err full",
+    role: "alert"
+  }, h(Icon, {
+    n: "alert"
+  }), " ", sub.why), sub && sub.canRequest && h(React.Fragment, null, h("div", {
+    className: "fgroup full"
+  }, h(Icon, {
+    n: "bank"
+  }), "Bank account for the refund"), inp("holder", "Account holder name *", "user", {
+    autoComplete: "name",
+    maxLength: 100,
+    placeholder: "As in the bank"
+  }, true), inp("account", "Account number *", "card", {
+    inputMode: "numeric",
+    autoComplete: "off",
+    placeholder: "9–18 digits"
+  }), inp("account2", "Account number again *", "card", {
+    inputMode: "numeric",
+    autoComplete: "off",
+    placeholder: "Type it again",
+    onPaste: e => e.preventDefault()
+  }), inp("ifsc", "IFSC code *", "key", {
+    autoComplete: "off",
+    autoCapitalize: "characters",
+    placeholder: "e.g. SBIN0001234"
+  }), inp("bank", "Bank name *", "bank", {
+    maxLength: 100,
+    placeholder: "e.g. State Bank of India"
+  }), inp("branch", "Branch name *", "map", {
+    maxLength: 100,
+    placeholder: "e.g. Baguiati"
+  }), inp("branchCode", "Branch code (optional)", "list", {
+    maxLength: 20,
+    placeholder: "If you know it"
+  }), h(Field, {
+    id: "rf-reason",
+    label: "Reason for leaving (optional)",
+    icon: "pen",
+    full: true
+  }, h("input", {
+    id: "rf-reason",
+    type: "text",
+    maxLength: 500,
+    value: b.reason,
+    onChange: setF("reason"),
+    placeholder: "Tell us why you are leaving"
+  })), h("div", {
+    className: "field full" + (errors.agree ? " err" : "")
+  }, h("label", {
+    className: "jdecl rfagree"
+  }, h("input", {
+    type: "checkbox",
+    checked: agree,
+    onChange: e => setAgree(e.target.checked)
+  }), h("span", null, "I want to leave the subscription and I agree to the refund terms: up to ", REFUND.percent, "% of my asset payment, at least ", REFUND.minMonths, " months after going live, subject to the terms and conditions (Rule 8) and a check of the equipment.")), errors.agree && h("span", {
+    className: "errmsg"
+  }, errors.agree)), h("div", {
+    className: "field full"
+  }, h("button", {
+    className: "btn",
+    type: "submit",
+    disabled: busy
+  }, busy ? "Sending…" : "Request refund ", h(Icon, {
+    n: "send",
+    className: "mv"
+  }))))), step === "done" && done && h("div", {
+    className: "rfdone"
+  }, h("span", {
+    className: "rfok"
+  }, h(Icon, {
+    n: "check"
+  })), h("h4", null, "Refund request #", done.id, " sent"), h("p", null, "We emailed you a copy. Our team checks it and emails you the decision; an approved refund (up to ₹", inr(done.maxRefund), ") is paid to the bank account you gave."), h("button", {
+    className: "btn",
+    type: "button",
+    onClick: onClose
+  }, "Close")), msg && step !== "done" && h("div", {
+    className: "formmsg err",
+    role: "alert"
+  }, h(Icon, {
+    n: "alert"
+  }), " ", msg)))), document.body);
+}
 function Footer() {
+  const [refund, setRefund] = useState(false);
+  useEffect(() => {
+    const o = () => setRefund(true);
+    window.addEventListener("rdg-refund", o);
+    if (/[?&]refund=1\b/.test(location.search)) setRefund(true);
+    return () => window.removeEventListener("rdg-refund", o);
+  }, []);
   return /*#__PURE__*/React.createElement("footer", {
     className: "footer wrap"
-  }, /*#__PURE__*/React.createElement("svg", {
+  }, refund && /*#__PURE__*/React.createElement(RefundDialog, {
+    onClose: () => setRefund(false)
+  }), /*#__PURE__*/React.createElement("svg", {
     className: "fwave",
     viewBox: "0 0 1440 70",
     preserveAspectRatio: "none",
@@ -6150,6 +6507,14 @@ function Footer() {
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
   }), "Become a Distributor"), /*#__PURE__*/React.createElement("a", {
+    href: "?refund=1",
+    onClick: e => {
+      e.preventDefault();
+      openRefund();
+    }
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevR"
+  }), "Request a Refund"), /*#__PURE__*/React.createElement("a", {
     href: BIZ.tel,
     className: "fcontact"
   }, /*#__PURE__*/React.createElement(Icon, {
@@ -6209,9 +6574,277 @@ const niceDate = iso => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en
   month: "short",
   year: "numeric"
 }) : "";
+/* Subscription form, in steps: new client or renewal → details → subscription payment (UPI QR) → asset cost
+   (cheque / cash) → delivery → who helped you. Everything is sent once, at the end (one record, checked again on
+   the server). */
+const ASSET_PAY = ["Cheque", "Cash"];
+const UPI_ON = !!SITE.upi;
+const DIST_CODES = SITE.distributors || [];
+const REFERRALS = [["fme", "Field Marketing Executive", "user"], ["distributor", "Distributor", "star"], ["online", "No one — I applied online", "eye"]];
+const SUB_STEPS = [["details", "Your details", "user"], ["pay", "Subscription payment", "card"], ["asset", "Asset cost payment", "camera"], ["delivery", "Delivery", "send"], ["referral", "Executive code", "star"]];
+const STEP_FIELDS = {
+  details: ["name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "pincode", "postOffice", "police", "fire", "property", "asset"],
+  pay: ["planKey", "cams", "payType", "payDate", "txn", "utr", "file", "paidUpi", "upiRef"],
+  asset: ["kit", "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "assetFile"],
+  delivery: ["delDate", "delTime"],
+  referral: ["referral", "exec"]
+};
+const stepOfField = k => Math.max(0, SUB_STEPS.findIndex(([s]) => (STEP_FIELDS[s] || []).includes(k)));
+const firstError = er => Object.keys(er).filter(k => er[k]);
+const mmss = s => Math.floor(s / 60) + ":" + pad(s % 60);
+const scrollToErr = root => setTimeout(() => {
+  const bad = root && root.querySelector(".field.err:not([hidden]), .upi-box.err");
+  if (bad) {
+    bad.scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+    const inp = bad.querySelector("input,select,textarea,button");
+    if (inp) inp.focus({
+      preventScroll: true
+    });
+  }
+}, 30);
+
+/* Opening the payment straight in a UPI app on the phone. Android: an intent for that app's package (if it is not
+   installed, the Play Store opens); "Other UPI app" uses the plain upi:// link, so Android shows its app chooser.
+   iPhone: each app's own link. On a computer only the QR is shown (scan it with the phone). */
+const UPI_APPS = [
+// [name, Android package, iPhone link prefix ("" = upi://)]
+["Google Pay", "com.google.android.apps.nbu.paisa.user", "gpay://upi/"], ["PhonePe", "com.phonepe.app", "phonepe://"], ["Paytm", "net.one97.paytm", "paytmmp://"], ["super.money", "money.super.payments", ""], ["BHIM", "in.org.npci.upiapp", ""]];
+const UA = typeof navigator === "undefined" ? "" : navigator.userAgent || "";
+const IS_ANDROID = /Android/i.test(UA);
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+const upiAppLink = (uri, app) => {
+  const q = uri.slice(uri.indexOf("?"));
+  if (IS_ANDROID) return "intent://pay" + q + "#Intent;scheme=upi;package=" + app[1] + ";end";
+  if (IS_IOS && app[2]) return app[2] + "pay" + q;
+  return uri;
+};
+
+/* The dynamic UPI QR: the server works out the amount and gives this browser a reference; "I have paid" opens
+   SITE.upiWait seconds (2 minutes) after the QR is shown. */
+function UpiBox({
+  params,
+  ready,
+  missing,
+  onChange,
+  error,
+  idp
+}) {
+  const h = React.createElement;
+  const [qr, setQr] = useState(null);
+  const [left, setLeft] = useState(0);
+  const [paid, setPaid] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const key = JSON.stringify(params);
+  const first = useRef(true);
+  useEffect(() => {
+    // the plan or camera count changed: the old QR is for another amount
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setQr(null);
+    setPaid(false);
+    setMsg("");
+    onChange({
+      ref: "",
+      paid: false
+    });
+  }, [key]);
+  useEffect(() => {
+    if (!qr) return undefined;
+    const end = qr.shownAt + qr.wait * 1000;
+    const tick = () => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [qr]);
+  const show = () => {
+    setBusy(true);
+    setMsg("");
+    postForm(SITE.api.upiQr, params).then(res => {
+      setBusy(false);
+      setPaid(false);
+      setQr({
+        ...res,
+        shownAt: Date.now()
+      });
+      onChange({
+        ref: res.ref,
+        paid: false
+      });
+    }).catch(err => {
+      setBusy(false);
+      setMsg(Object.values(err.errors || {}).filter(Boolean)[0] || err.message);
+    });
+  };
+  const tick = e => {
+    setPaid(e.target.checked);
+    onChange({
+      ref: qr.ref,
+      paid: e.target.checked
+    });
+  };
+  return h("div", {
+    className: "upi-box full" + (error ? " err" : "")
+  }, !qr ? h("div", {
+    className: "upi-start"
+  }, h("span", {
+    className: "upi-ic"
+  }, h(Icon, {
+    n: "scan"
+  })), h("div", null, h("b", null, "Pay with UPI"), h("p", null, missing || "Show the QR and pay with any UPI app — Google Pay, PhonePe, Paytm, BHIM or your bank's app. The amount is filled in for you.")), h("button", {
+    type: "button",
+    className: "btn",
+    disabled: !ready || busy,
+    onClick: show
+  }, busy ? "Making the QR…" : "Show the UPI QR")) : h("div", {
+    className: "upi-grid"
+  }, h("img", {
+    className: "upi-qr",
+    src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.svg),
+    alt: "UPI QR code to pay ₹" + inr(qr.amount) + " to " + qr.payee,
+    width: 220,
+    height: 220
+  }), h("div", {
+    className: "upi-info"
+  }, h("div", {
+    className: "upi-amt"
+  }, h("small", null, "Amount to pay"), h("b", null, "₹", inr(qr.amount))), h("dl", null, h("dt", null, "Pay to"), h("dd", null, qr.payee), h("dt", null, "UPI ID"), h("dd", null, qr.upi), h("dt", null, "Reference"), h("dd", null, qr.ref)), (IS_ANDROID || IS_IOS) && h("div", {
+    className: "upi-apps",
+    role: "group",
+    "aria-label": "Pay with an app on this phone"
+  }, h("small", null, "Pay on this phone with"), h("div", null, UPI_APPS.filter(a => IS_ANDROID || a[2]).map(a => h("a", {
+    key: a[0],
+    className: "btn ghost upi-app",
+    href: upiAppLink(qr.uri, a)
+  }, a[0])), h("a", {
+    className: "btn ghost upi-app",
+    href: qr.uri
+  }, IS_ANDROID ? "Other UPI app (choose)" : "Other UPI app"))), h("div", {
+    className: "upi-acts"
+  }, h("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: show,
+    disabled: busy
+  }, "New QR")), h("p", {
+    className: "fhint"
+  }, IS_ANDROID || IS_IOS ? "Tap your UPI app above, or scan the QR from another phone. Do not change the amount." : "Scan the QR with any UPI app on your phone — Google Pay, PhonePe, Paytm, super.money, BHIM or your bank's app. Do not change the amount."))), qr && h("label", {
+    className: "upi-paid" + (left ? " wait" : " ready") + (paid ? " on" : ""),
+    htmlFor: idp + "-paid"
+  }, h("input", {
+    id: idp + "-paid",
+    type: "checkbox",
+    checked: paid,
+    disabled: left > 0,
+    onChange: tick
+  }), h("span", null, left > 0 ? h(React.Fragment, null, "I have paid via UPI ", h("small", null, "— opens in ", h("b", {
+    className: "mono"
+  }, mmss(left)), " (pay with the QR now)")) : h(React.Fragment, null, "I have paid ", h("b", null, "₹", inr(qr.amount)), " via UPI"))), msg && h("span", {
+    className: "errmsg",
+    role: "alert"
+  }, msg), error && h("span", {
+    className: "errmsg"
+  }, error));
+}
+function FilePick({
+  id,
+  label,
+  file,
+  onPick,
+  error
+}) {
+  const h = React.createElement;
+  return h(React.Fragment, null, h(Field, {
+    id,
+    label,
+    icon: "file",
+    error
+  }, h("input", {
+    id,
+    name: id,
+    type: "file",
+    accept: "image/jpeg,image/png,image/webp,application/pdf",
+    onChange: onPick,
+    "aria-invalid": !!error,
+    "aria-describedby": id + "-hint"
+  })), h("p", {
+    className: "fhint full",
+    id: id + "-hint"
+  }, file ? h(React.Fragment, null, h(Icon, {
+    n: "check"
+  }), " ", file.name, " \xB7 ", Math.max(1, Math.round(file.size / 1024)), " KB") : "JPG, PNG, WEBP or PDF, up to 5 MB."));
+}
+function KindPick({
+  onPick
+}) {
+  const h = React.createElement;
+  const card = (k, icon, title, text) => h("button", {
+    type: "button",
+    className: "kind-card",
+    onClick: () => onPick(k)
+  }, h("span", {
+    className: "qc-ico"
+  }, h(Icon, {
+    n: icon
+  })), h("b", null, title), h("span", null, text), h("span", {
+    className: "kind-go"
+  }, "Continue ", h(Icon, {
+    n: "arrowR"
+  })));
+  return h("div", {
+    className: "kind-pick"
+  }, h("p", {
+    className: "flabel"
+  }, "Are you a new client, or renewing?"), h("div", {
+    className: "kind-cards"
+  }, card("new", "user", "New client", "Start overnight monitoring: your details, the subscription and asset payments, delivery."), card("renewal", "undo", "Renewal", "Already live with us? Pay the next period of your plan. We send a code to the email of your Subscription form.")));
+}
 function SubscribeForm({
   plan
 }) {
+  const h = React.createElement;
+  const [kind, setKind] = useState(/[?&]renew=1\b/.test(location.search) ? "renewal" : "");
+  if (kind === "renewal") return h(RenewalForm, {
+    onBack: () => setKind("")
+  });
+  if (kind !== "new") return h(KindPick, {
+    onPick: setKind
+  });
+  return h(NewClientForm, {
+    plan,
+    onBack: () => setKind("")
+  });
+}
+function WizSteps({
+  step,
+  done
+}) {
+  const h = React.createElement;
+  return h("ol", {
+    className: "wiz-steps full",
+    "aria-label": "Steps"
+  }, SUB_STEPS.map(([k, label, icon], i) => h("li", {
+    key: k,
+    className: i === step ? "on" : i < step || done ? "done" : "",
+    "aria-current": i === step ? "step" : undefined
+  }, h("span", {
+    className: "wiz-n"
+  }, i < step || done ? h(Icon, {
+    n: "check"
+  }) : i + 1), h("span", {
+    className: "wiz-l"
+  }, label))));
+}
+function NewClientForm({
+  plan,
+  onBack
+}) {
+  const h = React.createElement;
   const today = isoDay(new Date());
   const [f, setF] = useState({
     name: "",
@@ -6228,46 +6861,47 @@ function SubscribeForm({
     property: "",
     asset: "A",
     payType: "",
-    payDate: "",
+    payDate: UPI_ON ? today : "",
     txn: "",
     utr: "",
+    upiRef: "",
+    paidUpi: false,
     assetPayType: "",
-    assetPayDate: "",
-    assetTxn: "",
-    assetUtr: "",
+    assetPayDate: today,
+    chequeNo: "",
+    chequeBank: "",
+    referral: "",
     exec: "",
     delDate: "",
     delTime: "",
     planKey: (PLANS.find(x => plan && plan.startsWith(x.name)) || {}).key || "",
     cams: String(plan && (plan.match(/\((\d+) camera/) || [])[1] || 1)
   });
+  const [step, setStep] = useState(0);
   const [file, setFile] = useState(null);
   const [assetFile, setAssetFile] = useState(null);
-  /* kit counts typed by the executive (item -> text); empty = the suggested count for the camera count */
   const [kitQty, setKitQty] = useState({});
   const [errors, setErrors] = useState({});
   const [state, setState] = useState("idle");
   const [failMsg, setFailMsg] = useState("");
-  const [refNo, setRefNo] = useState("");
+  const [done, setDone] = useState(null);
   const formRef = useRef(null);
   const set = (k, v) => setF(prev => ({
     ...prev,
     [k]: v
   }));
   const up = k => e => set(k, e.target.value);
-  /* phone: keep only digits, spaces and a leading + while typing */
   const upTel = k => e => set(k, e.target.value.replace(/[^\d+\s]/g, "").replace(/(?!^)\+/g, ""));
   const digits = v => v.replace(/\D/g, "");
-  const online = f.payType === "UPI" || f.payType === "Bank Transfer";
+  const online = !UPI_ON && (f.payType === "UPI" || f.payType === "Bank Transfer");
   const camN = parseInt(f.cams, 10);
-  const camOk = camN >= 1 && camN <= 64;
+  const camOk = /^\d+$/.test(f.cams) && camN >= 1 && camN <= 64;
   const P0 = PLANS.find(x => x.key === f.planKey);
   const planAmount = P0 && camOk ? planTotal(P0, camN) : 0;
-  const amount = withGst(planAmount); // subscription payable, GST included
-  const purchase = f.payDate || today;
+  const amount = withGst(planAmount);
+  const purchase = UPI_ON ? today : f.payDate || today;
   const minDel = addDays(purchase, DELIVERY_GAP);
-  /* asset (equipment) cost: fixed price per asset type, set in Admin › Site settings */
-  const assetOnline = f.assetPayType === "UPI" || f.assetPayType === "Bank Transfer";
+  const cheque = f.assetPayType === "Cheque";
   const A0 = ASSET_TYPES.find(a => a[0] === f.asset);
   const camsForKit = camOk ? camN : 0;
   const kitRows = KIT.map(r => {
@@ -6280,8 +6914,9 @@ function SubscribeForm({
       total: qty * r.rate
     };
   });
-  const kitAmount = kitRows.reduce((a, r) => a + r.total, 0); // before GST
-  const assetCost = withGst(kitAmount); // asset payable, GST included
+  const INSTALL = SITE.installFee || 0;
+  const kitAmount = kitRows.reduce((a, r) => a + r.total, 0) + INSTALL;
+  const assetCost = withGst(kitAmount);
   const setKit = (item, v) => setKitQty(q => ({
     ...q,
     [item]: v.replace(/\D/g, "").slice(0, 3)
@@ -6303,61 +6938,99 @@ function SubscribeForm({
       [key]: undefined
     }));
   };
-  const onFile = pickFile(setFile, "file");
-  const onAssetFile = pickFile(setAssetFile, "assetFile");
+
+  /* checks for one step (the server checks everything again) */
+  const check = s => {
+    const er = {};
+    if (s === "details") {
+      const ph = digits(f.phone),
+        em = digits(f.emergency);
+      if (f.name.trim().length < 2) er.name = "Enter your full name.";
+      if (ph.length < 10 || ph.length > 13) er.phone = "Enter a valid phone number with at least 10 digits.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) er.email = "Enter a valid email, e.g. you@example.com.";
+      if (em.length < 10 || em.length > 13) er.emergency = "Enter a valid emergency number with at least 10 digits.";else if (em.slice(-10) === ph.slice(-10)) er.emergency = "Use a different number from your own phone.";
+      if (!f.addr1.trim()) er.addr1 = "Enter address line 1.";
+      if (!f.landmark.trim()) er.landmark = "Enter a nearby landmark.";
+      if (!/^[1-9]\d{5}$/.test(f.pincode)) er.pincode = "Enter a valid 6-digit PIN code.";
+      if (!f.postOffice.trim()) er.postOffice = "Enter your post office.";
+      if (!f.police.trim()) er.police = "Enter your nearest police station.";
+      if (!f.fire.trim()) er.fire = "Enter your nearest fire station.";
+      if (!f.property) er.property = "Choose the type of property.";
+      if (!f.asset) er.asset = "Choose the type of asset.";
+    } else if (s === "pay") {
+      if (!f.planKey) er.planKey = "Choose a payment plan.";
+      if (!camOk) er.cams = "Enter the number of cameras (1–64).";
+      if (UPI_ON) {
+        if (!f.upiRef || !f.paidUpi) er.paidUpi = "Pay with the UPI QR, then tick ‘I have paid via UPI’.";
+        if (f.utr && !/^[A-Za-z0-9]{12,22}$/.test(f.utr)) er.utr = "The UPI transaction ID (UTR) is 12 digits — check it, or leave it empty.";
+      } else {
+        if (!f.payType) er.payType = "Choose how you paid.";
+        if (!f.payDate) er.payDate = "Enter the payment date.";else if (f.payDate > today) er.payDate = "The payment date cannot be in the future.";
+        if (online && f.txn.trim().length < 4) er.txn = "Enter the transaction number.";
+        if (online && !/^[A-Za-z0-9]{12,22}$/.test(f.utr.trim())) er.utr = "Enter the UTR number (12–22 letters or digits).";
+      }
+      if (!file) er.file = f.payType === "Cash" ? "Upload a photo of the cash receipt." : "Upload the payment screenshot or receipt.";
+    } else if (s === "asset") {
+      if (kitRows.some(r => r.qty > 500)) er.kit = "Each kit count must be 500 or less.";
+      if (!ASSET_PAY.includes(f.assetPayType)) er.assetPayType = "Choose cheque or cash.";
+      if (!f.assetPayDate) er.assetPayDate = "Enter the asset payment date.";else if (f.assetPayDate > today) er.assetPayDate = "The payment date cannot be in the future.";
+      if (cheque && !/^\d{6}$/.test(f.chequeNo)) er.chequeNo = "Enter the 6-digit cheque number.";
+      if (cheque && f.chequeBank.trim().length < 2) er.chequeBank = "Enter the bank of the cheque.";
+      if (!assetFile) er.assetFile = cheque ? "Upload a photo of the cheque." : f.assetPayType === "Cash" ? "Upload a photo of the cash receipt." : "Upload the payment proof.";
+    } else if (s === "delivery") {
+      if (!f.delDate) er.delDate = "Choose a delivery date.";else if (f.delDate < minDel) er.delDate = "Choose " + niceDate(minDel) + " or later (at least " + DELIVERY_GAP + " days after the payment).";
+      if (!f.delTime) er.delTime = "Choose a delivery time.";
+    } else if (s === "referral") {
+      if (!f.referral) er.referral = "Tell us who helped you.";else if (f.referral === "fme" && !EXEC_CODES.includes(f.exec)) er.exec = "Choose the Field Marketing Executive's code.";else if (f.referral === "distributor" && !DIST_CODES.includes(f.exec)) er.exec = "Choose the distributor's code.";
+    }
+    return er;
+  };
+  const top = () => formRef.current && formRef.current.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+  const next = () => {
+    const er = check(SUB_STEPS[step][0]);
+    setErrors(er);
+    if (firstError(er).length) {
+      scrollToErr(formRef.current);
+      return;
+    }
+    if (SUB_STEPS[step][0] === "asset" && (!f.delDate || f.delDate < minDel)) set("delDate", minDel);
+    setStep(step + 1);
+    top();
+  };
+  const back = () => {
+    setErrors({});
+    setStep(Math.max(0, step - 1));
+    top();
+  };
   const submit = e => {
     e.preventDefault();
-    const er = {};
-    const ph = digits(f.phone),
-      em = digits(f.emergency);
-    if (f.name.trim().length < 2) er.name = "Enter your full name.";
-    if (ph.length < 10 || ph.length > 13) er.phone = "Enter a valid phone number with at least 10 digits.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) er.email = "Enter a valid email, e.g. you@example.com.";
-    if (em.length < 10 || em.length > 13) er.emergency = "Enter a valid emergency number with at least 10 digits.";else if (em.slice(-10) === ph.slice(-10)) er.emergency = "Use a different number from your own phone.";
-    if (!f.addr1.trim()) er.addr1 = "Enter address line 1.";
-    if (!/^[1-9]\d{5}$/.test(f.pincode)) er.pincode = "Enter a valid 6-digit PIN code.";
-    if (!f.landmark.trim()) er.landmark = "Enter a nearby landmark.";
-    if (!f.postOffice.trim()) er.postOffice = "Enter your post office.";
-    if (!f.police.trim()) er.police = "Enter your nearest police station.";
-    if (!f.fire.trim()) er.fire = "Enter your nearest fire station.";
-    if (!f.property) er.property = "Choose the type of property.";
-    if (!f.asset) er.asset = "Choose the type of asset.";
-    if (kitRows.some(r => r.qty > 500)) er.kit = "Each kit count must be 500 or less.";
-    if (!f.planKey) er.planKey = "Choose a payment plan.";
-    if (!/^\d+$/.test(f.cams) || !camOk) er.cams = "Enter the number of cameras (1\u201364).";
-    if (!f.payType) er.payType = "Choose how you paid.";
-    if (!f.payDate) er.payDate = "Enter the payment date.";else if (f.payDate > today) er.payDate = "The payment date cannot be in the future.";
-    if (online && f.txn.trim().length < 4) er.txn = "Enter the transaction number.";
-    if (online && !/^[A-Za-z0-9]{12,22}$/.test(f.utr.trim())) er.utr = "Enter the UTR number (12\u201322 letters or digits).";
-    if (!file) er.file = f.payType === "Cash" ? "Upload a photo of the cash receipt." : "Upload the payment screenshot or receipt.";
-    if (!f.assetPayType) er.assetPayType = "Choose how you paid the asset cost.";
-    if (!f.assetPayDate) er.assetPayDate = "Enter the asset payment date.";else if (f.assetPayDate > today) er.assetPayDate = "The payment date cannot be in the future.";
-    if (assetOnline && f.assetTxn.trim().length < 4) er.assetTxn = "Enter the transaction number.";
-    if (assetOnline && !/^[A-Za-z0-9]{12,22}$/.test(f.assetUtr.trim())) er.assetUtr = "Enter the UTR number (12–22 letters or digits).";
-    if (!assetFile) er.assetFile = f.assetPayType === "Cash" ? "Upload a photo of the asset cash receipt." : "Upload the asset payment screenshot or receipt.";
-    if (!f.exec) er.exec = "Choose an executive code.";
-    if (!f.delDate) er.delDate = f.payDate ? "Choose a delivery date." : "Fill in the payment date first.";else if (f.delDate < minDel) er.delDate = "Choose " + niceDate(minDel) + " or later (at least " + DELIVERY_GAP + " days after purchase).";
-    if (!f.delTime) er.delTime = "Choose a delivery time.";
+    if (step < SUB_STEPS.length - 1) {
+      next();
+      return;
+    }
+    let er = {};
+    let at = -1;
+    SUB_STEPS.forEach(([s], i) => {
+      const x = check(s);
+      if (at < 0 && firstError(x).length) at = i;
+      er = {
+        ...er,
+        ...x
+      };
+    });
     setErrors(er);
-    if (Object.keys(er).length) {
-      setTimeout(() => {
-        const bad = formRef.current && formRef.current.querySelector(".field.err");
-        if (bad) {
-          bad.scrollIntoView({
-            behavior: "smooth",
-            block: "center"
-          });
-          const inp = bad.querySelector("input,select,textarea,button");
-          if (inp) inp.focus({
-            preventScroll: true
-          });
-        }
-      }, 30);
+    if (at >= 0) {
+      setStep(at);
+      scrollToErr(formRef.current);
       return;
     }
     setState("sending");
     setFailMsg("");
     postForm(SITE.api.subscription, {
+      kind: "new",
       name: f.name.trim(),
       phone: f.phone.trim(),
       email: f.email.trim(),
@@ -6374,35 +7047,45 @@ function SubscribeForm({
       kit: JSON.stringify(Object.fromEntries(kitRows.map(r => [r.item, r.qty]))),
       planKey: f.planKey,
       cams: f.cams,
-      payType: f.payType,
-      payDate: f.payDate,
+      payType: UPI_ON ? "UPI" : f.payType,
+      payDate: UPI_ON ? today : f.payDate,
+      upiRef: UPI_ON ? f.upiRef : "",
+      paidUpi: UPI_ON && f.paidUpi ? "1" : "",
       txn: online ? f.txn.trim() : "",
-      utr: online ? f.utr.trim() : "",
+      utr: UPI_ON || online ? f.utr.trim() : "",
       file: file,
       assetPayType: f.assetPayType,
       assetPayDate: f.assetPayDate,
-      assetTxn: assetOnline ? f.assetTxn.trim() : "",
-      assetUtr: assetOnline ? f.assetUtr.trim() : "",
+      chequeNo: cheque ? f.chequeNo : "",
+      chequeBank: cheque ? f.chequeBank.trim() : "",
       assetFile: assetFile,
-      exec: f.exec,
+      referral: f.referral,
+      exec: f.referral === "online" ? "" : f.exec,
       delDate: f.delDate,
       delTime: f.delTime
     }).then(res => {
-      setRefNo(String(res.id));
+      setDone(res);
       setState("done");
+      top();
     }).catch(err => {
-      setErrors(err.errors || {});
+      const er2 = err.errors || {};
+      setErrors(er2);
       setFailMsg(err.message);
       setState("error");
+      const bad = firstError(er2);
+      if (bad.length) {
+        setStep(Math.min(...bad.map(stepOfField)));
+        scrollToErr(formRef.current);
+      }
     });
   };
-  const input = (k, label, icon, props = {}, full = false) => /*#__PURE__*/React.createElement(Field, {
+  const input = (k, label, icon, props = {}, full = false) => h(Field, {
     id: "sub-" + k,
-    label: label,
-    icon: icon,
-    full: full,
+    label,
+    icon,
+    full,
     error: errors[k]
-  }, /*#__PURE__*/React.createElement("input", {
+  }, h("input", {
     id: "sub-" + k,
     name: k,
     type: "text",
@@ -6411,29 +7094,29 @@ function SubscribeForm({
     "aria-invalid": !!errors[k],
     ...props
   }));
-  const select = (k, label, icon, opts, ph, full = false) => /*#__PURE__*/React.createElement(Field, {
+  const select = (k, label, icon, opts, ph, full = false) => h(Field, {
     id: "sub-" + k,
-    label: label,
-    icon: icon,
-    full: full,
+    label,
+    icon,
+    full,
     error: errors[k]
-  }, /*#__PURE__*/React.createElement("select", {
+  }, h("select", {
     id: "sub-" + k,
     name: k,
     required: true,
     value: f[k],
     onChange: up(k),
     "aria-invalid": !!errors[k]
-  }, /*#__PURE__*/React.createElement("option", {
+  }, h("option", {
     value: "",
     disabled: true
-  }, ph), opts.map(o => /*#__PURE__*/React.createElement("option", {
+  }, ph), opts.map(o => h("option", {
     key: o,
     value: o
   }, o))));
-  const group = (icon, t) => /*#__PURE__*/React.createElement("div", {
+  const group = (icon, t) => h("div", {
     className: "fgroup full"
-  }, /*#__PURE__*/React.createElement(Icon, {
+  }, h(Icon, {
     n: icon
   }), t);
   const tel = (k, auto) => ({
@@ -6445,23 +7128,74 @@ function SubscribeForm({
     onChange: upTel(k),
     placeholder: "10-digit mobile number"
   });
-  return /*#__PURE__*/React.createElement("form", {
+  const seg = (k, label, opts, onPick) => h("div", {
+    className: "field full" + (errors[k] ? " err" : "")
+  }, h("span", {
+    className: "flabel",
+    id: "sub-" + k + "-label"
+  }, label), h("div", {
+    className: "seg" + (opts.length === 3 ? " seg3" : ""),
+    role: "radiogroup",
+    "aria-labelledby": "sub-" + k + "-label"
+  }, opts.map(([v, t]) => h("button", {
+    type: "button",
+    key: v,
+    role: "radio",
+    "aria-checked": f[k] === v,
+    className: f[k] === v ? "on" : "",
+    onClick: () => onPick ? onPick(v) : set(k, v)
+  }, t))), errors[k] && h("span", {
+    className: "errmsg"
+  }, errors[k]));
+  const pane = (i, ...kids) => h("div", {
+    className: "wiz-pane",
+    hidden: step !== i
+  }, ...kids);
+  if (state === "done" && done) {
+    return h("div", {
+      className: "wiz-done",
+      ref: formRef,
+      role: "status"
+    }, h("span", {
+      className: "qc-ico"
+    }, h(Icon, {
+      n: "check"
+    })), h("h3", null, "Thank you! Your subscription form is received."), h("p", null, "Reference ", h("b", null, "#", done.id), ". Subscription ", h("b", null, "₹", inr(done.amount)), done.assetAmount ? h(React.Fragment, null, " \xB7 asset kit ", h("b", null, "₹", inr(done.assetAmount))) : null, "."), h("p", null, "Our Accounts team checks your payments, then we confirm the delivery on ", h("b", null, niceDate(f.delDate)), " (", f.delTime, "). For help, call ", h("a", {
+      href: BIZ.tel
+    }, BIZ.phone), "."));
+  }
+  const payParams = {
+    kind: "new",
+    planKey: f.planKey,
+    cams: camOk ? String(camN) : ""
+  };
+  return h("form", {
     ref: formRef,
     onSubmit: submit,
     noValidate: true,
-    className: "subform"
-  }, group("user", "Customer details"), input("name", "Name *", "user", {
+    className: "subform wiz"
+  }, h("div", {
+    className: "wiz-top full"
+  }, h("button", {
+    type: "button",
+    className: "linkbtn",
+    onClick: onBack
+  }, h(Icon, {
+    n: "chevL"
+  }), " New client \xB7 change"), h("span", null, "Step ", step + 1, " of ", SUB_STEPS.length)), h(WizSteps, {
+    step
+  }),
+  /* 1 — customer details */
+  pane(0, group("user", "Customer details"), input("name", "Name *", "user", {
     autoComplete: "name",
     autoCapitalize: "words",
     maxLength: 80,
-    required: true,
     placeholder: "Your full name"
   }), input("phone", "Phone number *", "phone", tel("phone", "tel")), input("email", "Email ID *", "mail", {
     type: "email",
     inputMode: "email",
     autoComplete: "email",
     maxLength: 120,
-    required: true,
     placeholder: "you@example.com"
   }), input("emergency", "Emergency contact number *", "alert", {
     ...tel("emergency", "off"),
@@ -6469,7 +7203,6 @@ function SubscribeForm({
   }), group("map", "Property address"), input("addr1", "Address line 1 *", "map", {
     autoComplete: "address-line1",
     maxLength: 150,
-    required: true,
     placeholder: "Flat / house no., building, street"
   }, true), input("addr2", "Address line 2 (optional)", "map", {
     autoComplete: "address-line2",
@@ -6477,78 +7210,39 @@ function SubscribeForm({
     placeholder: "Area, locality"
   }, true), input("landmark", "Landmark *", "map", {
     maxLength: 100,
-    required: true,
     placeholder: "Near a known place"
   }), input("pincode", "PIN code *", "map", {
     inputMode: "numeric",
     autoComplete: "postal-code",
     maxLength: 6,
-    pattern: "[1-9][0-9]{5}",
-    required: true,
     placeholder: "6-digit PIN code",
     onChange: e => set("pincode", digits(e.target.value).slice(0, 6))
   }), input("postOffice", "Post office *", "mail", {
     maxLength: 80,
-    required: true,
     placeholder: "Your post office"
   }), input("police", "Police station *", "shield", {
     maxLength: 80,
-    required: true,
     placeholder: "Nearest police station"
   }), input("fire", "Fire station *", "zap", {
     maxLength: 80,
-    required: true,
     placeholder: "Nearest fire station"
-  }), select("property", "Type of property *", "building", PROPERTY_TYPES, "Select property type"), group("camera", "Equipment"), /*#__PURE__*/React.createElement("div", {
-    className: "field full" + (errors.asset ? " err" : "")
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "flabel",
-    id: "sub-asset-label"
-  }, "Type of asset *"), /*#__PURE__*/React.createElement("div", {
-    className: "acards",
-    role: "radiogroup",
-    "aria-labelledby": "sub-asset-label"
-  }, ASSET_TYPES.map(([k, name, tag, items]) => /*#__PURE__*/React.createElement("label", {
-    key: k,
-    className: "acard only" + (f.asset === k ? " on" : "")
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "radio",
-    name: "asset",
-    value: k,
-    checked: f.asset === k,
-    onChange: () => set("asset", k)
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "acard-top"
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "acard-dot"
-  }), /*#__PURE__*/React.createElement("span", {
-    className: "acard-name"
-  }, name), /*#__PURE__*/React.createElement("span", {
-    className: "acard-tag"
-  }, tag)), /*#__PURE__*/React.createElement("ul", null, (KIT.length ? KIT : items.map(x => ({
-    item: x
-  }))).map(x => /*#__PURE__*/React.createElement("li", {
-    key: x.item
-  }, x.item, x.rate ? /*#__PURE__*/React.createElement("small", null, " \u20B9", inr(x.rate), " / unit") : null))), /*#__PURE__*/React.createElement("span", {
-    className: "acard-price"
-  }, KIT.length ? /*#__PURE__*/React.createElement(React.Fragment, null, "Priced per unit \xB7 counts below, under ", /*#__PURE__*/React.createElement("b", null, "Asset cost payment")) : "Asset cost: confirmed by our team")))), errors.asset && /*#__PURE__*/React.createElement("span", {
-    className: "errmsg"
-  }, errors.asset)), group("card", "Subscription payment"), /*#__PURE__*/React.createElement(Field, {
+  }), select("property", "Type of property *", "building", PROPERTY_TYPES, "Select property type")),
+  /* 2 — subscription payment */
+  pane(1, group("card", "Subscription payment"), h(Field, {
     id: "sub-planKey",
     label: "Payment plan *",
     icon: "card",
     error: errors.planKey
-  }, /*#__PURE__*/React.createElement("select", {
+  }, h("select", {
     id: "sub-planKey",
     name: "plan",
-    required: true,
     value: f.planKey,
     onChange: up("planKey"),
     "aria-invalid": !!errors.planKey
-  }, /*#__PURE__*/React.createElement("option", {
+  }, h("option", {
     value: "",
     disabled: true
-  }, "Select a plan"), PLANS.map((x, i) => /*#__PURE__*/React.createElement("option", {
+  }, "Select a plan"), PLANS.map((x, i) => h("option", {
     key: x.key,
     value: x.key
   }, i + 1, ". ", x.name)))), input("cams", "Camera count *", "camera", {
@@ -6557,112 +7251,89 @@ function SubscribeForm({
     min: 1,
     max: 64,
     step: 1,
-    required: true,
     placeholder: "Number of cameras",
     onChange: e => set("cams", e.target.value.replace(/\D/g, "").slice(0, 2))
-  }), /*#__PURE__*/React.createElement("div", {
+  }), h("div", {
     className: "qsummary full"
-  }, /*#__PURE__*/React.createElement(Icon, {
+  }, h(Icon, {
     n: "card"
-  }), /*#__PURE__*/React.createElement("span", null, planAmount ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Amount payable: \u20B9", inr(amount)), GST ? " (\u20B9" + inr(planAmount) + " + " + GST + "% GST \u20B9" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), /*#__PURE__*/React.createElement("div", {
-    className: "field full" + (errors.payType ? " err" : "")
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "flabel",
-    id: "sub-pay-label"
-  }, "Payment type *"), /*#__PURE__*/React.createElement("div", {
-    className: "seg seg3",
-    role: "radiogroup",
-    "aria-labelledby": "sub-pay-label"
-  }, PAY_TYPES.map(o => /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    key: o,
-    role: "radio",
-    "aria-checked": f.payType === o,
-    className: f.payType === o ? "on" : "",
-    onClick: () => set("payType", o)
-  }, o))), errors.payType && /*#__PURE__*/React.createElement("span", {
-    className: "errmsg"
-  }, errors.payType)), input("payDate", "Payment date *", "clock", {
+  }), h("span", null, planAmount ? h(React.Fragment, null, h("b", null, "Amount payable: ₹", inr(amount)), GST ? " (₹" + inr(planAmount) + " + " + GST + "% GST ₹" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), UPI_ON ? h(React.Fragment, null, h(UpiBox, {
+    idp: "sub-upi",
+    params: payParams,
+    ready: !!planAmount,
+    missing: planAmount ? "" : "Choose the payment plan and the camera count first.",
+    error: errors.paidUpi,
+    onChange: ({
+      ref,
+      paid
+    }) => setF(p => ({
+      ...p,
+      upiRef: ref,
+      paidUpi: paid
+    }))
+  }), input("payDate", "Payment date", "clock", {
     type: "date",
-    max: today,
-    required: true,
-    onChange: e => {
-      const v = e.target.value;
-      // delivery date follows automatically: DELIVERY_GAP days after the payment (purchase) date
-      setF(prev => ({
-        ...prev,
-        payDate: v,
-        delDate: v ? addDays(v, DELIVERY_GAP) : ""
-      }));
-    }
+    value: today,
+    readOnly: true,
+    disabled: true,
+    title: "Filled in automatically: today"
+  }), input("utr", "UPI transaction ID / UTR (optional)", "key", {
+    maxLength: 22,
+    autoComplete: "off",
+    autoCapitalize: "characters",
+    placeholder: "12-digit number from your UPI app",
+    onChange: e => set("utr", e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 22))
+  })) : h(React.Fragment, null, seg("payType", "Payment type *", PAY_TYPES.map(x => [x, x])), input("payDate", "Payment date *", "clock", {
+    type: "date",
+    max: today
   }), online && input("txn", "Transaction number *", "list", {
     maxLength: 40,
-    required: true,
     autoComplete: "off",
     placeholder: "Transaction / reference ID"
   }), online && input("utr", "UTR number *", "key", {
     maxLength: 22,
-    required: true,
     autoComplete: "off",
     autoCapitalize: "characters",
-    placeholder: "12\u201322 character UTR",
+    placeholder: "12–22 character UTR",
     onChange: e => set("utr", e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 22))
-  }), /*#__PURE__*/React.createElement(Field, {
+  })), h(FilePick, {
     id: "sub-file",
-    label: f.payType === "Cash" ? "Payment proof (cash receipt photo) *" : "Payment proof (screenshot / receipt) *",
-    icon: "file",
+    label: f.payType === "Cash" && !UPI_ON ? "Payment proof (cash receipt photo) *" : "Payment proof (screenshot / receipt) *",
+    file,
+    onPick: pickFile(setFile, "file"),
     error: errors.file
-  }, /*#__PURE__*/React.createElement("input", {
-    id: "sub-file",
-    name: "file",
-    type: "file",
-    accept: "image/jpeg,image/png,image/webp,application/pdf",
-    required: true,
-    onChange: onFile,
-    "aria-invalid": !!errors.file,
-    "aria-describedby": "sub-file-hint"
-  })), /*#__PURE__*/React.createElement("p", {
-    className: "fhint full",
-    id: "sub-file-hint"
-  }, file ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Icon, {
-    n: "check"
-  }), " ", file.name, " \xB7 ", Math.max(1, Math.round(file.size / 1024)), " KB") : "JPG, PNG, WEBP or PDF, up to 5 MB."), group("camera", "Asset cost payment"), /*#__PURE__*/React.createElement("div", {
+  })),
+  /* 3 — asset cost */
+  pane(2, group("camera", "Asset cost payment"), h("div", {
     className: "qsummary full"
-  }, /*#__PURE__*/React.createElement(Icon, {
+  }, h(Icon, {
     n: "camera"
-  }), /*#__PURE__*/React.createElement("span", null, A0 && KIT.length ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("b", null, "Asset cost: ", camOk ? "\u20B9" + inr(assetCost) : "enter the camera count"), camOk && GST ? " (\u20B9" + inr(kitAmount) + " + " + GST + "% GST \u20B9" + inr(gstOf(kitAmount)) + ")" : null, " \xB7 ", A0[1], " (", A0[2], ")") : "Asset cost: confirmed by our team.")), KIT.length ? /*#__PURE__*/React.createElement("div", {
+  }), h("span", null, A0 && KIT.length ? h(React.Fragment, null, h("b", null, "Asset cost: ", camOk ? "₹" + inr(assetCost) : "enter the camera count"), camOk ? GST ? " incl. installation & " + GST + "% GST" : " incl. installation" : null, " \xB7 ", A0[1], " (", A0[2], ")") : "Asset cost: confirmed by our team.")), KIT.length ? h("div", {
     className: "kit-box full" + (errors.kit ? " err" : "")
-  }, /*#__PURE__*/React.createElement("div", {
-    className: "kit-table",
+  }, h("div", {
+    className: "kit-table kit-counts",
     role: "table",
-    "aria-label": "Kit items, counts and prices"
-  }, /*#__PURE__*/React.createElement("div", {
+    "aria-label": "Kit items and counts"
+  }, h("div", {
     className: "kit-row kit-th",
     role: "row"
-  }, /*#__PURE__*/React.createElement("span", {
+  }, h("span", {
     role: "columnheader"
-  }, "Item"), /*#__PURE__*/React.createElement("span", {
+  }, "Kit item"), h("span", {
     role: "columnheader"
-  }, "Price / unit"), /*#__PURE__*/React.createElement("span", {
-    role: "columnheader"
-  }, "Count"), /*#__PURE__*/React.createElement("span", {
-    role: "columnheader"
-  }, "Amount")), kitRows.map(r => /*#__PURE__*/React.createElement("div", {
+  }, "Count")), kitRows.map(r => h("div", {
     className: "kit-row",
     role: "row",
     key: r.item
-  }, /*#__PURE__*/React.createElement("span", {
+  }, h("span", {
     role: "cell",
     className: "kit-item"
-  }, r.item, r.fixed ? /*#__PURE__*/React.createElement("small", null, "= camera count") : null), /*#__PURE__*/React.createElement("span", {
-    role: "cell",
-    "data-l": "Price"
-  }, "\u20B9", inr(r.rate)), /*#__PURE__*/React.createElement("span", {
+  }, r.item, r.fixed ? h("small", null, "= camera count") : null), h("span", {
     role: "cell",
     "data-l": "Count"
-  }, r.fixed ? /*#__PURE__*/React.createElement("b", {
+  }, r.fixed ? h("b", {
     className: "kit-fixed"
-  }, r.qty) : /*#__PURE__*/React.createElement("input", {
+  }, r.qty) : h("input", {
     type: "text",
     inputMode: "numeric",
     "aria-label": "Count of " + r.item,
@@ -6672,128 +7343,349 @@ function SubscribeForm({
     onBlur: e => {
       if (e.target.value === "") setKit(r.item, String(kitSuggest(r, camsForKit)));
     }
-  })), /*#__PURE__*/React.createElement("span", {
-    role: "cell",
-    "data-l": "Amount",
-    className: "kit-amt"
-  }, "\u20B9", inr(r.total)))), /*#__PURE__*/React.createElement("div", {
-    className: "kit-row kit-sum",
-    role: "row"
-  }, /*#__PURE__*/React.createElement("span", {
-    role: "cell"
-  }, "Kit subtotal"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
-    role: "cell",
-    className: "kit-amt"
-  }, "\u20B9", inr(kitAmount))), GST ? /*#__PURE__*/React.createElement("div", {
-    className: "kit-row kit-sum",
-    role: "row"
-  }, /*#__PURE__*/React.createElement("span", {
-    role: "cell"
-  }, "GST ", GST, "%"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
-    role: "cell",
-    className: "kit-amt"
-  }, "\u20B9", inr(gstOf(kitAmount)))) : null, /*#__PURE__*/React.createElement("div", {
+  })))), h("div", {
     className: "kit-row kit-total",
     role: "row"
-  }, /*#__PURE__*/React.createElement("span", {
+  }, h("span", {
     role: "cell"
-  }, "Asset cost payable"), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", null), /*#__PURE__*/React.createElement("span", {
+  }, "Asset cost payable", h("small", null, "Kit" + (GST ? " incl. installation & " + GST + "% GST" : " incl. installation"))), h("span", {
     role: "cell",
     className: "kit-amt"
-  }, "\u20B9", inr(assetCost)))), /*#__PURE__*/React.createElement("p", {
+  }, camOk ? "₹" + inr(assetCost) : "—"))), h("p", {
     className: "fhint"
-  }, "The counts are suggested from the camera count; change them to match the site. IP cameras always equal the camera count."), errors.kit && /*#__PURE__*/React.createElement("span", {
+  }, "The counts are suggested from the camera count; change them to match the site. IP cameras always equal the camera count."), errors.kit && h("span", {
     className: "errmsg"
-  }, errors.kit)) : null, planAmount && camOk ? /*#__PURE__*/React.createElement("div", {
+  }, errors.kit)) : null, planAmount && camOk ? h("div", {
     className: "final-pay full"
-  }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, "Subscription", GST ? " (incl. " + GST + "% GST)" : ""), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(amount))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("span", null, "Asset kit", GST ? " (incl. " + GST + "% GST)" : ""), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(assetCost))), /*#__PURE__*/React.createElement("div", {
+  }, h("div", null, h("span", null, "Subscription", GST ? " (incl. " + GST + "% GST)" : "", UPI_ON && f.paidUpi ? " — paid" : ""), h("b", null, "₹", inr(amount))), h("div", null, h("span", null, "Asset kit", GST ? " (incl. installation & " + GST + "% GST)" : " (incl. installation)"), h("b", null, "₹", inr(assetCost))), h("div", {
     className: "fp-total"
-  }, /*#__PURE__*/React.createElement("span", null, "Final payment"), /*#__PURE__*/React.createElement("b", null, "\u20B9", inr(amount + assetCost)))) : null, /*#__PURE__*/React.createElement("div", {
-    className: "field full" + (errors.assetPayType ? " err" : "")
-  }, /*#__PURE__*/React.createElement("span", {
-    className: "flabel",
-    id: "sub-asset-pay-label"
-  }, "Asset payment type *"), /*#__PURE__*/React.createElement("div", {
-    className: "seg seg3",
-    role: "radiogroup",
-    "aria-labelledby": "sub-asset-pay-label"
-  }, PAY_TYPES.map(o => /*#__PURE__*/React.createElement("button", {
-    type: "button",
-    key: o,
-    role: "radio",
-    "aria-checked": f.assetPayType === o,
-    className: f.assetPayType === o ? "on" : "",
-    onClick: () => set("assetPayType", o)
-  }, o))), errors.assetPayType && /*#__PURE__*/React.createElement("span", {
-    className: "errmsg"
-  }, errors.assetPayType)), input("assetPayDate", "Asset payment date *", "clock", {
+  }, h("span", null, "Final payment"), h("b", null, "₹", inr(amount + assetCost)))) : null, seg("assetPayType", "Asset payment by *", ASSET_PAY.map(x => [x, x === "Cheque" ? "Cheque" : "Cash"])), cheque && input("chequeNo", "Cheque number *", "list", {
+    inputMode: "numeric",
+    maxLength: 6,
+    autoComplete: "off",
+    placeholder: "6-digit cheque number",
+    onChange: e => set("chequeNo", digits(e.target.value).slice(0, 6))
+  }), cheque && input("chequeBank", "Bank of the cheque *", "bank", {
+    maxLength: 80,
+    placeholder: "e.g. State Bank of India"
+  }), input("assetPayDate", cheque ? "Cheque date *" : "Asset payment date *", "clock", {
     type: "date",
-    max: today,
-    required: true
-  }), assetOnline && input("assetTxn", "Asset transaction number *", "list", {
-    maxLength: 40,
-    required: true,
-    autoComplete: "off",
-    placeholder: "Transaction / reference ID"
-  }), assetOnline && input("assetUtr", "Asset UTR number *", "key", {
-    maxLength: 22,
-    required: true,
-    autoComplete: "off",
-    autoCapitalize: "characters",
-    placeholder: "12–22 character UTR",
-    onChange: e => set("assetUtr", e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 22))
-  }), /*#__PURE__*/React.createElement(Field, {
+    max: today
+  }), h(FilePick, {
     id: "sub-assetFile",
-    label: f.assetPayType === "Cash" ? "Asset payment proof (cash receipt photo) *" : "Asset payment proof (screenshot / receipt) *",
-    icon: "file",
+    label: cheque ? "Asset payment proof (photo of the cheque) *" : "Asset payment proof (cash receipt photo) *",
+    file: assetFile,
+    onPick: pickFile(setAssetFile, "assetFile"),
     error: errors.assetFile
-  }, /*#__PURE__*/React.createElement("input", {
-    id: "sub-assetFile",
-    name: "assetFile",
-    type: "file",
-    accept: "image/jpeg,image/png,image/webp,application/pdf",
-    required: true,
-    onChange: onAssetFile,
-    "aria-invalid": !!errors.assetFile,
-    "aria-describedby": "sub-assetFile-hint"
-  })), /*#__PURE__*/React.createElement("p", {
-    className: "fhint full",
-    id: "sub-assetFile-hint"
-  }, assetFile ? /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Icon, {
-    n: "check"
-  }), " ", assetFile.name, " \xB7 ", Math.max(1, Math.round(assetFile.size / 1024)), " KB") : "JPG, PNG, WEBP or PDF, up to 5 MB."), group("send", "Delivery"), input("delDate", "Suitable delivery date *", "clock", {
+  })),
+  /* 4 — delivery */
+  pane(3, group("send", "Delivery"), input("delDate", "Suitable delivery date *", "clock", {
     type: "date",
-    min: minDel,
-    required: true,
-    disabled: !f.payDate
-  }), select("delTime", "Suitable time for delivery *", "clock", DELIVERY_SLOTS, "Select a time slot"), /*#__PURE__*/React.createElement("p", {
+    min: minDel
+  }), select("delTime", "Suitable time for delivery *", "clock", DELIVERY_SLOTS, "Select a time slot"), h("p", {
     className: "fhint full"
-  }, f.payDate ? /*#__PURE__*/React.createElement(React.Fragment, null, "Set automatically to ", /*#__PURE__*/React.createElement("b", null, niceDate(minDel)), ", ", DELIVERY_GAP, " days after your payment date. You can choose a later date if it suits you better.") : "Fill in the payment date first. The delivery date is then set automatically, " + DELIVERY_GAP + " days later."), select("exec", "RedEye executive code *", "user", [...EXEC_CODES, NO_EXEC], "Select the executive who helped you", true), /*#__PURE__*/React.createElement("div", {
-    className: "field full"
-  }, /*#__PURE__*/React.createElement("button", {
+  }, "The earliest delivery is ", h("b", null, niceDate(minDel)), ", ", DELIVERY_GAP, " days after your payment. You can choose a later date if it suits you better.")),
+  /* 5 — who helped */
+  pane(4, group("star", "RedEye executive code"), seg("referral", "Who helped you subscribe? *", REFERRALS.map(([v, t]) => [v, t]), v => setF(p => ({
+    ...p,
+    referral: v,
+    exec: ""
+  }))), f.referral === "fme" && select("exec", "Field Marketing Executive code *", "user", EXEC_CODES, EXEC_CODES.length ? "Select the executive's code" : "No executive code yet", true), f.referral === "distributor" && select("exec", "Distributor code *", "star", DIST_CODES, DIST_CODES.length ? "Select the distributor's code" : "No distributor yet", true), f.referral === "online" && h("p", {
+    className: "fhint full"
+  }, "Fine — no code needed.")), h("div", {
+    className: "wiz-nav full"
+  }, step > 0 ? h("button", {
+    type: "button",
+    className: "btn ghost",
+    onClick: back,
+    disabled: state === "sending"
+  }, h(Icon, {
+    n: "chevL"
+  }), " Back") : h("span", null), step < SUB_STEPS.length - 1 ? h("button", {
+    type: "submit",
+    className: "btn"
+  }, step === 1 ? "Submit payment & continue " : step === 2 ? "Submit asset payment & continue " : "Continue ", h(Icon, {
+    n: "arrowR"
+  })) : h("button", {
     className: "btn",
     type: "submit",
-    style: {
-      justifySelf: "start",
-      width: "fit-content"
-    },
-    disabled: state === "sending" || state === "done"
-  }, state === "sending" ? "Submitting\u2026 " : "Submit Subscription ", /*#__PURE__*/React.createElement(Icon, {
+    disabled: state === "sending"
+  }, state === "sending" ? "Submitting… " : "Submit Subscription ", h(Icon, {
     n: "send",
     className: "mv"
-  })), Object.keys(errors).some(k => errors[k]) && /*#__PURE__*/React.createElement("span", {
-    className: "errmsg"
-  }, "Please fix the highlighted fields above."), state === "error" && !Object.keys(errors).some(k => errors[k]) && /*#__PURE__*/React.createElement("div", {
-    className: "formmsg err",
+  }))), firstError(errors).length > 0 && h("span", {
+    className: "errmsg full"
+  }, "Please fix the highlighted fields above."), state === "error" && !firstError(errors).length && h("div", {
+    className: "formmsg err full",
     role: "alert"
-  }, /*#__PURE__*/React.createElement(Icon, {
+  }, h(Icon, {
     n: "alert"
-  }), /*#__PURE__*/React.createElement("span", null, failMsg)), state === "done" && /*#__PURE__*/React.createElement("div", {
-    className: "formmsg",
-    role: "status"
-  }, /*#__PURE__*/React.createElement(Icon, {
-    n: "check"
-  }), /*#__PURE__*/React.createElement("span", null, "Thank you! Your subscription request has been received (reference #", refNo, "). Our team will verify your payment and confirm the delivery. For help, call ", BIZ.phone, "."))));
+  }), h("span", null, failMsg)));
+}
+
+/* Renewal: mobile → email code → your subscription → UPI QR → paid → proof → Accounts checks it. */
+function RenewalForm({
+  onBack
+}) {
+  const h = React.createElement;
+  const [step, setStep] = useState("phone"); // phone → code → pay → done
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [masked, setMasked] = useState("");
+  const [subs, setSubs] = useState([]);
+  const [subId, setSubId] = useState(null);
+  const [pay, setPay] = useState({
+    ref: "",
+    paid: false
+  });
+  const [utr, setUtr] = useState("");
+  const [file, setFile] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  const sub = subs.find(s => s.id === subId) || null;
+  const call = (url, data, ok) => {
+    setBusy(true);
+    setMsg("");
+    setErrors({});
+    postForm(url, data).then(res => {
+      setBusy(false);
+      ok(res);
+    }).catch(err => {
+      setBusy(false);
+      setErrors(err.errors || {});
+      setMsg(err.message);
+    });
+  };
+  const sendCode = e => {
+    e && e.preventDefault();
+    if (phone.replace(/\D/g, "").length < 10) {
+      setErrors({
+        phone: "Enter the 10-digit mobile number of your Subscription form."
+      });
+      return;
+    }
+    call(SITE.api.renewalCode, {
+      phone
+    }, res => {
+      setMasked(res.email);
+      setCode("");
+      setStep("code");
+    });
+  };
+  const verify = e => {
+    e.preventDefault();
+    call(SITE.api.renewalVerify, {
+      phone,
+      code
+    }, res => {
+      const list = res.subs || [];
+      setSubs(list);
+      const first = list.find(s => s.canPay) || list[0];
+      setSubId(first ? first.id : null);
+      setStep("pay");
+    });
+  };
+  const submit = e => {
+    e.preventDefault();
+    const er = {};
+    if (!pay.ref || !pay.paid) er.paidUpi = "Pay with the UPI QR, then tick ‘I have paid via UPI’.";
+    if (utr && !/^[A-Z0-9]{12,22}$/.test(utr)) er.utr = "The UPI transaction ID (UTR) is 12 digits — check it, or leave it empty.";
+    if (!file) er.file = "Upload the payment screenshot.";
+    if (Object.keys(er).length) {
+      setErrors(er);
+      setMsg("Please fix the highlighted fields.");
+      return;
+    }
+    call(SITE.api.renewalSubmit, {
+      sub: subId,
+      upiRef: pay.ref,
+      paidUpi: "1",
+      utr,
+      file
+    }, res => {
+      setDone(res);
+      setStep("done");
+    });
+  };
+  const head = h("div", {
+    className: "wiz-top full"
+  }, h("button", {
+    type: "button",
+    className: "linkbtn",
+    onClick: onBack
+  }, h(Icon, {
+    n: "chevL"
+  }), " Renewal \xB7 change"), h("span", null, step === "phone" ? "Step 1 of 3" : step === "code" ? "Step 2 of 3" : step === "pay" ? "Step 3 of 3" : ""));
+  const alert = msg && !Object.keys(errors).some(k => errors[k]) ? h("div", {
+    className: "formmsg err full",
+    role: "alert"
+  }, h(Icon, {
+    n: "alert"
+  }), h("span", null, msg)) : null;
+  if (!UPI_ON) {
+    return h("div", {
+      className: "subform wiz"
+    }, head, h("div", {
+      className: "qsummary full"
+    }, h(Icon, {
+      n: "phone"
+    }), h("span", null, "Online renewal opens soon. To renew now, please call ", h("a", {
+      href: BIZ.tel
+    }, BIZ.phone), ".")));
+  }
+  if (step === "done") {
+    return h("div", {
+      className: "wiz-done",
+      role: "status"
+    }, h("span", {
+      className: "qc-ico"
+    }, h(Icon, {
+      n: "check"
+    })), h("h3", null, "Renewal payment received"), h("p", null, "Reference ", h("b", null, "#", done.id), " \xB7 ", h("b", null, "₹", inr(done.amount)), ". Our Accounts team checks the payment; once approved your next payment date moves to ", h("b", null, sub ? sub.newDue : ""), " and we email you."));
+  }
+  if (step === "phone") {
+    return h("form", {
+      className: "subform wiz",
+      onSubmit: sendCode,
+      noValidate: true
+    }, head, h("p", {
+      className: "fhint full",
+      style: {
+        margin: 0
+      }
+    }, "Enter the mobile number of your Subscription form. We email a 6-digit code to the email address on that form."), h(Field, {
+      id: "rn-phone",
+      label: "Mobile number *",
+      icon: "phone",
+      error: errors.phone,
+      full: true
+    }, h("input", {
+      id: "rn-phone",
+      type: "tel",
+      inputMode: "tel",
+      autoComplete: "tel",
+      maxLength: 16,
+      value: phone,
+      onChange: e => setPhone(e.target.value.replace(/[^\d+\s]/g, "")),
+      placeholder: "10-digit mobile number"
+    })), h("div", {
+      className: "wiz-nav full"
+    }, h("span", null), h("button", {
+      className: "btn",
+      type: "submit",
+      disabled: busy
+    }, busy ? "Sending…" : "Email me the code ", h(Icon, {
+      n: "mail"
+    }))), alert);
+  }
+  if (step === "code") {
+    return h("form", {
+      className: "subform wiz",
+      onSubmit: verify,
+      noValidate: true
+    }, head, h("p", {
+      className: "fhint full",
+      style: {
+        margin: 0
+      }
+    }, "We emailed a code to ", h("b", null, masked), ". It is valid for 10 minutes."), h(Field, {
+      id: "rn-code",
+      label: "6-digit code *",
+      icon: "key",
+      error: errors.code,
+      full: true
+    }, h("input", {
+      id: "rn-code",
+      inputMode: "numeric",
+      autoComplete: "one-time-code",
+      maxLength: 6,
+      value: code,
+      onChange: e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+    })), h("div", {
+      className: "wiz-nav full"
+    }, h("button", {
+      type: "button",
+      className: "btn ghost",
+      onClick: () => sendCode(),
+      disabled: busy
+    }, "Send a new code"), h("button", {
+      className: "btn",
+      type: "submit",
+      disabled: busy || code.length !== 6
+    }, busy ? "Checking…" : "Continue ", h(Icon, {
+      n: "arrowR"
+    }))), alert);
+  }
+  return h("form", {
+    className: "subform wiz",
+    onSubmit: submit,
+    noValidate: true
+  }, head, subs.length > 1 && h("div", {
+    className: "field full"
+  }, h("span", {
+    className: "flabel"
+  }, "Your subscriptions"), h("div", {
+    className: "rn-subs"
+  }, subs.map(s => h("button", {
+    type: "button",
+    key: s.id,
+    className: "rn-sub" + (s.id === subId ? " on" : ""),
+    onClick: () => setSubId(s.id)
+  }, h("b", null, "#", s.id, " \xB7 ", s.plan), h("span", null, s.cameras, " camera", s.cameras > 1 ? "s" : "", s.nextDue ? " \xB7 next payment " + s.nextDue : ""))))), sub && h("div", {
+    className: "qsummary full"
+  }, h(Icon, {
+    n: "card"
+  }), h("span", null, h("b", null, sub.name, " \xB7 ", sub.plan, " \xB7 ", sub.cameras, " camera", sub.cameras > 1 ? "s" : ""), h("br", null), sub.canPay ? h(React.Fragment, null, "Next payment due ", h("b", null, sub.nextDue), sub.state === "overdue" ? " (overdue)" : sub.daysLeft != null ? " (" + sub.daysLeft + " day" + (sub.daysLeft === 1 ? "" : "s") + " left)" : "", ". Renewing pays ", sub.months, " month", sub.months > 1 ? "s" : "", ": ", h("b", null, "₹", inr(sub.amount)), sub.gst ? " (₹" + inr(sub.base) + " + " + sub.percent + "% GST ₹" + inr(sub.gst) + ")" : "", ", up to ", h("b", null, sub.newDue), ".") : sub.why)), sub && sub.canPay && h(React.Fragment, null, h(UpiBox, {
+    key: sub.id,
+    idp: "rn-upi",
+    params: {
+      kind: "renewal",
+      sub: String(sub.id)
+    },
+    ready: true,
+    error: errors.paidUpi,
+    onChange: setPay
+  }), h(Field, {
+    id: "rn-utr",
+    label: "UPI transaction ID / UTR (optional)",
+    icon: "key",
+    error: errors.utr
+  }, h("input", {
+    id: "rn-utr",
+    maxLength: 22,
+    autoComplete: "off",
+    value: utr,
+    placeholder: "12-digit number from your UPI app",
+    onChange: e => setUtr(e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 22))
+  })), h(FilePick, {
+    id: "rn-file",
+    label: "Payment proof (screenshot) *",
+    file,
+    onPick: e => {
+      const fl = e.target.files && e.target.files[0] || null;
+      if (fl && fl.size > 5 * 1024 * 1024) {
+        e.target.value = "";
+        setFile(null);
+        setErrors({
+          file: "The file must be 5 MB or smaller."
+        });
+        return;
+      }
+      setFile(fl);
+    },
+    error: errors.file
+  }), h("div", {
+    className: "wiz-nav full"
+  }, h("span", null), h("button", {
+    className: "btn",
+    type: "submit",
+    disabled: busy
+  }, busy ? "Submitting…" : "Submit renewal payment ", h(Icon, {
+    n: "send",
+    className: "mv"
+  })))), alert);
 }
 function QuotePage({
   plan

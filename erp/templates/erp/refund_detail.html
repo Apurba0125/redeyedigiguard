@@ -1,0 +1,71 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Refund #{{ req.pk }} · {{ req.name }}{% endblock %}
+{% block heading %}Refund requests{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:refunds' %}">Refund requests</a><span class="mi">chevron_right</span>#{{ req.pk }}</nav>
+<h1>{{ req.name }} <span class="kind {% if req.status == 'paid' %}tone-green{% elif req.status == 'approved' %}tone-amber{% elif req.status == 'new' %}tone-violet{% else %}tone-red{% endif %}" style="white-space:normal;vertical-align:4px">{{ req.get_status_display }}</span></h1>
+<p class="sub">Refund request #{{ req.pk }} · received {{ req.created_at|date:"d M Y, h:i A" }} · mobile confirmed with an email code</p>
+
+{% if can_decide %}
+<div class="card" style="border-color:var(--primary)">
+  <h2 style="margin-top:0">Approve the refund?</h2>
+  <p class="help">Up to {{ percent }}% of the asset payment: <b>₹{{ req.max_refund|inr }}</b> (asset paid ₹{{ req.asset_paid|inr }}). Check the cameras and equipment, the months of service and the terms, then set the amount.</p>
+  <div class="two-col">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve">
+      <label for="rf-amt">Refund amount (₹) *</label><input id="rf-amt" type="number" name="amount" min="1" max="{{ req.max_refund }}" value="{{ req.max_refund }}" required>
+      <label for="rf-note">Note (optional, the client sees it)</label><input id="rf-note" type="text" name="note" maxlength="300" placeholder="e.g. Equipment returned in good condition">
+      <button class="btn" type="submit" style="margin-top:12px"><span class="mi">verified</span>Approve — tell Accounts</button>
+    </form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject">
+      <label for="rf-why">Reason for rejecting * (the client is emailed it)</label><input id="rf-why" type="text" name="note" maxlength="300" placeholder="e.g. Equipment damaged — see the terms">
+      <button class="btn ghost" type="submit" style="margin-top:12px;color:var(--bad)" onclick="return confirm('Reject this refund request? The client is emailed the reason.')"><span class="mi">gpp_bad</span>Reject</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if can_pay %}
+<div class="card" style="border-color:var(--primary)">
+  <h2 style="margin-top:0">Pay the refund: ₹{{ req.approved_amount|inr }}</h2>
+  <p class="help">Pay to <b>{{ req.account_holder }}</b> · A/c <b>{{ req.account_number }}</b> · IFSC <b>{{ req.ifsc }}</b> · {{ req.bank_name }}, {{ req.branch_name }}. Then record the payment — the client is emailed.</p>
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="paid">
+    <div><label for="rf-on">Paid on *</label><input id="rf-on" type="date" name="paid_on" max="{{ today }}" value="{{ today }}" required></div>
+    <div><label for="rf-mode">Paid by *</label><select id="rf-mode" name="paid_mode">{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+    <div><label for="rf-ref">UTR / reference *</label><input id="rf-ref" type="text" name="paid_reference" maxlength="40" required></div>
+    <div class="row"><button class="btn" type="submit"><span class="mi">paid</span>Refund paid</button></div>
+  </form>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2 style="margin-top:0">Client (Subscription #{{ s.pk }})</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Name</th><td>{{ s.name }}</td></tr>
+      <tr><th>Mobile / emergency</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a> · <a href="tel:{{ s.emergency_contact }}">{{ s.emergency_contact }}</a></td></tr>
+      <tr><th>Email</th><td>{{ s.email }}</td></tr>
+      <tr><th>Asset</th><td>{{ info.asset }}</td></tr>
+      <tr><th>Property address</th><td>{{ info.address }}<div class="help">{{ s.property_type }}</div></td></tr>
+      <tr><th>Plan</th><td>{{ s.plan }} · {{ s.camera_count }} camera{{ s.camera_count|pluralize }}</td></tr>
+      <tr><th>Live since</th><td>{{ info.liveSince|default:"—" }}{% if info.eligibleFrom %} <span class="help">· refund possible from {{ info.eligibleFrom }}</span>{% endif %}</td></tr>
+      <tr><th>Last payments</th><td>Subscription ₹{{ s.amount|inr }} · {{ s.payment_date|date:"d M Y" }}<br>Asset ₹{{ s.asset_amount|inr }} · {{ s.asset_payment_date|date:"d M Y"|default:"—" }}</td></tr>
+      {% if job %}<tr><th>Client job</th><td><a href="{% url 'erp:client_detail' job.pk %}">{{ job.get_status_display }}</a></td></tr>{% endif %}
+    </table></div>
+    {% if req.reason %}<p style="margin:12px 0 0"><b>Reason for leaving:</b> {{ req.reason }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Refund to</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Account holder</th><td>{{ req.account_holder }}</td></tr>
+      <tr><th>Account number</th><td><b>{{ req.account_number }}</b></td></tr>
+      <tr><th>IFSC</th><td>{{ req.ifsc }}</td></tr>
+      <tr><th>Bank / branch</th><td>{{ req.bank_name }} · {{ req.branch_name }}{% if req.branch_code %} (code {{ req.branch_code }}){% endif %}</td></tr>
+      <tr><th>Refund</th><td>Up to ₹{{ req.max_refund|inr }} ({{ percent }}% of ₹{{ req.asset_paid|inr }}){% if req.approved_amount %}<br>Approved: <b>₹{{ req.approved_amount|inr }}</b>{% endif %}</td></tr>
+      {% if req.decided_at %}<tr><th>{% if req.status == "rejected" %}Rejected{% else %}Approved{% endif %}</th><td>{{ req.decided_at|date:"d M Y, h:i A" }} by {{ req.decided_by.get_full_name|default:req.decided_by.get_username }}{% if req.decision_note %}<div class="help">{{ req.decision_note }}</div>{% endif %}</td></tr>{% endif %}
+      {% if req.paid_at %}<tr><th>Paid</th><td>{{ req.paid_on|date:"d M Y" }} · {{ req.paid_mode }} · UTR {{ req.paid_reference }}<div class="help">recorded by {{ req.paid_by.get_full_name|default:req.paid_by.get_username }}</div></td></tr>{% endif %}
+    </table></div>
+    <p class="help" style="margin:10px 0 0">The client ticked: “I agree to the refund terms — refund up to {{ percent }}% of the asset payment, at least {{ min_months }} months after going live, subject to the terms and conditions.”</p>
+  </section>
+</div>
+<a class="btn ghost" href="{% url 'erp:refunds' %}">‹ All refund requests</a>
+{% endblock %}

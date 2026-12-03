@@ -14,6 +14,7 @@ from django.views.decorators.http import require_http_methods
 from . import access, shift as SH
 from .models import CLIENT_MESSAGE_DEFAULT, CLIENT_MESSAGES_PER_NIGHT, SHIFT_ON_TIME_MINUTES, ShiftCheck
 from .views import _ctx
+from website.security import client_ip, csv_writer
 
 
 def can_review(user):
@@ -32,7 +33,7 @@ def shift_my(request):
         try:
             check = SH.submit(member, request.FILES.get("selfie"), request.FILES.get("screen"),
                               all_okay=request.POST.get("status", "ok") == "ok", remarks=request.POST.get("remarks", ""),
-                              ip=request.META.get("REMOTE_ADDR") or None,
+                              ip=client_ip(request),
                               user_agent=request.META.get("HTTP_USER_AGENT", ""))
             messages.success(request, "Check for %s saved at %s%s." % (
                 check.slot_label, timezone.localtime(check.submitted_at).strftime("%I:%M %p").lstrip("0"),
@@ -91,7 +92,7 @@ def shift_report(request):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="night-shift-%s.csv"' % day.isoformat()
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Night of", "Observer", "Code", "Hour", "Status", "Submitted at", "Minutes after start",
                     "All okay", "Remarks", "Cameras watched"])
         for r in rep["rows"]:
@@ -161,7 +162,7 @@ def client_message(request):
 @access.portal_login_required
 @require_http_methods(["POST"])
 def client_portal_action(request, pk, action):
-    """Manager / Super Admin: reset a client's portal password to the first (default) one."""
+    """Super Admin: give a client a new one-time first password (they set their own at the next login)."""
     from . import client_portal as CP
 
     if not access.is_super_admin(request.user):
@@ -174,9 +175,12 @@ def client_portal_action(request, pk, action):
         messages.error(request, "The Subscription form's mobile number is not a valid Indian mobile number.")
     elif action == "reset":
         from .logins import reset_password
-        reset_password(acc)
-        messages.success(request, "Client portal password for %s reset to the first password (%s). They must set "
-                                  "their own at the next login." % (acc.mobile, CP.default_password()))
+        raw, sent = reset_password(acc, request.user)
+        from django.utils.html import format_html
+
+        from .views import first_pw_note
+        messages.success(request, format_html("Client portal password for {} reset. {}", acc.mobile,
+                                              first_pw_note(raw, sent)))
     else:
         raise Http404
     return redirect(reverse("erp:client_detail", args=[job.pk]) + "#portal")

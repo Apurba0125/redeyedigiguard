@@ -1,10 +1,14 @@
 """
 Monthly salary sheet: HR prepares and approves it, Accounts pays it.
 
-Field Marketing incentive: Rs. 250 (SalarySheet.incentive_rate; Rs. 500 until December 2026) for every client of the executive whose
-payment Accounts APPROVED in that month. It is counted from the Subscription form / client job data
-(ClientJob.payment_checked_at, executive code) — field visits are never counted, and a client whose
-payment was rejected or is not yet checked does not count.
+Field Marketing pay (rules set by the Super Admin: ERP › Salary sheets › Field Marketing pay rules / PaySettings):
+  * a successful client = payment approved by Accounts AND the cameras live (Manager onboarded, given to a CCTV
+    Observer) — counted in the month the client went live (ClientJob.live_since), from the Subscription form /
+    client job data with the executive's code; field visits are never counted;
+  * successful clients >= target (15): the monthly salary + Rs. 250 × successful clients;
+  * fewer than the target: Rs. 250 × successful clients only (no salary).
+
+Vendor manpower (HR record › Payroll = vendor) is paid by the vendor and is never put on the company's sheet.
 """
 import datetime
 from decimal import Decimal, InvalidOperation
@@ -17,7 +21,7 @@ from django.utils import timezone
 from website.models import Employee, Subscription
 
 from . import workflow
-from .models import ClientJob, Recruitment, SalaryLine, SalarySheet, StaffMember
+from .models import ClientJob, PaySettings, Recruitment, SalaryLine, SalarySheet, StaffMember
 from .recruitment import inr
 
 
@@ -39,18 +43,25 @@ def month_range(month):
 
 
 # ---------------------------------------------------------------------------
-# incentive: clients closed (payment approved by Accounts) in the month
+# successful clients: payment approved by Accounts and live (given to a CCTV Observer) in the month
 # ---------------------------------------------------------------------------
 
 def closed_clients(code, month, staff=None):
-    """Client jobs of this executive whose payment Accounts approved in this month."""
-    start, end = month_range(month)
+    """Successful clients of this executive in this month: payment approved by Accounts and the cameras went live
+    (Manager onboarded them and they were given to a CCTV Observer) in the month."""
+    month = month_start(month)
     who = Q(subscription__executive_code=code)
     if staff is not None:
         who |= Q(executive=staff)
-    return (ClientJob.objects.filter(who, payment_checked_at__gte=start, payment_checked_at__lt=end)
+    return (ClientJob.objects.filter(who, payment_checked_at__isnull=False, live_since__gte=month,
+                                     live_since__lt=next_month(month))
             .exclude(status__in=[ClientJob.NEW, ClientJob.REJECTED])
-            .select_related("subscription").order_by("payment_checked_at"))
+            .select_related("subscription").order_by("live_since", "pk"))
+
+
+def pay_rules():
+    p = PaySettings.load()
+    return {"salary": p.fme_salary, "target": p.fme_target, "rate": p.fme_incentive}
 
 
 # ---------------------------------------------------------------------------
@@ -58,7 +69,10 @@ def closed_clients(code, month, staff=None):
 # ---------------------------------------------------------------------------
 
 def _people():
-    """Active staff logins, plus active HR records without a login (one line per person)."""
+    """Active staff logins, plus active HR records without a login (one line per person). Vendor manpower is left
+    out: the vendor pays them."""
+    from website.models import PAYROLL_VENDOR
+
     out = []
     members = (StaffMember.objects.filter(user__is_active=True).select_related("role", "employee")
                .order_by("role__order", "full_name"))
@@ -66,10 +80,13 @@ def _people():
     for m in members:
         if m.employee_id:
             linked.add(m.employee_id)
+            if m.employee.payroll == PAYROLL_VENDOR:
+                continue
         out.append({"staff": m, "employee": m.employee, "code": m.code, "name": m.full_name,
                     "designation": m.role.name, "is_fme": m.role.has("submit_visit"), "email": m.email,
                     "order": m.role.order})
-    for e in Employee.objects.filter(is_active=True).exclude(pk__in=linked).select_related("post"):
+    for e in (Employee.objects.filter(is_active=True).exclude(pk__in=linked).exclude(payroll=PAYROLL_VENDOR)
+              .select_related("post")):
         title = e.post.title if e.post_id else ""
         fme = "marketing" in title.lower() or Subscription.objects.filter(executive_code=e.code).exists()
         out.append({"staff": None, "employee": e, "code": e.code, "name": e.full_name,
@@ -78,7 +95,10 @@ def _people():
 
 
 def _default_salary(person, before):
-    """Last month's salary for this person, else the salary in their offer letter, else 0."""
+    """Last month's salary for this person, else the salary in their offer letter, else 0. Field Marketing: the
+    Super Admin's salary (paid only when the target is reached)."""
+    if person["is_fme"]:
+        return PaySettings.load().fme_salary
     q = SalaryLine.objects.filter(sheet__month__lt=before)
     if person["staff"] is not None:
         q = q.filter(Q(staff=person["staff"]) | Q(code=person["code"]))
@@ -108,6 +128,9 @@ def prepare(month, user):
     sheet, created = SalarySheet.objects.get_or_create(month=month, defaults={"prepared_by": user})
     if sheet.status != SalarySheet.DRAFT:
         return sheet, 0
+    # vendor manpower is never on the company's sheet (also when they became vendor manpower later)
+    from website.models import PAYROLL_VENDOR
+    sheet.lines.filter(Q(employee__payroll=PAYROLL_VENDOR) | Q(staff__employee__payroll=PAYROLL_VENDOR)).delete()
     added = 0
     for n, person in enumerate(_people()):
         if _has(sheet, person):
@@ -122,14 +145,21 @@ def prepare(month, user):
 
 
 def recount(sheet):
-    """Clients closed and net pay for every line (draft sheets only)."""
+    """Successful clients and net pay for every line (draft sheets only). A draft follows the Super Admin's
+    Field Marketing pay rules; an approved / paid sheet keeps the ones it was approved with."""
     if sheet.status != SalarySheet.DRAFT:
         return
-    days, rate = sheet.days, sheet.incentive_rate
+    rules = pay_rules()
+    if (sheet.incentive_rate, sheet.fme_salary, sheet.fme_target) != (rules["rate"], rules["salary"], rules["target"]):
+        sheet.incentive_rate, sheet.fme_salary, sheet.fme_target = rules["rate"], rules["salary"], rules["target"]
+        sheet.save(update_fields=["incentive_rate", "fme_salary", "fme_target", "updated_at"])
+    days, rate, target = sheet.days, sheet.incentive_rate, sheet.fme_target
     for ln in sheet.lines.select_related("staff"):
         ln.clients_closed = closed_clients(ln.code, sheet.month, ln.staff).count() if ln.is_fme else 0
-        ln.compute(rate=rate, days=days)
-        ln.save(update_fields=["clients_closed", "incentive", "earned", "net_pay"])
+        if ln.is_fme:
+            ln.monthly_salary = sheet.fme_salary
+        ln.compute(rate=rate, days=days, target=target)
+        ln.save(update_fields=["clients_closed", "monthly_salary", "target_met", "incentive", "earned", "net_pay"])
 
 
 def totals(sheet):
@@ -156,19 +186,19 @@ def save_lines(sheet, post):
     sheet = SalarySheet.objects.select_for_update().get(pk=sheet.pk)
     if sheet.status != SalarySheet.DRAFT:
         raise SalaryError("This sheet is approved; reopen it to make changes.")
-    rate = post.get("incentive_rate", str(sheet.incentive_rate))
-    sheet.incentive_rate = _whole(rate, "The incentive per client", "the sheet")
+    # the Field Marketing incentive and salary are the Super Admin's pay rules, not edited on the sheet
     sheet.note = (post.get("note") or "").strip()[:2000]
-    sheet.save(update_fields=["incentive_rate", "note", "updated_at"])
+    sheet.save(update_fields=["note", "updated_at"])
     days = sheet.days
     for ln in sheet.lines.all():
         p = "l%d-" % ln.pk
         if post.get(p + "remove") == "1":
             ln.delete()
             continue
-        if p + "salary" not in post:
+        if p + "days" not in post:
             continue
-        ln.monthly_salary = _whole(post.get(p + "salary"), "The monthly salary", ln.name)
+        if not ln.is_fme:
+            ln.monthly_salary = _whole(post.get(p + "salary"), "The monthly salary", ln.name)
         ln.other_allowance = _whole(post.get(p + "allowance"), "The allowance", ln.name)
         ln.deduction = _whole(post.get(p + "deduction"), "The deduction", ln.name)
         ln.deduction_note = (post.get(p + "deduction_note") or "").strip()[:120]
@@ -190,7 +220,7 @@ def approve(sheet_pk, user):
     if sheet.status != SalarySheet.DRAFT:
         raise SalaryError("This sheet is already %s." % sheet.get_status_display().lower())
     recount(sheet)
-    missing = [ln.name for ln in sheet.lines.all() if not ln.monthly_salary and not ln.incentive]
+    missing = [ln.name for ln in sheet.lines.all() if not ln.is_fme and not ln.monthly_salary and not ln.incentive]
     if missing:
         raise SalaryError("Enter the monthly salary for: %s (or remove them from this sheet)." % ", ".join(missing))
     if not sheet.lines.exists():
@@ -244,9 +274,15 @@ def mark_paid(sheet_pk, user, data):
 
 
 def my_incentive(member, month=None):
-    """For a Field Marketing Executive's dashboard: clients closed this month and the incentive so far."""
+    """For a Field Marketing Executive's dashboard: successful clients this month, the incentive so far, and whether
+    the salary is earned (target reached)."""
     month = month_start(month or timezone.localdate())
-    sheet = SalarySheet.objects.filter(month=month).first()
-    rate = sheet.incentive_rate if sheet else SalarySheet._meta.get_field("incentive_rate").default
+    sheet = SalarySheet.objects.filter(month=month).exclude(status=SalarySheet.DRAFT).first()
+    rules = ({"rate": sheet.incentive_rate, "salary": sheet.fme_salary, "target": sheet.fme_target} if sheet
+             else pay_rules())
     n = closed_clients(member.code, month, member).count()
-    return {"month": month, "clients": n, "rate": rate, "amount": n * rate}
+    met = n >= rules["target"]
+    return {"month": month, "clients": n, "rate": rules["rate"], "amount": n * rules["rate"], "target": rules["target"],
+            "salary": rules["salary"], "met": met, "left": max(0, rules["target"] - n),
+            "total": n * rules["rate"] + (rules["salary"] if met else 0),
+            "pct": min(100, round(100 * n / rules["target"])) if rules["target"] else 100}

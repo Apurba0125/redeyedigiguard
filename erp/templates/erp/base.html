@@ -20,7 +20,11 @@
             {% if url == "erp:notifications" and unread %}<span class="count">{{ unread }}</span>{% endif %}
             {% if url == "erp:hr_list" and new_apps %}<span class="count" title="New job applications">{{ new_apps }}</span>{% endif %}
             {% if url == "erp:proposals" and prop_todo %}<span class="count" title="Waiting for you">{{ prop_todo }}</span>{% endif %}
+            {% if url == "erp:refunds" and refund_todo %}<span class="count" title="Waiting for you">{{ refund_todo }}</span>{% endif %}
             {% if url == "erp:salary_list" and salary_todo %}<span class="count" title="Approved sheets to pay">{{ salary_todo }}</span>{% endif %}
+            {% if url == "erp:renewals" and renewal_todo %}<span class="count" title="Renewal payments to check">{{ renewal_todo }}</span>{% endif %}
+            {% if url == "erp:distributor_applications" and dist_todo %}<span class="count" title="Waiting for you">{{ dist_todo }}</span>{% endif %}
+            {% if url == "erp:commission_list" and dist_todo %}<span class="count" title="Commission sheets to approve or pay">{{ dist_todo }}</span>{% endif %}
             {% if url == "erp:live" and live_on %}<span class="count live-pill" title="The live stream is on">LIVE</span>{% endif %}
           </a>
         {% endfor %}

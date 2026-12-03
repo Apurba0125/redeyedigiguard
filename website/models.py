@@ -3,6 +3,7 @@ import os
 import re
 import uuid
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import IntegrityError, models, transaction
@@ -37,6 +38,30 @@ class SiteSettings(models.Model):
     gst_percent = models.PositiveSmallIntegerField(
         "GST (%)", default=18, validators=[MaxValueValidator(28)],
         help_text="Added to the subscription and to the asset (kit) cost in the Subscription form.",
+    )
+    installation_fee = models.PositiveIntegerField(
+        "Installation fee (₹)", default=800,
+        help_text="Added once to the asset cost (before GST) of every Subscription form. 0 = no fee.",
+    )
+    # UPI QR in the Subscription form (subscription and renewal payments). Empty UPI ID = the form asks how the
+    # client paid instead (cash / UPI / bank transfer with the UTR), as before.
+    upi_id = models.CharField(
+        "UPI ID (VPA)", max_length=100, blank=True,
+        validators=[RegexValidator(r"^[A-Za-z0-9.\-_]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$",
+                                   "Enter a UPI ID like redeyedigiguard@okhdfcbank.")],
+        help_text="The company's UPI ID that receives subscription and renewal payments, e.g. "
+                  "redeyedigiguard@okhdfcbank. The website draws a QR code with the exact amount for each client.",
+    )
+    upi_payee_name = models.CharField(
+        "UPI payee name", max_length=60, blank=True,
+        help_text="The account holder's name exactly as the bank shows it (UPI apps show it to the client). "
+                  "Empty = the legal name.",
+    )
+    upi_merchant = models.BooleanField(
+        "Merchant (business) UPI ID", default=False,
+        help_text="Tick only if the bank or a payment gateway gave this UPI ID as a merchant / business UPI ID "
+                  "(current account with a merchant QR). A personal UPI ID (e.g. name@okaxis from Google Pay) must "
+                  "stay unticked — otherwise banks hold or decline the payments.",
     )
     # No longer used: the asset cost now comes from the Type A kit prices (ERP › Stock › Kit recipes).
     # Kept so nothing stored is lost.
@@ -80,6 +105,14 @@ class SiteSettings(models.Model):
     @property
     def website_display(self):
         return re.sub(r"^https?://", "", self.website_url).rstrip("/")
+
+    @property
+    def upi_ready(self):
+        return bool(self.upi_id)
+
+    @property
+    def upi_name(self):
+        return (self.upi_payee_name or self.legal_name or self.brand_name).strip()
 
 
 class OrderedContent(models.Model):
@@ -432,6 +465,8 @@ POLICE_VERIFICATION_CHOICES = [
     ("not_required", "Not required for this post"),
 ]
 YES_NO_CHOICES = [("yes", "Yes"), ("no", "No")]
+PAYROLL_COMPANY, PAYROLL_VENDOR = "company", "vendor"
+PAYROLL_CHOICES = [(PAYROLL_COMPANY, "Direct — company payroll"), (PAYROLL_VENDOR, "Vendor manpower — paid by the vendor")]
 
 
 def _hr_file(label, upload_to, help_text=""):
@@ -476,6 +511,16 @@ class Employee(models.Model):
     post = models.ForeignKey(
         JobOpening, null=True, blank=True, on_delete=models.SET_NULL, related_name="employees",
         verbose_name="Applied post", help_text="From Job openings.",
+    )
+    # payroll: on the company's own payroll, or manpower supplied (and paid) by a vendor
+    payroll = models.CharField(
+        "Payroll", max_length=8, choices=PAYROLL_CHOICES, default=PAYROLL_COMPANY,
+        help_text="Vendor manpower is paid by the vendor, so it is not put on the company's salary sheet.",
+    )
+    vendor = models.ForeignKey(
+        "erp.Vendor", null=True, blank=True, on_delete=models.SET_NULL, related_name="manpower",
+        verbose_name="Manpower vendor", limit_choices_to={"supplies_manpower": True},
+        help_text="Vendors whose 'Manpower' box is ticked in the vendor list.",
     )
     # identity documents
     pan_number = models.CharField("PAN number", max_length=10, blank=True)
@@ -552,10 +597,21 @@ class Employee(models.Model):
                 errors["experience_field"] = "Enter the field of experience."
             if self.experience_years is None or self.experience_years <= 0:
                 errors["experience_years"] = "Enter the years of experience."
+        if self.payroll == PAYROLL_VENDOR:
+            if not self.vendor_id:
+                errors["vendor"] = "Choose the vendor who supplies this person (vendors with 'Manpower' ticked)."
+            elif not self.vendor.supplies_manpower:
+                errors["vendor"] = "%s does not supply manpower. Tick 'Manpower' for this vendor first." % self.vendor
         if errors:
             raise ValidationError(errors)
 
+    @property
+    def on_vendor_payroll(self):
+        return self.payroll == PAYROLL_VENDOR
+
     def save(self, *args, **kwargs):
+        if self.payroll != PAYROLL_VENDOR:
+            self.vendor = None
         if self.has_experience == "no":
             self.experience_field, self.experience_years = "", None
         if self.police_verification_status == "pending":
@@ -607,6 +663,10 @@ def distributor_cv_path(instance, filename):
 def distributor_photo_path(instance, filename):
     return _private_name("distributor-photos", filename)
 
+
+REFERRAL_FME, REFERRAL_DISTRIBUTOR, REFERRAL_ONLINE = "fme", "distributor", "online"
+REFERRAL_CHOICES = [(REFERRAL_FME, "Field Marketing Executive"), (REFERRAL_DISTRIBUTOR, "Distributor"),
+                    (REFERRAL_ONLINE, "Nobody — applied online")]
 
 STATUS_CHOICES = [
     ("new", "New"),
@@ -667,7 +727,10 @@ class Subscription(Submission):
     gst_percent = models.PositiveSmallIntegerField("GST (%)", default=0,
                                                    help_text="0 for forms sent before GST was added.")
     amount_before_gst = models.PositiveIntegerField("Subscription before GST (₹)", default=0)
-    asset_before_gst = models.PositiveIntegerField("Asset cost before GST (₹)", default=0)
+    asset_before_gst = models.PositiveIntegerField("Asset cost before GST (₹)", default=0,
+                                                   help_text="Kit + installation fee.")
+    installation_fee = models.PositiveIntegerField("Installation fee (₹)", default=0,
+                                                   help_text="Included in the asset cost (before GST).")
     amount = models.PositiveIntegerField("Amount payable (₹)", help_text="Subscription, GST included.")
     payment_type = models.CharField(max_length=20)
     payment_date = models.DateField()
@@ -683,6 +746,15 @@ class Subscription(Submission):
     asset_payment_proof = models.FileField(
         upload_to=asset_proof_path, storage=private_storage, max_length=200, blank=True
     )
+    upi_reference = models.CharField("UPI QR reference", max_length=24, blank=True,
+                                     help_text="The reference written in the UPI QR the client paid with.")
+    asset_cheque_number = models.CharField("Asset cheque number", max_length=10, blank=True)
+    asset_cheque_bank = models.CharField("Asset cheque bank", max_length=80, blank=True)
+    # who brought the client: a Field Marketing Executive, a distributor, or nobody (applied online)
+    referral = models.CharField("Came through", max_length=12, choices=REFERRAL_CHOICES, blank=True,
+                                help_text="Empty for forms sent before this question was added.")
+    distributor = models.ForeignKey("Distributor", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="subscriptions")
     executive = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, related_name="subscriptions")
     executive_code = models.CharField(max_length=60)
     delivery_date = models.DateField()
@@ -706,7 +778,7 @@ class Subscription(Submission):
         if not self.gst_percent:
             return []
         return [("Subscription", self.amount_before_gst, (self.amount or 0) - self.amount_before_gst, self.amount),
-                ("Asset (kit)", self.asset_before_gst, (self.asset_amount or 0) - self.asset_before_gst,
+                ("Asset (kit + installation)", self.asset_before_gst, (self.asset_amount or 0) - self.asset_before_gst,
                  self.asset_amount)]
 
     @property
@@ -799,6 +871,12 @@ class DistributorApplication(Submission):
     )
     consent_interview = models.BooleanField("Agrees to attend interview & training", default=False)
     consent_target = models.BooleanField("Agrees to the monthly sales target", default=False)
+    # handled in the ERP (HR, Manager, Super Admin)
+    interview_at = models.DateTimeField("Interview on", null=True, blank=True)
+    decision_note = models.CharField("Note to the applicant / decision", max_length=300, blank=True)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   editable=False)
+    handled_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta(Submission.Meta):
         verbose_name = "Distributor application"
@@ -806,3 +884,83 @@ class DistributorApplication(Submission):
 
     def __str__(self):
         return f"{self.name} — {self.territory}, {self.district}"
+
+
+DISTRIBUTOR_CODE_START = 101
+
+
+def next_distributor_number():
+    """101, 102, ... for distributor codes (their own sequence; never reused)."""
+    with transaction.atomic():
+        counter, _ = Counter.objects.select_for_update().get_or_create(
+            name="distributor_code", defaults={"value": DISTRIBUTOR_CODE_START - 1})
+        highest = Distributor.objects.aggregate(m=Max("number"))["m"] or 0
+        counter.value = max(counter.value, highest) + 1
+        counter.save(update_fields=["value"])
+        return counter.value
+
+
+class Distributor(models.Model):
+    """An approved distributor. The code (REDG-DST-NAME-101) is chosen in the Subscription form under
+    'Distributor'; the distributor earns a commission for each new client and each renewal (see the ERP)."""
+
+    number = models.PositiveIntegerField(unique=True, editable=False, null=True)
+    code = models.CharField("Distributor code", max_length=60, unique=True, editable=False, blank=True)
+    application = models.OneToOneField(DistributorApplication, null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name="distributor", editable=False)
+    name = models.CharField("Full name", max_length=80)
+    mobile = models.CharField("Mobile number", max_length=16)
+    whatsapp = models.CharField("WhatsApp number", max_length=16, blank=True)
+    email = models.EmailField(blank=True)
+    district = models.CharField(max_length=60, blank=True)
+    territory = models.CharField("Police station (territory)", max_length=120, blank=True)
+    area = models.CharField("Area", max_length=120, blank=True)
+    pin_code = models.CharField("PIN code", max_length=6, blank=True)
+    # bank account the commission is paid into
+    account_holder = models.CharField(max_length=100, blank=True)
+    account_number = models.CharField(max_length=18, blank=True,
+                                      validators=[RegexValidator(r"^\d{9,18}$", "9–18 digits.")])
+    ifsc = models.CharField("IFSC", max_length=11, blank=True,
+                            validators=[RegexValidator(r"^[A-Z]{4}0[A-Z0-9]{6}$", "11 characters, e.g. SBIN0001234.")])
+    bank_name = models.CharField(max_length=100, blank=True)
+    is_active = models.BooleanField("Active (shown in the Subscription form)", default=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["number"]
+        verbose_name = "Distributor"
+        verbose_name_plural = "Distributors"
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+    @property
+    def account_masked(self):
+        return ("•••• " + self.account_number[-4:]) if self.account_number else ""
+
+    def clean(self):
+        from .validators import valid_phone
+
+        if not re.sub(r"[^A-Za-z0-9]", "", self.name or ""):
+            raise ValidationError({"name": "The name must contain English letters (used in the code)."})
+        if self.mobile and not valid_phone(self.mobile):
+            raise ValidationError({"mobile": "Enter a valid mobile number (10–13 digits)."})
+        self.ifsc = (self.ifsc or "").replace(" ", "").upper()
+
+    def save(self, *args, **kwargs):
+        if self.code:
+            return super().save(*args, **kwargs)
+        for _ in range(5):
+            self.number = next_distributor_number()
+            self.code = f"REDG-DST-{code_name(self.name.split()[0] if self.name.split() else '')}-{self.number}"
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                self.pk = None
+                continue
+        raise IntegrityError("Could not generate a unique distributor code.")

@@ -1,0 +1,9 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Your RedEye code{% endblock %}
+{% block team %}Customer Care{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ name }}</b>,</p>
+<p style="margin:0 0 14px">Use this code on our website to {{ what|default:'open your refund request' }}:</p>
+<p style="margin:0 0 18px;font-size:30px;font-weight:800;letter-spacing:6px;color:#0b1f3a">{{ code }}</p>
+<p style="margin:0;font-size:13px;color:#64748b">The code works for {{ minutes }} minutes. If you did not ask for it, ignore this email — nobody can see your details without it.</p>
+{% endblock %}

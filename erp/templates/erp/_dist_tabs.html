@@ -1,0 +1,5 @@
+{% if dtabs %}<nav class="hr-tabs" aria-label="Distributors">
+  {% if dtabs.manage %}<a href="{% url 'erp:distributor_applications' %}"{% if dtabs.active == "apps" %} class="on" aria-current="page"{% endif %}><span class="mi">inbox</span>Applications{% if dtabs.apps %}<b class="hot">{{ dtabs.apps }} to handle</b>{% endif %}</a>
+  <a href="{% url 'erp:distributors' %}"{% if dtabs.active == "list" %} class="on" aria-current="page"{% endif %}><span class="mi">handshake</span>Distributors<b>{{ dtabs.active_n }}</b></a>{% endif %}
+  {% if dtabs.commission %}<a href="{% url 'erp:commission_list' %}"{% if dtabs.active == "commission" %} class="on" aria-current="page"{% endif %}><span class="mi">request_quote</span>Commission{% if dtabs.sheets %}<b class="hot">{{ dtabs.sheets }} open</b>{% endif %}</a>{% endif %}
+</nav>{% endif %}

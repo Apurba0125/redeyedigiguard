@@ -1,0 +1,92 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Distributor commission · {{ sheet.label }}{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:commission_list' %}">Distributor commission</a><span class="mi">chevron_right</span>{{ sheet.label }}</nav>
+<div class="page-head">
+  <div><h1>{{ sheet.label }} <span class="kind {% if sheet.status == 'paid' %}tone-green{% elif sheet.status == 'approved' %}tone-blue{% elif sheet.status == 'sent' %}tone-amber{% else %}tone-slate{% endif %}" style="white-space:normal;vertical-align:4px">{{ sheet.get_status_display }}</span></h1>
+    <p class="sub" style="margin:0">₹{{ sheet.new_rate|inr }} per new client (payment approved and cameras live in {{ sheet.month|date:"F" }}) · ₹{{ sheet.renewal_rate|inr }} per renewal approved in {{ sheet.month|date:"F" }}.{% if sheet.status == "draft" %} The draft is counted again each time it is opened.{% endif %}</p></div>
+  <a class="btn ghost" href="{% url 'erp:commission_csv' sheet.pk %}"><span class="mi">download</span>CSV</a>
+</div>
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">person_add</span></span></div><div class="n">{{ t.new }}</div><div class="l">New clients · ₹{{ t.new_amt|inr }}</div></div>
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">event_repeat</span></span></div><div class="n">{{ t.ren }}</div><div class="l">Renewals · ₹{{ t.ren_amt|inr }}</div></div>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ t.total|inr }}</div><div class="l">To pay — {{ t.people }} distributor{{ t.people|pluralize }}</div></div>
+</div>
+
+{% if sheet.note %}<div class="card"><b>{% if sheet.status == "draft" %}Note (sent back / for Accounts){% else %}Note from HR{% endif %}:</b> {{ sheet.note }}</div>{% endif %}
+
+{% if lines %}
+<div class="tablewrap"><table>
+  <tr><th>Distributor</th><th class="num">New clients</th><th class="num">Renewals</th><th class="num">Commission</th><th>Bank</th></tr>
+  {% for ln in lines %}<tr>
+    <td>{% if ln.distributor and who.manage %}<a href="{% url 'erp:distributor_detail' ln.distributor.pk %}"><b>{{ ln.code }}</b></a>{% else %}<b>{{ ln.code }}</b>{% endif %}<div class="help">{{ ln.name }}</div>
+      {% if ln.clients or ln.renewal_rows %}<details style="margin-top:4px"><summary class="help" style="cursor:pointer">Show the clients</summary>
+        <ul class="help" style="margin:6px 0 0;padding-left:18px">
+          {% for c in ln.clients %}<li>New: {{ c.name }} (#{{ c.pk }}) — live {{ c.erp_job.live_since|date:"d M" }}</li>{% endfor %}
+          {% for r in ln.renewal_rows %}<li>Renewal: {{ r.subscription.name }} (#{{ r.subscription_id }}) — approved {{ r.checked_at|date:"d M" }}</li>{% endfor %}
+        </ul></details>{% endif %}</td>
+    <td class="num">{{ ln.new_clients }}<div class="help">₹{{ ln.new_amount|inr }}</div></td>
+    <td class="num">{{ ln.renewals }}<div class="help">₹{{ ln.renewal_amount|inr }}</div></td>
+    <td class="num"><b>₹{{ ln.total|inr }}</b></td>
+    <td>{% if ln.distributor.account_number %}{{ ln.distributor.account_holder|default:ln.name }}<div class="help">{{ ln.distributor.account_masked }} · {{ ln.distributor.ifsc }}</div>{% elif ln.total %}<span class="kind tone-amber">No bank account</span>{% else %}—{% endif %}</td>
+  </tr>{% endfor %}
+  <tr><th>Total</th><th class="num">{{ t.new }}</th><th class="num">{{ t.ren }}</th><th class="num">₹{{ t.total|inr }}</th><th></th></tr>
+</table></div>
+{% else %}
+<div class="card empty"><span class="mi">request_quote</span>No active distributor and no commission this month.</div>
+{% endif %}
+
+{% if sheet.status == "draft" and who.hr %}
+<form class="card" method="post" style="border-color:var(--primary)">{% csrf_token %}
+  <h2 style="margin-top:0">Send to Accounts</h2>
+  <p class="help">Check the counts, then send. Accounts approves the sheet and pays each distributor; HR is told when it is paid.</p>
+  <label for="c-note">Note for Accounts (optional)</label><input id="c-note" type="text" name="note" maxlength="500">
+  <div class="row" style="margin-top:10px">
+    <button class="btn ghost" type="submit" name="do" value="recount"><span class="mi">refresh</span>Count again</button>
+    <button class="btn" type="submit" name="do" value="send" onclick="return confirm('Send the {{ sheet.label }} commission sheet (₹{{ t.total|inr }}) to Accounts?')"><span class="mi">send</span>Send to Accounts</button>
+  </div>
+</form>
+{% endif %}
+
+{% if sheet.status == "sent" %}
+{% if who.acc %}
+<div class="card" style="border-color:var(--primary)">
+  <h2 style="margin-top:0">Approve the commission — ₹{{ t.total|inr }}</h2>
+  <p class="help">Sent by HR {{ sheet.sent_at|date:"d M Y, h:i A" }}{% if sheet.prepared_by %} ({{ sheet.prepared_by.get_full_name|default:sheet.prepared_by.get_username }}){% endif %}.</p>
+  <div class="two-col">
+    <form method="post">{% csrf_token %}<input type="hidden" name="do" value="approve">
+      <button class="btn" type="submit" onclick="return confirm('Approve the {{ sheet.label }} commission of ₹{{ t.total|inr }}?')"><span class="mi">verified</span>Approve</button>
+    </form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="do" value="sendback">
+      <label for="c-back">What HR must correct *</label><input id="c-back" type="text" name="note" maxlength="500" required>
+      <button class="btn ghost" type="submit" style="margin-top:8px"><span class="mi">undo</span>Send back to HR</button>
+    </form>
+  </div>
+</div>
+{% else %}<div class="msg info"><span class="mi">hourglass_top</span><div>Sent to Accounts {{ sheet.sent_at|date:"d M Y" }} — waiting for approval.</div></div>{% endif %}
+{% endif %}
+
+{% if sheet.status == "approved" %}
+{% if who.acc %}
+<form class="card pay-form" method="post" style="border-color:var(--primary)">{% csrf_token %}<input type="hidden" name="do" value="paid">
+  <h2 style="margin-top:0">Pay the commission — ₹{{ t.total|inr }}</h2>
+  <p class="help">Approved {{ sheet.approved_at|date:"d M Y" }}. After paying each distributor through the bank, record it here — each distributor is emailed their amount.</p>
+  <div class="filters">
+    <div><label for="p-on">Paid on</label><input id="p-on" type="date" name="paid_on" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></div>
+    <div><label for="p-mode">Mode</label><select id="p-mode" name="paid_mode">{% for m in pay_modes %}<option>{{ m }}</option>{% endfor %}</select></div>
+    <div><label for="p-ref">Bank batch / reference</label><input id="p-ref" type="text" name="paid_reference" maxlength="60"></div>
+  </div>
+  <button class="btn" type="submit" style="margin-top:10px" onclick="return confirm('Mark the {{ sheet.label }} commission as paid?')"><span class="mi">paid</span>Mark as paid</button>
+</form>
+{% else %}<div class="msg info"><span class="mi">verified</span><div>Approved by Accounts {{ sheet.approved_at|date:"d M Y" }} — payment pending.</div></div>{% endif %}
+{% endif %}
+
+{% if sheet.status == "paid" %}
+<div class="msg success"><span class="mi">paid</span><div>Paid on <b>{{ sheet.paid_on|date:"d M Y" }}</b> · {{ sheet.paid_mode }}{% if sheet.paid_reference %} · ref {{ sheet.paid_reference }}{% endif %}{% if sheet.paid_by %} — recorded by {{ sheet.paid_by.get_full_name|default:sheet.paid_by.get_username }}{% endif %}.</div></div>
+{% endif %}
+<a class="btn ghost" href="{% url 'erp:commission_list' %}">‹ All commission sheets</a>
+{% endblock %}

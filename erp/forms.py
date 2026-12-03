@@ -5,7 +5,7 @@ from website import catalog
 from website.models import Employee
 
 from .models import CAPABILITIES, Role, StaffMember, normalize_mobile
-from .services import default_password
+from .services import is_default_password
 
 
 class LoginForm(forms.Form):
@@ -32,8 +32,8 @@ class NewPasswordForm(forms.Form):
         if p1 and p2:
             if p1 != p2:
                 self.add_error("password2", "The two passwords do not match.")
-            elif p1 == default_password():
-                self.add_error("password1", "Choose a new password, not the default one.")
+            elif is_default_password(p1):
+                self.add_error("password1", "Choose a password of your own, not the default first password.")
             elif self.user.check_password(p1):
                 self.add_error("password1", "Choose a password different from your current one.")
             else:

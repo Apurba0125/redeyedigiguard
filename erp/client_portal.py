@@ -1,6 +1,7 @@
 """
-Client portal (/client/): a client logs in with the mobile number of their Subscription form and the default
-password (settings.CLIENT_DEFAULT_PASSWORD), sets their own password at the first login, and sees their plan,
+Client portal (/client/): a client logs in with the mobile number of their Subscription form. The first password
+is set through a link emailed to the email of their Accounts-approved Subscription form (or a one-time password the
+Super Admin reads out after a reset); they then use their own password. The portal shows their plan,
 cameras, status, the CCTV Observer watching, and the observer's night messages ("All okay, we are watching").
 
 Observers send at least 3 messages to each client every night (CLIENT_MESSAGES_PER_NIGHT), during the shift,
@@ -26,31 +27,40 @@ class PortalError(ValueError):
     """Shown to the user; nothing was saved."""
 
 
-def default_password():
-    return settings.CLIENT_DEFAULT_PASSWORD
-
-
 def subscriptions_for(mobile):
     return [s for s in Subscription.objects.filter(phone__contains=mobile[-4:]).order_by("-created_at")
             if normalize_mobile(s.phone) == mobile]
 
 
+def approved_subscriptions(mobile):
+    """Only forms whose payment Accounts has approved (newest first). Anyone can send a Subscription form with any
+    mobile number and email, so an unchecked or rejected form must never decide where a code, a password link or
+    a client's details go."""
+    mobile = normalize_mobile(mobile)
+    if not mobile:
+        return []
+    bad = {ClientJob.NEW, ClientJob.REJECTED}
+    return [s for s in subscriptions_for(mobile)
+            if getattr(s, "erp_job", None) is not None and s.erp_job.status not in bad]
+
+
 @transaction.atomic
 def ensure_account(mobile):
-    """The portal login for a mobile number that has at least one Subscription form (created on first use)."""
+    """The portal login for a mobile number with an Accounts-approved Subscription form (made on first use, with
+    no usable password: the client sets one through the emailed link)."""
     mobile = normalize_mobile(mobile)
     if not mobile:
         return None
     acc = ClientAccount.objects.filter(mobile=mobile).select_related("user").first()
     if acc is not None:
         return acc
-    subs = subscriptions_for(mobile)
+    subs = approved_subscriptions(mobile)
     if not subs:
         return None
     U = get_user_model()
     try:
         with transaction.atomic():
-            user = U.objects.create_user("client-%s" % mobile, email=subs[0].email, password=default_password())
+            user = U.objects.create_user("client-%s" % mobile, email=subs[0].email, password=None)
             user.first_name = subs[0].name[:150]
             user.save(update_fields=["first_name"])
             return ClientAccount.objects.create(user=user, mobile=mobile, name=subs[0].name, email=subs[0].email)
@@ -68,9 +78,41 @@ def account_of(user):
 
 
 def reset_password(acc):
-    acc.user.set_password(default_password())
+    """Back to the first password (returned); the client sets their own at the next login."""
+    from .services import first_password
+    raw = first_password()
+    acc.user.set_password(raw)
     acc.user.save(update_fields=["password"])
     ClientAccount.objects.filter(pk=acc.pk).update(must_change_password=True)
+    acc.must_change_password = True
+    return raw
+
+
+def reset_email(acc):
+    """Where the password link goes: the newest Accounts-approved Subscription form's email (never an unchecked
+    form's, which anyone could send with this mobile number)."""
+    subs = approved_subscriptions(acc.mobile)
+    return subs[0].email if subs else ""
+
+
+def welcome(job, user=None):
+    """The client's cameras went live (given to a CCTV Observer) for the first time: their portal login is set to
+    the first password and emailed — user ID = the mobile number. A client already using the portal (an earlier
+    subscription) keeps their own password. Never breaks the go-live step."""
+    import logging
+
+    try:
+        acc = ensure_account(job.subscription.phone)
+        if acc is None or acc.login_blocked or not acc.user.is_active:
+            return None
+        if acc.user.has_usable_password() and not acc.must_change_password:
+            return None  # they chose their own password already
+        from .logins import email_first_login
+        raw = reset_password(acc)
+        return email_first_login(acc, raw, user)
+    except Exception:  # pragma: no cover - the client still goes live; the Super Admin can reset later
+        logging.getLogger(__name__).exception("client portal welcome email failed")
+        return None
 
 
 def set_password(acc, raw):

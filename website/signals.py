@@ -5,12 +5,12 @@ from django.db.models.signals import post_delete, post_save
 from django.db.models.signals import m2m_changed
 
 from .models import (
-    BrandFilm, ContactPerson, DistributorProgram, District, Employee, JobOpening, Perk, PoliceStation, Sector,
+    BrandFilm, ContactPerson, Distributor, DistributorProgram, District, Employee, JobOpening, Perk, PoliceStation, Sector,
     ServiceRule, SiteSettings,
 )
 
 CONTENT_MODELS = [SiteSettings, ContactPerson, Sector, BrandFilm, ServiceRule, JobOpening, Perk, Employee,
-                  DistributorProgram, District, PoliceStation]
+                  DistributorProgram, Distributor, District, PoliceStation]
 
 
 def clear_site_cache(**kwargs):

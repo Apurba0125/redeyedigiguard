@@ -20,10 +20,11 @@ from . import access, live as LV
 from .models import LiveRoom, LiveSession, LiveView
 from .views import _ctx
 from .views_client import client_required
+from website.security import client_ip
 
 
 def _ip(request):
-    return request.META.get("REMOTE_ADDR") or None
+    return client_ip(request)
 
 
 def _wants_json(request):

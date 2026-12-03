@@ -3,6 +3,7 @@ Accounts sees only approved sheets and records the payment."""
 import csv
 import datetime
 
+from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
@@ -12,8 +13,9 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import access, salary as SA
-from .models import SalarySheet, VendorProposal
+from .models import PaySettings, SalarySheet, VendorProposal
 from .views import _ctx
+from website.security import csv_writer
 
 
 def _who(request):
@@ -49,9 +51,8 @@ def salary_list(request):
     this_month = SA.month_start(timezone.localdate())
     return render(request, "erp/salary_list.html", _c(
         request, sheets=sheets, this_month=this_month.strftime("%Y-%m"),
-        has_this_month=any(s.month == this_month for s in sheets),
-        incentive_rate=next((s.incentive_rate for s in sheets if s.month == this_month),
-                            SalarySheet._meta.get_field("incentive_rate").default)))
+        has_this_month=any(s.month == this_month for s in sheets), rules=SA.pay_rules(),
+        incentive_rate=SA.pay_rules()["rate"]))
 
 
 @access.portal_login_required
@@ -148,7 +149,7 @@ def salary_csv(request, pk):
     resp = HttpResponse(content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="salary-sheet-%s.csv"' % sheet.month.strftime("%Y-%m")
     resp.write("﻿")
-    w = csv.writer(resp)
+    w = csv_writer(resp)
     w.writerow(["Salary sheet", sheet.label, sheet.get_status_display()])
     w.writerow(["Employee code", "Name", "Designation", "Monthly salary", "Days in month", "Days paid",
                 "Salary for days paid", "Clients closed (payment approved)", "Incentive", "Other allowance",
@@ -176,3 +177,45 @@ def dashboard_tiles(user):
         out.append(("Salary sheets to pay", SalarySheet.objects.filter(status=SalarySheet.APPROVED).count(),
                     "erp:salary_list"))
     return out
+
+
+# ---------------------------------------------------------------------------
+# Field Marketing pay rules (Super Admin only)
+# ---------------------------------------------------------------------------
+
+class PayRulesForm(forms.ModelForm):
+    class Meta:
+        model = PaySettings
+        fields = ["fme_salary", "fme_target", "fme_incentive"]
+
+    def clean_fme_target(self):
+        n = self.cleaned_data["fme_target"]
+        if n < 1:
+            raise forms.ValidationError("The target must be at least 1 client.")
+        return n
+
+
+@never_cache
+@access.super_admin_only
+@require_http_methods(["GET", "POST"])
+def pay_rules(request):
+    obj = PaySettings.load()
+    form = PayRulesForm(request.POST or None, instance=obj)
+    if request.method == "POST" and form.is_valid():
+        rules = form.save(commit=False)
+        rules.updated_by = request.user
+        rules.save()
+        n = 0
+        for sheet in SalarySheet.objects.filter(status=SalarySheet.DRAFT):
+            SA.recount(sheet)  # drafts follow the rules; approved / paid sheets keep theirs
+            n += 1
+        messages.success(request, "Field Marketing pay rules saved.%s" % (
+            " %d draft salary sheet(s) recalculated." % n if n else ""))
+        return redirect("erp:pay_rules")
+    month = SA.month_start(timezone.localdate())
+    from .models import StaffMember
+    fmes = [m for m in StaffMember.objects.filter(user__is_active=True).select_related("role").order_by("full_name")
+            if m.role.has("submit_visit")]
+    progress = [{"m": m, **SA.my_incentive(m, month)} for m in fmes]
+    return render(request, "erp/pay_rules.html", _ctx(request, nav_on="erp:salary_list", form=form, obj=obj,
+                                                      month=month, progress=progress))

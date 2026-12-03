@@ -41,6 +41,9 @@ CAPABILITIES = [
     ("pay_salary", "See approved salary sheets and record salary payments (Accounts)"),
     ("review_shift_checks", "See the CCTV Observers' hourly night-shift checks (Manager)"),
     ("run_live", "Start and stop the live stream for clients (Manager, System Admin)"),
+    ("approve_refunds", "Approve or reject clients' refund requests and set the amount (Manager)"),
+    ("pay_refunds", "Pay approved refunds to the client's bank account (Accounts)"),
+    ("manage_distributors", "Handle distributor applications and the distributor list (HR, Manager)"),
 ]
 CAPABILITY_KEYS = [key for key, _ in CAPABILITIES]
 # Only these can be given by HR when creating a login: never staff, vendor, stock, client or salary management.
@@ -286,6 +289,16 @@ NOTE_KINDS = [
     ("Late check-in", "late_in", "Late check-in", "schedule", "amber"),
     ("Early check-out", "early_out", "Early check-out", "logout", "amber"),
     ("Live stream", "live_stream", "Live stream", "live_tv", "red"),
+    ("Refund request", "refund", "Refund request", "currency_rupee", "violet"),
+    ("Refund approved", "refund_ok", "Refund approved", "verified", "green"),
+    ("Refund rejected", "refund_no", "Refund rejected", "gpp_bad", "red"),
+    ("Refund paid", "refund_paid", "Refund paid", "paid", "green"),
+    ("Distributor application", "dist_app", "Distributor application", "handshake", "violet"),
+    ("New distributor", "dist_new", "New distributor", "storefront", "green"),
+    ("Renewal payment", "renewal_check", "Renewal to check", "event_repeat", "amber"),
+    ("Renewal approved", "renewal_ok", "Renewal approved", "verified", "green"),
+    ("Renewal rejected", "renewal_no", "Renewal rejected", "error", "red"),
+    ("Distributor commission", "commission", "Commission", "request_quote", "violet"),
 ]
 NOTE_KIND_OTHER = ("other", "Update", "notifications", "slate")
 
@@ -337,7 +350,8 @@ NOTE_TEXT_TRIM = [
     "Proposal approved: ", "Proposal not approved: ", "Vendor payment to make: ", "Vendor paid: ",
     "Salary sheet approved: ", "Salary paid: ", "Shift alert: ", "Duty cover: ", "Check in: ", "Late check-in: ", "Check out: ",
     "Missing check-out: ", "Not checked in: ", "Hourly check due: ", "Client messages: ",
-    "Early check-out: ", "Live stream: ",
+    "Early check-out: ", "Live stream: ", "Distributor application: ", "New distributor: ", "Renewal payment: ",
+    "Renewal approved: ", "Renewal rejected: ", "Distributor commission: ",
 ]
 
 
@@ -1077,6 +1091,41 @@ class VendorProposal(models.Model):
 # ---------------------------------------------------------------------------
 
 FME_INCENTIVE_PER_CLIENT = 250
+FME_TARGET_CLIENTS = 15
+
+
+class PaySettings(models.Model):
+    """Field Marketing pay, set by the Super Admin (one row). A successful client = payment approved by Accounts
+    and the cameras live (Manager onboarded, given to a CCTV Observer) in that month.
+
+    Successful clients >= target: monthly salary + incentive × clients.  Fewer: incentive × clients only."""
+
+    fme_salary = models.PositiveIntegerField(
+        "Field Marketing monthly salary (₹)", default=0,
+        help_text="Paid only in a month the executive reaches the target. 0 = not set yet.")
+    fme_target = models.PositiveIntegerField(
+        "Target — successful clients per month", default=FME_TARGET_CLIENTS,
+        help_text="At this number or more the salary is paid as well as the incentive.")
+    fme_incentive = models.PositiveIntegerField("Incentive per successful client (₹)", default=FME_INCENTIVE_PER_CLIENT)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+", editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Field Marketing pay rules"
+        verbose_name_plural = "Field Marketing pay rules"
+
+    def __str__(self):
+        return "Field Marketing pay rules"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
 
 
 class SalarySheet(models.Model):
@@ -1087,8 +1136,12 @@ class SalarySheet(models.Model):
     status = models.CharField(max_length=8, choices=STATUSES, default=DRAFT, db_index=True)
     incentive_rate = models.PositiveIntegerField(
         "Field Marketing incentive per client (₹)", default=FME_INCENTIVE_PER_CLIENT,
-        help_text="Paid for each client whose payment Accounts approved in this month (counted from the "
-                  "Subscription form data, never from field visits).")
+        help_text="Paid for each successful client of the month (payment approved by Accounts and the cameras "
+                  "live), counted from the Subscription form data, never from field visits.")
+    fme_salary = models.PositiveIntegerField(
+        "Field Marketing salary (₹)", default=0,
+        help_text="From the Super Admin's pay rules; paid when the executive reaches the target.")
+    fme_target = models.PositiveIntegerField("Field Marketing target (clients)", default=FME_TARGET_CLIENTS)
     note = models.TextField(blank=True)
     prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="+")
@@ -1133,7 +1186,8 @@ class SalaryLine(models.Model):
     is_fme = models.BooleanField("Field Marketing (gets incentive)", default=False)
     monthly_salary = models.PositiveIntegerField("Monthly salary (₹)", default=0)
     paid_days = models.DecimalField("Days paid", max_digits=4, decimal_places=1, default=0)
-    clients_closed = models.PositiveIntegerField("Clients closed (payment approved)", default=0)
+    clients_closed = models.PositiveIntegerField("Successful clients (payment approved + live)", default=0)
+    target_met = models.BooleanField("Field Marketing target reached", default=False)
     incentive = models.PositiveIntegerField("Incentive (₹)", default=0)
     other_allowance = models.PositiveIntegerField("Other allowance / overtime (₹)", default=0)
     deduction = models.PositiveIntegerField("Deductions (₹)", default=0)
@@ -1150,14 +1204,19 @@ class SalaryLine(models.Model):
     def __str__(self):
         return "%s — %s" % (self.code, self.name)
 
-    def compute(self, rate=None, days=None):
-        """Salary for the days paid + incentive + allowance − deductions (whole rupees, never below 0)."""
+    def compute(self, rate=None, days=None, target=None):
+        """Salary for the days paid + incentive + allowance − deductions (whole rupees, never below 0).
+        Field Marketing: the salary only when the month's successful clients reach the target."""
         from decimal import ROUND_HALF_UP, Decimal
 
         days = days or self.sheet.days
         rate = self.sheet.incentive_rate if rate is None else rate
+        target = self.sheet.fme_target if target is None else target
         paid = min(Decimal(self.paid_days or 0), Decimal(days))
         earned = Decimal(self.monthly_salary or 0) * paid / Decimal(days)
+        self.target_met = bool(self.is_fme and (self.clients_closed or 0) >= target)
+        if self.is_fme and not self.target_met:
+            earned = Decimal(0)  # below the target: the incentive only
         self.earned = int(earned.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         self.incentive = (self.clients_closed or 0) * rate if self.is_fme else 0
         self.net_pay = max(0, self.earned + self.incentive + (self.other_allowance or 0) - (self.deduction or 0))
@@ -1596,3 +1655,199 @@ class LiveView(models.Model):
         m = self.watched_seconds // 60
         h, m = divmod(m, 60)
         return ("%dh %02dm" % (h, m)) if h else "%d min" % max(m, 0)
+
+
+# ---------------------------------------------------------------------------
+# Refund requests: a client who leaves the subscription (at least 5 months after going live) asks for up to
+# 60% of the asset (kit) payment back. Manager approves the amount, Accounts pays it (erp/refunds.py).
+# ---------------------------------------------------------------------------
+
+REFUND_MIN_MONTHS = 5
+REFUND_MAX_PERCENT = 60
+
+
+class RefundRequest(models.Model):
+    NEW, APPROVED, REJECTED, PAID = "new", "approved", "rejected", "paid"
+    STATUSES = [(NEW, "New — Manager to check"), (APPROVED, "Approved — Accounts to pay"),
+                (REJECTED, "Rejected"), (PAID, "Refund paid")]
+
+    subscription = models.ForeignKey("website.Subscription", on_delete=models.PROTECT, related_name="refund_requests")
+    job = models.ForeignKey(ClientJob, null=True, blank=True, on_delete=models.SET_NULL, related_name="refunds")
+    status = models.CharField(max_length=10, choices=STATUSES, default=NEW, db_index=True)
+    # what the client confirmed (copied from the Subscription form when sent)
+    mobile = models.CharField(max_length=10)
+    name = models.CharField(max_length=80)
+    email = models.EmailField()
+    reason = models.CharField("Reason for leaving", max_length=500, blank=True)
+    asset_paid = models.PositiveIntegerField("Asset payment (₹)", help_text="The asset (kit) payment, GST included.")
+    max_refund = models.PositiveIntegerField("Refund up to (₹)", help_text="60% of the asset payment.")
+    # where to pay the refund
+    account_holder = models.CharField("Account holder name", max_length=100)
+    account_number = models.CharField("Account number", max_length=18)
+    ifsc = models.CharField("IFSC code", max_length=11)
+    bank_name = models.CharField("Bank name", max_length=100)
+    branch_name = models.CharField("Branch name", max_length=100)
+    branch_code = models.CharField("Branch code", max_length=20, blank=True)
+    agreed = models.BooleanField("Agreed to the refund terms", default=False)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField("Received", auto_now_add=True, db_index=True)
+    # Manager's decision
+    approved_amount = models.PositiveIntegerField("Refund amount (₹)", null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=300, blank=True)
+    # Accounts' payment
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    paid_on = models.DateField(null=True, blank=True)
+    paid_mode = models.CharField(max_length=20, blank=True)
+    paid_reference = models.CharField("UTR / reference", max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Refund request"
+        verbose_name_plural = "Refund requests"
+
+    def __str__(self):
+        return "Refund #%d — %s (%s)" % (self.pk or 0, self.name, self.get_status_display())
+
+    @property
+    def account_masked(self):
+        n = self.account_number or ""
+        return ("•" * max(0, len(n) - 4)) + n[-4:]
+
+    @property
+    def open(self):
+        return self.status in (self.NEW, self.APPROVED)
+
+
+class RefundCode(models.Model):
+    """A 6-digit code emailed to the client to prove the mobile number is theirs (10 minutes, 5 tries)."""
+
+    mobile = models.CharField(max_length=10, db_index=True)
+    code_hash = models.CharField(max_length=128)
+    sent_at = models.DateTimeField(default=timezone.now, db_index=True)
+    tries = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+
+    purpose = models.CharField(max_length=10, default="refund", db_index=True,
+                               help_text="What the code opens: refund (refund form) or renewal (renewal payment).")
+
+    class Meta:
+        ordering = ["-sent_at"]
+
+
+# ---------------------------------------------------------------------------
+# Renewal payments: the client pays the next period (website form, UPI) -> Accounts checks -> the next payment
+# date moves on by the plan's months automatically (and the client's distributor earns the renewal commission)
+# ---------------------------------------------------------------------------
+
+def renewal_proof_path(instance, filename):
+    return _private_name("renewal-proofs", filename)
+
+
+class RenewalPayment(models.Model):
+    NEW, APPROVED, REJECTED = "new", "approved", "rejected"
+    STATUSES = [(NEW, "New — Accounts to check"), (APPROVED, "Approved — period added"), (REJECTED, "Rejected")]
+    WEBSITE, OFFICE = "website", "office"
+    SOURCES = [(WEBSITE, "Website renewal form"), (OFFICE, "Recorded by Accounts in the ERP")]
+
+    job = models.ForeignKey(ClientJob, on_delete=models.PROTECT, related_name="renewals")
+    subscription = models.ForeignKey("website.Subscription", on_delete=models.PROTECT, related_name="renewals")
+    source = models.CharField(max_length=8, choices=SOURCES, default=WEBSITE)
+    status = models.CharField(max_length=8, choices=STATUSES, default=NEW, db_index=True)
+    plan = models.CharField(max_length=40)
+    months = models.PositiveSmallIntegerField(default=1)
+    cameras = models.PositiveIntegerField(default=0)
+    amount_before_gst = models.PositiveIntegerField("Before GST (₹)", default=0)
+    gst_percent = models.PositiveSmallIntegerField("GST (%)", default=0)
+    amount = models.PositiveIntegerField("Amount paid (₹)", default=0, help_text="GST included.")
+    pay_mode = models.CharField(max_length=20, default="UPI")
+    paid_on = models.DateField(null=True, blank=True)
+    upi_reference = models.CharField("UPI QR reference", max_length=24, blank=True)
+    utr = models.CharField("UTR / transaction ID", max_length=22, blank=True)
+    proof = models.FileField(upload_to=renewal_proof_path, storage=private_storage, max_length=200, blank=True)
+    mobile = models.CharField(max_length=10, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Accounts' check
+    checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    checked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    note = models.CharField(max_length=300, blank=True)
+    due_before = models.DateField("Next payment date before", null=True, blank=True)
+    due_after = models.DateField("Next payment date after", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Renewal payment"
+        verbose_name_plural = "Renewal payments"
+
+    def __str__(self):
+        return "Renewal #%d — %s (%s)" % (self.pk or 0, self.subscription.name if self.subscription_id else "",
+                                          self.get_status_display())
+
+
+# ---------------------------------------------------------------------------
+# Distributor commission: HR prepares the month's sheet, Accounts approves and pays it
+# ---------------------------------------------------------------------------
+
+class CommissionSheet(models.Model):
+    DRAFT, SENT, APPROVED, PAID = "draft", "sent", "approved", "paid"
+    STATUSES = [(DRAFT, "Draft — HR preparing"), (SENT, "Sent — Accounts to approve"),
+                (APPROVED, "Approved — Accounts to pay"), (PAID, "Paid")]
+
+    month = models.DateField(unique=True, help_text="First day of the month.")
+    status = models.CharField(max_length=8, choices=STATUSES, default=DRAFT, db_index=True)
+    new_rate = models.PositiveIntegerField("Per new client (₹)", default=500)
+    renewal_rate = models.PositiveIntegerField("Per renewal (₹)", default=200)
+    note = models.CharField(max_length=500, blank=True)
+    prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")
+    paid_at = models.DateTimeField(null=True, blank=True)
+    paid_on = models.DateField(null=True, blank=True)
+    paid_mode = models.CharField(max_length=20, blank=True)
+    paid_reference = models.CharField("Bank batch / reference", max_length=60, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-month"]
+        verbose_name = "Distributor commission sheet"
+        verbose_name_plural = "Distributor commission sheets"
+
+    def __str__(self):
+        return "Distributor commission %s" % self.month.strftime("%B %Y")
+
+    @property
+    def label(self):
+        return self.month.strftime("%B %Y")
+
+
+class CommissionLine(models.Model):
+    sheet = models.ForeignKey(CommissionSheet, on_delete=models.CASCADE, related_name="lines")
+    distributor = models.ForeignKey("website.Distributor", null=True, on_delete=models.SET_NULL, related_name="+")
+    code = models.CharField(max_length=60)
+    name = models.CharField(max_length=80)
+    new_clients = models.PositiveIntegerField("New clients (live this month)", default=0)
+    renewals = models.PositiveIntegerField("Renewals (approved this month)", default=0)
+    new_amount = models.PositiveIntegerField(default=0)
+    renewal_amount = models.PositiveIntegerField(default=0)
+    total = models.PositiveIntegerField("Commission (₹)", default=0)
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "Commission line"
+        verbose_name_plural = "Commission lines"
+
+    def __str__(self):
+        return "%s — %s" % (self.code, self.name)

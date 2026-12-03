@@ -1,0 +1,28 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Distributor commission{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<div class="page-head">
+  <div style="flex:1 1 420px;max-width:820px"><h1>Distributor commission</h1>
+    <p class="sub" style="margin:0">₹{{ p.new_commission|inr }} for each new client of a distributor whose payment Accounts approved and whose cameras went live in the month, and ₹{{ p.renewal_commission|inr }} for each renewal payment Accounts approved in the month. {% if who.hr %}HR prepares the month's sheet and sends it to Accounts{% else %}HR prepares the sheet{% endif %}; Accounts approves it and records the payment.</p></div>
+  {% if who.hr %}<form class="row" method="post" action="{% url 'erp:commission_prepare' %}">{% csrf_token %}
+    <label for="c-month" class="sr-only">Month</label><input id="c-month" type="month" name="month" value="{{ this_month }}" max="{{ this_month }}" style="width:190px;min-height:46px">
+    <button class="btn" type="submit"><span class="mi">post_add</span>Prepare / open sheet</button></form>{% endif %}
+</div>
+{% if sheets %}
+<div class="tablewrap"><table>
+  <tr><th>Month</th><th>Status</th><th class="num">Distributors paid</th><th class="num">New clients</th><th class="num">Renewals</th><th class="num">Commission</th><th></th></tr>
+  {% for s in sheets %}<tr>
+    <td><a href="{% url 'erp:commission_sheet' s.pk %}"><b>{{ s.label }}</b></a></td>
+    <td><span class="kind {% if s.status == 'paid' %}tone-green{% elif s.status == 'approved' %}tone-blue{% elif s.status == 'sent' %}tone-amber{% else %}tone-slate{% endif %}" style="white-space:normal">{{ s.get_status_display }}</span>{% if s.status == "paid" %}<div class="help">{{ s.paid_on|date:"d M Y" }} · {{ s.paid_mode }}</div>{% endif %}</td>
+    <td class="num">{{ s.t.people }}</td><td class="num">{{ s.t.new }}</td><td class="num">{{ s.t.ren }}</td>
+    <td class="num"><b>₹{{ s.t.total|inr }}</b></td>
+    <td><a href="{% url 'erp:commission_csv' s.pk %}">CSV</a></td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="card empty"><span class="mi">request_quote</span>{% if who.hr %}No commission sheet yet. Choose the month above and press Prepare.{% else %}No commission sheet has been sent by HR yet.{% endif %}</div>
+{% endif %}
+{% endblock %}

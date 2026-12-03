@@ -91,11 +91,11 @@
 {% if portal %}
 <div class="card" id="portal"><h2 style="margin-top:0"><span class="mi" style="vertical-align:-5px;color:var(--primary)">verified_user</span> Client portal</h2>
   {% if portal.mobile %}
-  <p style="margin:0 0 6px">The client logs in at <b>/client/</b> with <b>{{ portal.mobile }}</b>{% if not portal.acc %} and the first password <b>{{ portal.default }}</b> (the login is made at the first login){% endif %}.
+  <p style="margin:0 0 6px">The client logs in at <b>/client/</b> with <b>{{ portal.mobile }}</b>{% if not portal.acc %} — the login is made when the client asks for the password link ("First time / forgot password" on the client login page; the link goes to the email of the approved form){% endif %}.
     {% if portal.acc %}<span class="kind tone-{{ portal.state.1 }}">{{ portal.state.0 }}</span> · portal last opened {{ portal.acc.last_seen|date:"d M, h:i A"|default:"never" }}{% endif %}</p>
   <p class="help" style="margin:0">Tonight's messages: {% for m in portal.tonight %}{{ m.sent_at|date:"h:i A" }} ({{ m.observer.first_name }}){% if not forloop.last %} · {% endif %}{% empty %}none yet{% endfor %}</p>
   {% if is_super and portal.acc %}<div class="row" style="margin-top:10px">
-    <form method="post" action="{% url 'erp:client_portal_action' job.pk 'reset' %}" onsubmit="return confirm('Reset the client portal password to {{ portal.default }}?')">{% csrf_token %}<button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset portal password</button></form>
+    <form method="post" action="{% url 'erp:client_portal_action' job.pk 'reset' %}" onsubmit="return confirm('Reset this client's portal password to the default first password? The user ID and password are emailed to the client.')">{% csrf_token %}<button class="btn ghost sm" type="submit"><span class="mi">lock_reset</span>Reset portal password</button></form>
     <a class="btn ghost sm" href="{% url 'erp:client_login_edit' portal.acc.pk %}"><span class="mi">manage_accounts</span>Manage login</a></div>{% endif %}
   {% else %}<p class="help">The Subscription form's phone is not a valid Indian mobile number, so the client cannot log in. Ask the Super Admin.</p>{% endif %}
 </div>
@@ -121,6 +121,8 @@
     </form>
   </div>
   {% endif %}
+  {% if renewal_history %}<p class="help" style="margin:12px 0 4px"><b>Renewal payments</b></p>
+  <ul class="timeline" style="margin:0">{% for h in renewal_history %}<li><a href="{% url 'erp:renewal_detail' h.pk %}">#{{ h.pk }}</a> · ₹{{ h.amount }} · {{ h.pay_mode }} {{ h.paid_on|date:"d M Y" }} · {{ h.get_status_display }}{% if h.due_after %} → next due {{ h.due_after|date:"d M Y" }}{% endif %}</li>{% endfor %}</ul>{% endif %}
 </div>
 {% endif %}
 
@@ -135,17 +137,17 @@
   <tr><th>Asset type</th><td>{{ s.asset_type }}{% if s.kit_text %}<br><span class="help">Kit: {{ s.kit_text }}</span>{% endif %}</td></tr>
   <tr><th>Cameras / plan</th><td>{{ s.camera_count }} camera(s) · {{ s.plan }}</td></tr>
   <tr><th>Delivery</th><td>{{ s.delivery_date|date:"d M Y" }} · {{ s.delivery_time }}</td></tr>
-  <tr><th>Executive</th><td>{{ s.executive_code }}{% if job.executive %} — {{ job.executive.full_name }} ({{ job.executive.mobile }}){% endif %}</td></tr>
+  <tr><th>Came through</th><td>{% if s.distributor %}Distributor <b>{{ s.distributor.code }}</b> — {{ s.distributor.name }} ({{ s.distributor.mobile }}){% elif s.referral == "online" %}Nobody — applied online{% else %}{% if s.referral == "fme" %}Field Marketing Executive {% endif %}{{ s.executive_code }}{% if job.executive %} — {{ job.executive.full_name }} ({{ job.executive.mobile }}){% endif %}{% endif %}</td></tr>
   <tr><th>Received</th><td>{{ s.created_at|date:"d M Y, h:i A" }}</td></tr>
 </table></div></div>
 
 {% if pay %}
 <div class="card"><h2 style="margin-top:0">Payments</h2><div class="tablewrap" style="border:0"><table class="kv">
   {% if s.gst_lines %}<tr><th>With GST ({{ s.gst_percent }}%)</th><td>{% for label, base, gst, total in s.gst_lines %}{{ label }}: ₹{{ base }} + GST ₹{{ gst }} = <b>₹{{ total }}</b><br>{% endfor %}Final payment: <b>₹{{ s.total_amount }}</b></td></tr>{% endif %}
-  {% if s.kit_lines %}<tr><th>Kit</th><td>{% for r in s.kit_lines %}{{ r.qty }} × {{ r.item }} @ ₹{{ r.rate }} = ₹{{ r.total }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td></tr>{% endif %}
-  <tr><th>Subscription payment</th><td><b>₹{{ s.amount }}</b> · {{ s.payment_type }} · {{ s.payment_date|date:"d M Y" }}{% if s.transaction_number %}<br>Transaction no. {{ s.transaction_number }}{% endif %}{% if s.utr_number %} · UTR {{ s.utr_number }}{% endif %}
+  {% if s.kit_lines %}<tr><th>Kit</th><td>{% for r in s.kit_lines %}{{ r.qty }} × {{ r.item }} @ ₹{{ r.rate }} = ₹{{ r.total }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% if s.installation_fee %}<br>Installation fee ₹{{ s.installation_fee }}{% endif %}</td></tr>{% endif %}
+  <tr><th>Subscription payment</th><td><b>₹{{ s.amount }}</b> · {{ s.payment_type }}{% if s.upi_reference %} (QR){% endif %} · {{ s.payment_date|date:"d M Y" }}{% if s.upi_reference %}<br>UPI QR reference {{ s.upi_reference }}{% endif %}{% if s.transaction_number %}<br>Transaction no. {{ s.transaction_number }}{% endif %}{% if s.utr_number %} · UTR {{ s.utr_number }}{% endif %}
     <br>{% if s.payment_proof %}<a href="{% url 'erp:client_file' job.pk 'payment' %}" target="_blank">Open payment proof</a> · <a href="{% url 'erp:client_file' job.pk 'payment' %}?download=1">Download</a>{% else %}<span class="help">No proof file</span>{% endif %}</td></tr>
-  <tr><th>Asset cost payment</th><td><b>₹{{ s.asset_amount }}</b> · {{ s.asset_payment_type|default:"—" }} · {{ s.asset_payment_date|date:"d M Y" }}{% if s.asset_transaction_number %}<br>Transaction no. {{ s.asset_transaction_number }}{% endif %}{% if s.asset_utr_number %} · UTR {{ s.asset_utr_number }}{% endif %}
+  <tr><th>Asset cost payment</th><td><b>₹{{ s.asset_amount }}</b> · {{ s.asset_payment_type|default:"—" }} · {{ s.asset_payment_date|date:"d M Y" }}{% if s.asset_cheque_number %}<br>Cheque no. {{ s.asset_cheque_number }} · {{ s.asset_cheque_bank }}{% endif %}{% if s.asset_transaction_number %}<br>Transaction no. {{ s.asset_transaction_number }}{% endif %}{% if s.asset_utr_number %} · UTR {{ s.asset_utr_number }}{% endif %}
     <br>{% if s.asset_payment_proof %}<a href="{% url 'erp:client_file' job.pk 'asset' %}" target="_blank">Open asset payment proof</a> · <a href="{% url 'erp:client_file' job.pk 'asset' %}?download=1">Download</a>{% else %}<span class="help">No proof file</span>{% endif %}</td></tr>
   {% if job.payment_checked_at %}<tr><th>Checked</th><td>{{ job.payment_checked_at|date:"d M Y, h:i A" }} by {{ job.payment_checked_by.get_full_name|default:job.payment_checked_by.get_username }}{% if job.payment_note %} — {{ job.payment_note }}{% endif %}</td></tr>{% endif %}
 </table></div></div>

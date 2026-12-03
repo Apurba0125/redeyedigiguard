@@ -76,16 +76,10 @@ AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",  # Super Admin / admin: username + password
 ]
 LOGIN_URL = "/erp/login/"
-# First password of every new staff / client login; it must be changed at the first login, and the Super Admin's
-# "reset" sets it again. It is set in .env (ERP_DEFAULT_PASSWORD), never written in the code.
+# ERP_DEFAULT_PASSWORD: the first password of every new or reset login (staff and client portal). It is emailed
+# with the user ID (mobile number); nobody can keep it — they must choose their own at the first login. Kept only in
+# the server's .env, never in the code. Empty: each login gets a random one-time first password instead.
 ERP_DEFAULT_PASSWORD = os.environ.get("ERP_DEFAULT_PASSWORD", "")
-if not ERP_DEFAULT_PASSWORD:
-    if not DEBUG:
-        raise ImproperlyConfigured("Set ERP_DEFAULT_PASSWORD in .env (the first password of new logins).")
-    ERP_DEFAULT_PASSWORD = "Change-Me-First-1"  # your own computer only, when .env does not set one
-# client portal logins (mobile number of the Subscription form) start with the same first password as staff;
-# it must be changed at the first login, and after that only the Super Admin can reset it to this one
-CLIENT_DEFAULT_PASSWORD = ERP_DEFAULT_PASSWORD
 ERP_DAILY_VISIT_TARGET = int(os.environ.get("ERP_DAILY_VISIT_TARGET", "6"))
 # staff must check in (attendance) before they can use their work pages; "0" switches the gate off
 ERP_ATTENDANCE_GATE = os.environ.get("ERP_ATTENDANCE_GATE", "1") == "1"
@@ -117,6 +111,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "website.middleware.RobotsTagMiddleware",
+    "website.middleware.SecurityHeadersMiddleware",
     "erp.middleware.ForcePasswordChangeMiddleware",
     "erp.middleware.AlertsTickMiddleware",
 ]
@@ -166,10 +161,15 @@ if DB_ENGINE == "mysql":
                 # utf8mb4 = full Unicode (₹, Bengali names, emoji)
                 "charset": "utf8mb4",
                 "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+                # Django's recommended level for MySQL (no stale reads inside the row locks of the workflows)
+                "isolation_level": "read committed",
             },
             "TEST": {"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"},
         }
     }
+    if DEBUG:
+        # the server (MySQL) never runs with DEBUG on: it would show settings and code to anyone on an error page
+        raise ImproperlyConfigured("DJANGO_DEBUG must be off on the server (DJANGO_DB_ENGINE=mysql).")
 elif DB_ENGINE == "sqlite":
     DATABASES = {
         "default": {
@@ -243,6 +243,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 X_FRAME_OPTIONS = "DENY"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+# Logins last one working day (staff, clients and the admin); closing the browser does not log out.
+SESSION_COOKIE_AGE = int(os.environ.get("DJANGO_SESSION_SECONDS", str(12 * 60 * 60)))
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
 # A friendly "page expired" screen instead of Django's bare CSRF error page.
 CSRF_FAILURE_VIEW = "erp.views.csrf_failure"
 # Behind CloudFront the server is reached as origin.redeyedigiguard.com; a CloudFront function
@@ -256,7 +262,9 @@ if not DEBUG:
     SECURE_REDIRECT_EXEMPT = [r"^live/auth/$"]  # the streaming server asks on this computer, over plain HTTP
     if env_bool("DJANGO_BEHIND_HTTPS_PROXY", False):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+    # browsers keep to HTTPS for a year (only www / the domain itself, not other sub-domains)
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", str(365 * 24 * 60 * 60)))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_HSTS_SUBDOMAINS", False)
 
 # ---- Email (interview invitations, offer and joining letters) ----
 # Sent from info@redeyedigiguard.com through its mail server. Put these in the server's .env:

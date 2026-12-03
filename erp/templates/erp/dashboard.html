@@ -1,5 +1,5 @@
 {% extends "erp/base.html" %}
-{% load static humanize erp_static %}
+{% load static humanize erp_static erp_money %}
 {% block title %}Dashboard{% endblock %}
 {% block heading %}Dashboard{% endblock %}
 {% block content %}
@@ -32,11 +32,13 @@
 </div>
 {% if my_incentive %}
 <div class="card incentive-card">
-  <div class="row" style="justify-content:space-between">
-    <div><b style="font-size:15px">My incentive — {{ my_incentive.month|date:"F Y" }}</b>
-      <div class="help">₹{{ my_incentive.rate }} for every client whose payment Accounts approved this month. Visits are not counted.</div></div>
-    <div style="text-align:right"><div style="font-size:30px;font-weight:800">₹{{ my_incentive.amount }}</div>
-      <span class="help">{{ my_incentive.clients }} client{{ my_incentive.clients|pluralize }} × ₹{{ my_incentive.rate }}</span></div>
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div style="flex:1 1 300px"><b style="font-size:15px">My pay — {{ my_incentive.month|date:"F Y" }}</b>
+      <div class="help">₹{{ my_incentive.rate|inr }} for every successful client (payment approved by Accounts and cameras live this month){% if my_incentive.salary %} — plus your salary of ₹{{ my_incentive.salary|inr }} once you reach {{ my_incentive.target }} client{{ my_incentive.target|pluralize }}{% endif %}. Visits are not counted.</div>
+      <div style="height:8px;background:#eef2f7;border-radius:99px;overflow:hidden;margin-top:10px;max-width:420px" role="progressbar" aria-valuemin="0" aria-valuemax="{{ my_incentive.target }}" aria-valuenow="{{ my_incentive.clients }}" aria-label="Successful clients against the target"><div style="height:100%;width:{{ my_incentive.pct }}%;background:{% if my_incentive.met %}var(--ok){% else %}var(--primary){% endif %}"></div></div>
+      <div class="help" style="margin-top:4px">{% if my_incentive.met %}<b style="color:var(--ok)">Target reached</b> — salary earned this month.{% else %}{{ my_incentive.clients }} of {{ my_incentive.target }} — {{ my_incentive.left }} more successful client{{ my_incentive.left|pluralize }} to earn the salary.{% endif %}</div></div>
+    <div style="text-align:right"><div style="font-size:30px;font-weight:800">₹{{ my_incentive.total|inr }}</div>
+      <span class="help">{{ my_incentive.clients }} client{{ my_incentive.clients|pluralize }} × ₹{{ my_incentive.rate|inr }}{% if my_incentive.met and my_incentive.salary %} + salary ₹{{ my_incentive.salary|inr }}{% endif %}</span></div>
   </div>
 </div>
 {% endif %}

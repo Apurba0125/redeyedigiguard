@@ -1,0 +1,8 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}{{ label|default:'Refund request' }} #{{ req.pk }}{% endblock %}
+{% block team %}Accounts{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{% if name %}{{ name }}{% else %}{{ req.name }}{% endif %}</b>,</p>
+{% for line in lines %}<p style="margin:0 0 12px">{{ line }}</p>{% endfor %}
+<p style="margin:14px 0 0;font-size:13px;color:#64748b">{{ label|default:'Refund request' }} #{{ req.pk }} · Subscription #{{ req.subscription_id }} · mobile {{ req.mobile }}</p>
+{% endblock %}

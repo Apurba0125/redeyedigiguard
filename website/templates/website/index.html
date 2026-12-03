@@ -51,8 +51,8 @@
 </main>
 </noscript>
 {{ site_data|json_script:"site-data" }}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="{% static 'website/vendor/react.production.min.js' %}" integrity="sha512-QVs8Lo43F9lSuBykadDb0oSXDL/BbZ588urWVCRwSIoewQv/Ewg1f84mK3U790bZ0FfhFa1YSQUmIhG+pIRKeg=="></script>
+<script src="{% static 'website/vendor/react-dom.production.min.js' %}" integrity="sha512-6a1107rTlA4gYpgHAqbwLAtxmWipBdJFcq8y5S/aTge3Bp+VAklABm2LO+Kg51vOWR9JMZq1Ovjl5tpluNpTeQ=="></script>
 <script src="{% static 'website/js/app.js' %}?v={{ js_v }}"></script>
 </body>
 </html>

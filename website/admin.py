@@ -15,9 +15,10 @@ from .filepreview import hr_section_allowed, preview_url
 from .models import POLICE_VERIFICATION_CHOICES, YES_NO_CHOICES
 from .validators import check_upload, clean_aadhaar, clean_pan, clean_passport, clean_voter, valid_wb_pin
 from .models import (
-    BrandFilm, ContactPerson, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
+    BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
     JobApplication, JobOpening, Perk, PoliceStation, Sector, ServiceRule, SiteSettings, Subscription,
 )
+from .security import csv_writer
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -70,7 +71,7 @@ def export_as_csv(modeladmin, request, queryset):
         meta.model_name, timezone.localdate().isoformat()
     )
     response.write("﻿")  # BOM so Excel shows ₹ and other characters correctly
-    writer = csv.writer(response)
+    writer = csv_writer(response)
     writer.writerow([str(f.verbose_name) for f in fields])
     for obj in queryset:
         row = []
@@ -108,9 +109,14 @@ class SiteSettingsAdmin(admin.ModelAdmin):
     fieldsets = [
         ("Company", {"fields": ["brand_name", "legal_name", "phone", "email", "website_url"]}),
         ("Office address", {"fields": ["address_line1", "address_line2", "address_line3"]}),
-        ("Pricing", {"fields": ["monthly_rate", "gst_percent"],
+        ("Pricing", {"fields": ["monthly_rate", "gst_percent", "installation_fee"],
                      "description": "The Type A kit (items and price per unit) is set in the staff portal: "
                                     "Stock › Kit recipes (or Kit parts here)."}),
+        ("UPI payments (dynamic QR in the Subscription form)", {
+            "fields": ["upi_id", "upi_payee_name", "upi_merchant"],
+            "description": "The UPI ID (VPA) of the company's bank account, e.g. redeyedigiguard@okicici, and the "
+                           "account name exactly as the bank shows it. While the UPI ID is empty the form asks for "
+                           "the payment details instead of showing a QR."}),
         ("Search engines", {"fields": ["page_title", "meta_description"]}),
     ]
 
@@ -277,6 +283,12 @@ class EmployeeForm(forms.ModelForm):
             self.fields["police_station"].queryset = PoliceStation.objects.filter(is_active=True)
         if "post" in self.fields:
             self.fields["post"].queryset = JobOpening.objects.all()
+        if "payroll" in self.fields:
+            self.fields["payroll"].required = False  # not sent = direct company payroll
+
+    def clean_payroll(self):
+        from .models import PAYROLL_COMPANY
+        return self.cleaned_data.get("payroll") or PAYROLL_COMPANY
 
     def _id(self, name, cleaner, optional=False):
         value = (self.cleaned_data.get(name) or "").strip()
@@ -349,12 +361,13 @@ class EmployeeAdmin(admin.ModelAdmin):
     list_display = ["code", "hr_photo", "full_name_col", "post", "mobile", "district", "police_verification_col",
                     "documents_col", "is_active", "subscriptions_count"]
     list_display_links = ["code", "hr_photo", "full_name_col"]
-    list_filter = ["is_active", "post", PoliceVerificationFilter, "blood_group", "qualification", "district"]
+    list_filter = ["is_active", "payroll", "post", PoliceVerificationFilter, "blood_group", "qualification", "district"]
     search_fields = ["code", "first_name", "last_name", "mobile", "whatsapp", "email", "pan_number", "voter_number",
                      "village_town", "pin_code"]
     readonly_fields = ["code", "created_at", "updated_at", "police_verification_due", "photo_preview"]
     autocomplete_fields = ["police_station"]
-    radio_fields = {"has_experience": admin.HORIZONTAL, "police_verification_status": admin.VERTICAL}
+    radio_fields = {"has_experience": admin.HORIZONTAL, "police_verification_status": admin.VERTICAL,
+                    "payroll": admin.VERTICAL}
     actions = [export_as_csv]
     list_per_page = 50
 
@@ -388,6 +401,9 @@ class EmployeeAdmin(admin.ModelAdmin):
             ("Address", {"fields": ["address_line", "village_town", "post_office", "district", "police_station",
                                     "pin_code"]}),
             ("Post", {"fields": ["post"]}),
+            ("Payroll", {"fields": ["payroll", "vendor"],
+                         "description": "Vendor manpower is paid by the vendor and is left off the salary sheet. "
+                                        "Only vendors with 'Supplies manpower' ticked can be chosen."}),
             ("Identity documents", {"fields": [
                 ("pan_number", "pan_document"), ("voter_number", "voter_document"),
                 ("aadhaar_number", "aadhaar_document"), ("passport_number", "passport_document")]}),
@@ -490,10 +506,10 @@ class EnquiryAdmin(SubmissionAdmin):
 class SubscriptionAdmin(SubmissionAdmin):
     list_display = ["id", "created_at", "name", "phone", "plan", "camera_count", "amount", "asset_amount",
                     "total", "payment_type", "asset_payment_type", "executive_code", "delivery_date", "status"]
-    list_filter = ["status", "plan", "payment_type", "asset_payment_type", "property_type", "executive",
-                   "executive_code"]
-    search_fields = ["name", "phone", "email", "pin_code", "utr_number", "transaction_number",
-                     "asset_utr_number", "asset_transaction_number", "executive_code"]
+    list_filter = ["status", "referral", "plan", "payment_type", "asset_payment_type", "property_type", "executive",
+                   "distributor", "executive_code"]
+    search_fields = ["name", "phone", "email", "pin_code", "utr_number", "transaction_number", "upi_reference",
+                     "asset_utr_number", "asset_transaction_number", "asset_cheque_number", "executive_code"]
     extra_readonly = ["proof_link", "asset_proof_link", "total", "kit_col", "gst_col"]
     fieldsets = [
         ("Status", {"fields": ["status", "admin_notes", "created_at"]}),
@@ -502,11 +518,13 @@ class SubscriptionAdmin(SubmissionAdmin):
                                          "police_station", "fire_station", "property_type"]}),
         ("Equipment & plan", {"fields": ["asset_type", "kit_col", "plan", "camera_count", "gst_col", "amount",
                                          "total"]}),
-        ("Subscription payment", {"fields": ["payment_type", "payment_date", "transaction_number", "utr_number",
-                                             "proof_link"]}),
+        ("Subscription payment", {"fields": ["payment_type", "payment_date", "upi_reference", "transaction_number",
+                                             "utr_number", "proof_link"]}),
         ("Asset cost payment", {"fields": ["asset_amount", "asset_payment_type", "asset_payment_date",
+                                           "asset_cheque_number", "asset_cheque_bank",
                                            "asset_transaction_number", "asset_utr_number", "asset_proof_link"]}),
-        ("Delivery & executive", {"fields": ["delivery_date", "delivery_time", "executive_code", "executive"]}),
+        ("Delivery & executive", {"fields": ["delivery_date", "delivery_time", "referral", "executive_code",
+                                             "executive", "distributor"]}),
     ]
 
     @admin.display(description="Total — subscription + asset (₹)")
@@ -518,8 +536,11 @@ class SubscriptionAdmin(SubmissionAdmin):
         lines = obj.kit_lines
         if not lines:
             return "—"
-        return format_html_join(mark_safe("<br>"), "{} × {} @ ₹{} = ₹{}",
-                                ((r["qty"], r["item"], r["rate"], r["total"]) for r in lines))
+        out = format_html_join(mark_safe("<br>"), "{} × {} @ ₹{} = ₹{}",
+                               ((r["qty"], r["item"], r["rate"], r["total"]) for r in lines))
+        if obj.installation_fee:
+            out = format_html("{}<br>Installation fee ₹{}", out, obj.installation_fee)
+        return out
 
     @admin.display(description="GST")
     def gst_col(self, obj):
@@ -610,11 +631,14 @@ class DistributorApplicationAdmin(SubmissionAdmin):
     list_filter = ["status", "district", "education", "has_experience", "police_station_listed"]
     search_fields = ["name", "mobile", "whatsapp", "email", "district", "territory", "pin_code", "area", "occupation"]
     actions = [export_as_csv, mark_status("shortlisted", "Shortlisted"),
-               mark_status("interview", "Interview scheduled"), mark_status("approved", "Approved — distributor"),
+               mark_status("interview", "Interview scheduled"), "approve_distributor",
                mark_status("rejected", "Not selected")]
-    extra_readonly = ["photo_preview", "cv_link"]
+    extra_readonly = ["photo_preview", "cv_link", "distributor_link"]
     fieldsets = [
-        ("Status", {"fields": ["status", "admin_notes", "created_at"]}),
+        ("Status", {"fields": ["status", "admin_notes", "created_at", "interview_at", "decision_note", "handled_by",
+                               "handled_at", "distributor_link"],
+                    "description": "Interviews, approval (which makes the distributor code) and 'not selected' "
+                                   "are emailed to the applicant from the staff portal: Distributors › Applications."}),
         ("Applicant", {"fields": ["photo_preview", "name", "age", "mobile", "whatsapp", "email", "address"]}),
         ("Preferred territory", {"fields": ["district", "territory", "police_station_listed", "pin_code", "area"]}),
         ("Background", {"fields": ["education", "occupation", "has_experience", "experience"]}),
@@ -633,6 +657,58 @@ class DistributorApplicationAdmin(SubmissionAdmin):
     @admin.display(description="CV")
     def cv_link(self, obj):
         return file_link(obj.cv, obj.cv_original_name or "View CV") if obj.cv else "— (no CV, see introduction)"
+
+    @admin.display(description="Distributor")
+    def distributor_link(self, obj):
+        d = Distributor.objects.filter(application=obj).first()
+        if not d:
+            return "—"
+        return format_html('<a href="{}">{}</a>', reverse("admin:website_distributor_change", args=[d.pk]), d.code)
+
+    def get_readonly_fields(self, request, obj=None):
+        ro = list(super().get_readonly_fields(request, obj))
+        return ro + (["status"] if obj and obj.status == "approved" else [])
+
+    def save_model(self, request, obj, form, change):
+        if change and "status" in form.changed_data and obj.status == "approved":
+            obj.status = form.initial.get("status") or "new"  # approve only with the action (it makes the code)
+            self.message_user(request, "Use the action 'Approve — make the distributor code' to approve.",
+                              level="warning")
+        super().save_model(request, obj, form, change)
+
+    @admin.action(description="Approve — make the distributor code (emails the applicant)")
+    def approve_distributor(self, request, queryset):
+        from erp import distributors as DS
+        for app in queryset:
+            try:
+                d = DS.approve(app.pk, request.user)
+                self.message_user(request, "%s approved: %s" % (app.name, d.code))
+            except DS.DistributorError as e:
+                self.message_user(request, "%s: %s" % (app.name, e), level="error")
+
+
+@admin.register(Distributor)
+class DistributorAdmin(admin.ModelAdmin):
+    list_display = ["code", "name", "mobile", "district", "territory", "is_active", "account_col", "created_at"]
+    list_filter = ["is_active", "district"]
+    search_fields = ["code", "name", "mobile", "email", "territory", "district", "pin_code"]
+    readonly_fields = ["code", "number", "application", "created_by", "created_at", "updated_at"]
+    fieldsets = [
+        ("Distributor", {"fields": ["code", "is_active", "name", "mobile", "whatsapp", "email"]}),
+        ("Territory", {"fields": ["district", "territory", "area", "pin_code"]}),
+        ("Bank account for commission", {"fields": ["account_holder", "account_number", "ifsc", "bank_name"]}),
+        ("Notes", {"fields": ["notes", "application", "created_by", "created_at", "updated_at"]}),
+    ]
+
+    @admin.display(description="Bank account")
+    def account_col(self, obj):
+        return obj.account_masked or "—"
+
+    def has_add_permission(self, request):
+        return False  # made by approving an application (keeps the code series and the territory limit)
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # deactivate instead: clients and commission lines point to it
 
 
 # ---------------------------------------------------------------------------

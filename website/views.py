@@ -23,10 +23,11 @@ from django.views.decorators.http import require_http_methods, require_POST
 from . import catalog, seo
 from .filepreview import INLINE_EXTS, can_open_private, download_name
 from .models import (
-    BrandFilm, ContactPerson, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
+    BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
     JobApplication, JobOpening, Perk, PoliceStation, Sector, ServiceRule, SiteSettings, Subscription,
 )
 from .seo import job_slug
+from .upi import UPI_WAIT_SECONDS
 from .validators import check_upload, digits, valid_email, valid_phone
 
 MAX_REQUEST_BYTES = 12 * 1024 * 1024  # whole form incl. one 5 MB file
@@ -103,6 +104,15 @@ def kit_suggested(row, cameras):
     return row["qty"]
 
 
+def _refund_rules():
+    """Refund terms shown with the website's refund form (from the ERP)."""
+    try:
+        from erp.models import REFUND_MAX_PERCENT, REFUND_MIN_MONTHS
+    except ImportError:  # pragma: no cover - ERP app not installed
+        return {"minMonths": 5, "percent": 60}
+    return {"minMonths": REFUND_MIN_MONTHS, "percent": REFUND_MAX_PERCENT}
+
+
 def build_site_data():
     """Everything the front-end needs, as plain JSON (no private data)."""
     s = SiteSettings.load()
@@ -123,6 +133,7 @@ def build_site_data():
         },
         "rate": s.monthly_rate,
         "gst": s.gst_percent,
+        "installFee": s.installation_fee,
         "kit": form_kit(),
         "sectors": [
             {"key": "s%d" % x.pk, "icon": x.icon, "title": x.title, "text": x.description, "image": _url(x.image)}
@@ -154,16 +165,26 @@ def build_site_data():
             "filmPoster": _versioned("website/img/film-poster.jpg"),
         },
         "perks": [[p.icon, p.title, p.text] for p in Perk.objects.filter(is_active=True)],
-        # only the public code is exposed — never mobile numbers or emails
-        "executives": list(Employee.objects.filter(is_active=True).values_list("code", flat=True))
-        + _field_marketing_codes(),
+        # only the public codes are exposed — never mobile numbers or emails
+        "executives": _fme_codes(),
+        "distributors": _referral_codes()["distributor"],
+        "upi": s.upi_ready,
+        "upiWait": UPI_WAIT_SECONDS,
         "distributor": _distributor_data(),
         "api": {
             "enquiry": reverse("api-enquiry"),
             "subscription": reverse("api-subscription"),
             "apply": reverse("api-apply"),
             "distributor": reverse("api-distributor"),
+            "refundCode": reverse("api-refund-code"),
+            "refundVerify": reverse("api-refund-verify"),
+            "refundSubmit": reverse("api-refund-submit"),
+            "upiQr": reverse("api-upi-qr"),
+            "renewalCode": reverse("api-renewal-code"),
+            "renewalVerify": reverse("api-renewal-verify"),
+            "renewalSubmit": reverse("api-renewal-submit"),
         },
+        "refund": _refund_rules(),
     }
 
 
@@ -364,6 +385,10 @@ def _parse_date(value):
 
 @require_POST
 def api_enquiry(request):
+    from . import security
+
+    if not security.throttle(request, "enquiry", 20):
+        return security.too_many()
     p = request.POST
     name, phone = _text(p, "name", 80), _text(p, "phone", 16)
     email, location = _text(p, "email", 120), _text(p, "location", 120)
@@ -389,16 +414,92 @@ def api_enquiry(request):
     return JsonResponse({"ok": True, "id": obj.pk})
 
 
+def _referral_codes():
+    """{'fme': [codes], 'distributor': [codes]} offered in the Subscription form (public codes only)."""
+    return {"fme": _fme_codes(), "distributor": list(Distributor.objects.filter(is_active=True)
+                                                     .order_by("number").values_list("code", flat=True))}
+
+
+def _fme_codes():
+    """Field Marketing Executives only: their staff-login codes, plus HR records of a Field Marketing post that
+    have no staff login yet."""
+    codes = _field_marketing_codes()
+    try:
+        from erp.models import StaffMember
+        with_login = set(StaffMember.objects.filter(employee__isnull=False).values_list("employee_id", flat=True))
+    except ImportError:  # pragma: no cover
+        with_login = set()
+    codes += [e.code for e in Employee.objects.filter(is_active=True, post__title__icontains="marketing")
+              .exclude(pk__in=with_login).order_by("number")]
+    return codes
+
+
+def _subscription_amount(plan_key, cams, site=None):
+    site = site or SiteSettings.load()
+    base = catalog.plan_total(plan_key, cams, site.monthly_rate)
+    return base, catalog.with_gst(base, site.gst_percent)
+
+
+@require_POST
+def api_upi_qr(request):
+    """The UPI QR for a payment (amount worked out here). kind=new: planKey + cams; kind=renewal: sub (needs the
+    renewal email code first)."""
+    from . import security, upi
+
+    if not security.throttle(request, "upi-qr", 60):
+        return security.too_many()
+    p = request.POST
+    kind = p.get("kind", "new")
+    if kind == "renewal":
+        try:
+            from erp.views_renewal import verified_subscription
+        except ImportError:  # pragma: no cover
+            raise Http404
+        sub, why = verified_subscription(request, p.get("sub", ""))
+        if sub is None:
+            return _bad({"sub": why}, why)
+        amount, note, extra = sub.renewal_amount["total"], "RedEye renewal %d" % sub.pk, {"sub": sub.pk}
+    else:
+        plan_key, cams = p.get("planKey", ""), p.get("cams", "")
+        cams = int(cams) if cams.isdigit() else 0
+        er = {}
+        if plan_key not in catalog.PLANS:
+            er["planKey"] = "Choose a payment plan."
+        if not 1 <= cams <= 64:
+            er["cams"] = "Enter the number of cameras (1–64)."
+        if er:
+            return _bad(er)
+        amount = _subscription_amount(plan_key, cams)[1]
+        note, extra = "RedEye subscription", {"planKey": plan_key, "cams": cams}
+    try:
+        qr = upi.issue(request, kind, amount, note, extra)
+    except ValueError as e:
+        return _bad({}, str(e))
+    return JsonResponse({"ok": True, **qr})
+
+
+CHEQUE_PAY, CASH_PAY = "Cheque", "Cash"
+ASSET_PAY_TYPES = [CHEQUE_PAY, CASH_PAY]
+
+
 @require_POST
 def api_subscription(request):
+    """New client: customer details → subscription payment (UPI QR) → asset payment (cheque / cash) → delivery →
+    who brought the client (Field Marketing Executive / distributor / nobody)."""
+    from . import security, upi
+    from .models import REFERRAL_DISTRIBUTOR, REFERRAL_FME, REFERRAL_ONLINE
+
     if _too_big(request):
         return _bad({"file": "The upload is too large (max 5 MB)."}, "The upload is too large.")
+    if not security.throttle(request, "subscription", 12):
+        return security.too_many()
     p, files = request.POST, request.FILES
     today = timezone.localdate()
+    site = SiteSettings.load()
     v = {k: _text(p, k, 200) for k in [
         "name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "pincode", "postOffice",
-        "police", "fire", "property", "asset", "planKey", "cams", "payType", "payDate", "txn", "utr",
-        "assetPayType", "assetPayDate", "assetTxn", "assetUtr", "exec", "delDate", "delTime",
+        "police", "fire", "property", "asset", "planKey", "cams", "payType", "payDate", "txn", "utr", "upiRef",
+        "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "referral", "exec", "delDate", "delTime",
     ]}
     er = {}
     if len(v["name"]) < 2:
@@ -430,6 +531,8 @@ def api_subscription(request):
     cams = int(v["cams"]) if v["cams"].isdigit() else 0
     if not 1 <= cams <= 64:
         er["cams"] = "Enter the number of cameras (1–64)."
+    plan_amount, amount = _subscription_amount(v["planKey"], cams, site) if "planKey" not in er and "cams" not in er \
+        else (0, 0)
     # the kit: a count for each item (the cameras follow the camera count)
     try:
         sent = json.loads(p.get("kit") or "{}")
@@ -449,48 +552,73 @@ def api_subscription(request):
             er["kit"] = "Enter a whole number from 0 to %d for %s." % (catalog.KIT_MAX_QTY, row["item"])
             continue
         kit.append({"item": row["item"], "unit": row["unit"], "qty": qty, "rate": row["rate"]})
-    if v["payType"] not in catalog.PAY_TYPES:
-        er["payType"] = "Choose how you paid."
-    pay_date = _parse_date(v["payDate"])
-    if not pay_date:
-        er["payDate"] = "Enter the payment date."
-    elif pay_date > today:
-        er["payDate"] = "The payment date cannot be in the future."
-    online = v["payType"] in catalog.ONLINE_PAY_TYPES
-    if online and len(v["txn"]) < 4:
-        er["txn"] = "Enter the transaction number."
-    if online and not re.fullmatch(r"[A-Za-z0-9]{12,22}", v["utr"]):
-        er["utr"] = "Enter the UTR number (12–22 letters or digits)."
+    # subscription payment: the UPI QR (paid today), or — while no UPI ID is set — how the client paid
+    upi_ref = ""
+    if site.upi_ready:
+        pay_type, pay_date, online = "UPI", today, True
+        if not _truthy(p, "paidUpi"):
+            er["paidUpi"] = "Pay with the UPI QR, then tick 'I have paid via UPI'."
+        elif amount:
+            why = upi.check(request, "new", v["upiRef"], amount)
+            if why:
+                er["paidUpi"] = why
+            upi_ref = v["upiRef"]
+        if v["utr"] and not re.fullmatch(r"[A-Za-z0-9]{12,22}", v["utr"]):
+            er["utr"] = "The UPI transaction ID (UTR) is 12 digits — check it, or leave it empty."
+        v["txn"] = ""
+    else:
+        pay_type = v["payType"]
+        if pay_type not in catalog.PAY_TYPES:
+            er["payType"] = "Choose how you paid."
+        pay_date = _parse_date(v["payDate"])
+        if not pay_date:
+            er["payDate"] = "Enter the payment date."
+        elif pay_date > today:
+            er["payDate"] = "The payment date cannot be in the future."
+        online = pay_type in catalog.ONLINE_PAY_TYPES
+        if online and len(v["txn"]) < 4:
+            er["txn"] = "Enter the transaction number."
+        if online and not re.fullmatch(r"[A-Za-z0-9]{12,22}", v["utr"]):
+            er["utr"] = "Enter the UTR number (12–22 letters or digits)."
     proof = files.get("file")
     file_error = check_upload(proof, allow_pdf=True, allow_images=True)
     if file_error:
         er["file"] = file_error if proof else "Upload the payment screenshot or receipt."
-    # asset (equipment) cost payment — always required, paid separately
-    if v["assetPayType"] not in catalog.PAY_TYPES:
-        er["assetPayType"] = "Choose how you paid the asset cost."
+    # asset (equipment) cost: by cheque or in cash
+    if v["assetPayType"] not in ASSET_PAY_TYPES:
+        er["assetPayType"] = "Choose cheque or cash."
     asset_pay_date = _parse_date(v["assetPayDate"])
     if not asset_pay_date:
         er["assetPayDate"] = "Enter the asset payment date."
     elif asset_pay_date > today:
         er["assetPayDate"] = "The payment date cannot be in the future."
-    asset_online = v["assetPayType"] in catalog.ONLINE_PAY_TYPES
-    if asset_online and len(v["assetTxn"]) < 4:
-        er["assetTxn"] = "Enter the transaction number."
-    if asset_online and not re.fullmatch(r"[A-Za-z0-9]{12,22}", v["assetUtr"]):
-        er["assetUtr"] = "Enter the UTR number (12–22 letters or digits)."
+    cheque = v["assetPayType"] == CHEQUE_PAY
+    if cheque and not re.fullmatch(r"\d{6}", v["chequeNo"]):
+        er["chequeNo"] = "Enter the 6-digit cheque number."
+    if cheque and len(v["chequeBank"]) < 2:
+        er["chequeBank"] = "Enter the bank of the cheque."
     asset_proof = files.get("assetFile")
     asset_file_error = check_upload(asset_proof, allow_pdf=True, allow_images=True)
     if asset_file_error:
-        er["assetFile"] = asset_file_error if asset_proof else "Upload the asset payment screenshot or receipt."
-    executive = None
-    if v["exec"] == catalog.NO_EXECUTIVE:
-        pass
-    elif not v["exec"]:
-        er["exec"] = "Choose an executive code."
+        er["assetFile"] = asset_file_error if asset_proof else (
+            "Upload a photo of the cheque." if cheque else "Upload a photo of the cash receipt.")
+    # who brought the client
+    executive, distributor = None, None
+    referral = v["referral"]
+    codes = _referral_codes()
+    if referral == REFERRAL_FME:
+        if v["exec"] not in codes["fme"]:
+            er["exec"] = "Choose the Field Marketing Executive's code from the list."
+        else:
+            executive = Employee.objects.filter(code=v["exec"], is_active=True).first()
+    elif referral == REFERRAL_DISTRIBUTOR:
+        distributor = Distributor.objects.filter(code=v["exec"], is_active=True).first()
+        if distributor is None:
+            er["exec"] = "Choose the distributor's code from the list."
+    elif referral == REFERRAL_ONLINE:
+        v["exec"] = catalog.NO_EXECUTIVE
     else:
-        executive = Employee.objects.filter(code=v["exec"], is_active=True).first()
-        if not executive and v["exec"] not in _field_marketing_codes():
-            er["exec"] = "This executive code is not valid. Choose one from the list."
+        er["referral"] = "Tell us who helped you: a Field Marketing Executive, a distributor, or nobody."
     del_date = _parse_date(v["delDate"])
     if not del_date:
         er["delDate"] = "Choose a delivery date."
@@ -501,11 +629,10 @@ def api_subscription(request):
     if er:
         return _bad(er)
 
-    site = SiteSettings.load()
-    rate, gst = site.monthly_rate, site.gst_percent
+    gst = site.gst_percent
     label, kind, _items = catalog.ASSET_TYPES[v["asset"]]
-    plan_amount = catalog.plan_total(v["planKey"], cams, rate)
-    kit_amount = sum(r["qty"] * r["rate"] for r in kit)
+    install_fee = site.installation_fee
+    asset_base = sum(r["qty"] * r["rate"] for r in kit) + install_fee  # kit + installation, before GST
     obj = Subscription(
         name=v["name"][:80], phone=v["phone"][:16], email=v["email"][:120],
         emergency_contact=v["emergency"][:16], address_line1=v["addr1"], address_line2=v["addr2"],
@@ -513,26 +640,31 @@ def api_subscription(request):
         police_station=v["police"][:80], fire_station=v["fire"][:80], property_type=v["property"],
         asset_type=("%s (%s)" % (label, ", ".join(r["item"] for r in kit if r["qty"]) or kind))[:200],
         plan=catalog.PLANS[v["planKey"]]["name"], camera_count=cams, kit=kit, gst_percent=gst,
-        amount_before_gst=plan_amount, amount=catalog.with_gst(plan_amount, gst),
-        payment_type=v["payType"], payment_date=pay_date,
+        amount_before_gst=plan_amount, amount=amount,
+        payment_type=pay_type, payment_date=pay_date, upi_reference=upi_ref,
         transaction_number=v["txn"][:40] if online else "", utr_number=v["utr"].upper()[:22] if online else "",
-        asset_before_gst=kit_amount, asset_amount=catalog.with_gst(kit_amount, gst),
-        asset_payment_type=v["assetPayType"],
-        asset_payment_date=asset_pay_date,
-        asset_transaction_number=v["assetTxn"][:40] if asset_online else "",
-        asset_utr_number=v["assetUtr"].upper()[:22] if asset_online else "",
+        installation_fee=install_fee, asset_before_gst=asset_base, asset_amount=catalog.with_gst(asset_base, gst),
+        asset_payment_type=v["assetPayType"], asset_payment_date=asset_pay_date,
+        asset_cheque_number=v["chequeNo"] if cheque else "", asset_cheque_bank=v["chequeBank"][:80] if cheque else "",
+        referral=referral, distributor=distributor,
         executive=executive, executive_code=v["exec"][:60], delivery_date=del_date, delivery_time=v["delTime"],
     )
     obj.payment_proof = proof
     obj.asset_payment_proof = asset_proof
     obj.save()
+    if upi_ref:
+        upi.used(request, upi_ref)
     return JsonResponse({"ok": True, "id": obj.pk, "amount": obj.amount, "assetAmount": obj.asset_amount})
 
 
 @require_POST
 def api_apply(request):
+    from . import security
+
     if _too_big(request):
         return _bad({"cv": "The upload is too large (max 5 MB)."}, "The upload is too large.")
+    if not security.throttle(request, "apply", 10):
+        return security.too_many()
     p, files = request.POST, request.FILES
     v = {k: _text(p, k, 200) for k in [
         "position", "name", "phone", "email", "exp", "expYears", "address", "postOffice", "police", "refName",
@@ -588,8 +720,12 @@ def api_apply(request):
 @require_POST
 def api_distributor(request):
     """Distributor page → Apply now form."""
+    from . import security
+
     if _too_big(request):
         return _bad({"photo": "The upload is too large (max 5 MB per file)."}, "The upload is too large.")
+    if not security.throttle(request, "distributor", 6):
+        return security.too_many()
     if not DistributorProgram.load().enrollment_open:
         return _bad({}, "Distributor applications are closed at the moment. Please call us for details.")
     p, files = request.POST, request.FILES
@@ -764,8 +900,8 @@ def private_media(request, path):
     inline_ok = full.suffix.lower() in INLINE_EXTS
     attachment = request.GET.get("download") == "1" or not inline_ok
     headers = {"X-Content-Type-Options": "nosniff"}
-    if not inline_ok:
-        # files the browser cannot display can never run anything in the admin's browser
+    if not inline_ok or full.suffix.lower() != ".pdf":
+        # an uploaded file can never run anything in the admin's browser (PDFs: Chrome's viewer needs no sandbox)
         headers["Content-Security-Policy"] = "sandbox"
     return _send_file(
         request, full, "private, no-store", extra_headers=headers, attachment=attachment,

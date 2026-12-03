@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import (views, views_attendance as at, views_clients as vc, views_cover as cv, views_logins as lg, views_hr as hr, views_jobs as jobs, views_purchase as pu,
-               views_live as lv, views_recruit as rc, views_salary as sa, views_shift as sh, views_stock as st)
+               views_distributor as ds, views_live as lv, views_refund as rf, views_renewal as rn, views_recruit as rc, views_salary as sa, views_shift as sh, views_stock as st)
 
 app_name = "erp"
 
@@ -32,6 +32,21 @@ urlpatterns = [
     path("stock/", st.stock, name="stock"),
     path("stock/history/", st.stock_history, name="stock_history"),
     path("salary/", sa.salary_list, name="salary_list"),
+    path("refunds/", rf.refund_list, name="refunds"),
+    path("refunds/<int:pk>/", rf.refund_detail, name="refund_detail"),
+    path("renewals/", rn.renewal_list, name="renewals"),
+    path("renewals/<int:pk>/", rn.renewal_detail, name="renewal_detail"),
+    path("renewals/<int:pk>/proof/", rn.renewal_proof, name="renewal_proof"),
+    path("distributors/", ds.distributor_list, name="distributors"),
+    path("distributors/<int:pk>/", ds.distributor_detail, name="distributor_detail"),
+    path("distributors/applications/", ds.applications, name="distributor_applications"),
+    path("distributors/applications/<int:pk>/", ds.application, name="distributor_application"),
+    path("distributors/applications/<int:pk>/file/<str:which>/", ds.application_file, name="distributor_app_file"),
+    path("distributors/commission/", ds.commission_list, name="commission_list"),
+    path("distributors/commission/prepare/", ds.commission_prepare, name="commission_prepare"),
+    path("distributors/commission/<int:pk>/", ds.commission_sheet, name="commission_sheet"),
+    path("distributors/commission/<int:pk>/csv/", ds.commission_csv, name="commission_csv"),
+    path("salary/pay-rules/", sa.pay_rules, name="pay_rules"),
     path("salary/prepare/", sa.salary_prepare, name="salary_prepare"),
     path("salary/<int:pk>/", sa.salary_sheet, name="salary_sheet"),
     path("salary/<int:pk>/csv/", sa.salary_csv, name="salary_csv"),

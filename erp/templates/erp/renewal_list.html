@@ -1,0 +1,42 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Renewal payments{% endblock %}
+{% block heading %}Renewal payments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Renewal payments</h1>
+    <p class="sub" style="margin:0">Live clients pay the next period from the website (Subscription form → Renewal, UPI QR). Accounts checks each payment: approving moves the client's next payment date on by the plan's months at once, and counts for the client's distributor.</p></div>
+</div>
+<div class="grid" style="margin-bottom:14px">
+  <a class="tile t-amber{% if not counts.new %} zero{% endif %}" href="?tab=new"><div class="top"><span class="chip"><span class="mi">event_repeat</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.new }}</div><div class="l">To check — Accounts</div></a>
+  <a class="tile t-green{% if not counts.approved %} zero{% endif %}" href="?tab=approved"><div class="top"><span class="chip"><span class="mi">verified</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.approved }}</div><div class="l">Approved — period added</div></a>
+  <a class="tile t-red{% if not counts.rejected %} zero{% endif %}" href="?tab=rejected"><div class="top"><span class="chip"><span class="mi">error</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.rejected }}</div><div class="l">Rejected</div></a>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="r-q">Search</label><input id="r-q" type="search" name="q" value="{{ q }}" placeholder="Client name, phone, subscription no., UTR or UPI reference"></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Renewal</th><th>Client</th><th>Status</th><th class="num">Amount</th><th>Paid</th><th>Next payment date</th></tr>
+  {% for r in page.object_list %}<tr>
+    <td><a href="{% url 'erp:renewal_detail' r.pk %}"><b>#{{ r.pk }}</b></a><div class="help">{{ r.created_at|date:"d M Y, h:i A" }} · {{ r.get_source_display }}</div></td>
+    <td>{{ r.subscription.name }}<div class="help">{{ r.plan }} · {{ r.cameras }} camera{{ r.cameras|pluralize }}{% if r.subscription.distributor %} · via {{ r.subscription.distributor.code }}{% endif %}</div></td>
+    <td><span class="kind {% if r.status == 'approved' %}tone-green{% elif r.status == 'new' %}tone-amber{% else %}tone-red{% endif %}" style="white-space:normal">{{ r.get_status_display }}</span></td>
+    <td class="num"><b>₹{{ r.amount|inr }}</b></td>
+    <td>{{ r.pay_mode }} · {{ r.paid_on|date:"d M Y" }}{% if r.utr %}<div class="help">UTR {{ r.utr }}</div>{% endif %}{% if r.upi_reference %}<div class="help">Ref {{ r.upi_reference }}</div>{% endif %}</td>
+    <td>{% if r.due_after %}{{ r.due_before|date:"d M Y" }} → <b>{{ r.due_after|date:"d M Y" }}</b>{% else %}{{ r.job.paid_until|date:"d M Y"|default:"—" }}{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">event_repeat</span>{% if tab == "new" %}No renewal payment is waiting to be checked.{% else %}Nothing here{% if q %} for “{{ q }}”{% endif %}.{% endif %}</div>
+{% endif %}
+{% endblock %}

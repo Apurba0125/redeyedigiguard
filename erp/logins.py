@@ -1,7 +1,7 @@
 """
 Login control (Super Admin only), for staff logins and client portal logins:
-- reset the password to the default (settings.ERP_DEFAULT_PASSWORD, set in .env); the person must set their own
-  at the next login. After that first change nobody can change it again except by this reset;
+- reset the password: a new random one-time first password is shown once to the Super Admin; the person must set
+  their own at the next login. After that first change nobody can change it again except by this reset;
 - block / unblock the login (cannot log in; the account, its work and its data stay);
 - deactivate / activate the account (staff: left the company — code reserved; client: service ended).
 """
@@ -23,12 +23,33 @@ def _end_sessions(user):
             continue
 
 
-def reset_password(obj):
-    if isinstance(obj, StaffMember):
-        services.reset_password(obj)
-    else:
-        CP.reset_password(obj)
+def reset_password(obj, user=None):
+    """Back to the first password, signed out everywhere, and the login details emailed.
+    Returns (password, the email it went to — "" if none)."""
+    raw = services.reset_password(obj) if isinstance(obj, StaffMember) else CP.reset_password(obj)
     _end_sessions(obj.user)
+    return raw, email_first_login(obj, raw, user)
+
+
+def email_first_login(obj, raw, user=None):
+    """Emails a staff member or a client their user ID (mobile number) and first password; they must choose their
+    own at the first login. The email log never keeps the password. Returns the address ("" if none)."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    from .mailer import send_logged
+
+    staff = isinstance(obj, StaffMember)
+    # a client: the account's email (from the Accounts-approved form; only the Super Admin can change it)
+    to = (obj.email if staff else (obj.email or CP.reset_email(obj)) or "").strip()
+    if not to:
+        return ""
+    send_logged(to, "other", "Your RedEye Digi Guard %s login" % ("staff portal" if staff else "client portal"),
+                "first_login", {"name": obj.full_name if staff else obj.name, "mobile": obj.mobile, "password": raw,
+                                "staff": staff,
+                                "link": settings.SITE_URL + reverse("erp:login" if staff else "client_login")},
+                user, redact=True)
+    return to
 
 
 def block(obj, reason=""):
@@ -75,5 +96,5 @@ def state(obj):
     if obj.login_blocked:
         return ("Blocked", "amber")
     if obj.must_change_password:
-        return ("First password (redeye@…) — not changed yet", "blue")
+        return ("First password — not changed yet", "blue")
     return ("Active", "green")

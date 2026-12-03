@@ -14,25 +14,28 @@
 <div class="grid" style="margin-bottom:14px">
   <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">group</span></span></div><div class="n">{{ t.people }}</div><div class="l">Employees</div></div>
   <div class="tile t-teal"><div class="top"><span class="chip"><span class="mi">work</span></span></div><div class="n">₹{{ t.earned|inr }}</div><div class="l">Salary for days paid</div></div>
-  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">₹{{ t.incentive|inr }}</div><div class="l">Incentive · {{ t.clients }} client{{ t.clients|pluralize }} × ₹{{ sheet.incentive_rate }}</div></div>
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">₹{{ t.incentive|inr }}</div><div class="l">Incentive · {{ t.clients }} successful client{{ t.clients|pluralize }} × ₹{{ sheet.incentive_rate }}</div></div>
   <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ t.net|inr }}</div><div class="l">Net pay{% if t.deduction %} (after ₹{{ t.deduction|inr }} deductions){% endif %}</div></div>
 </div>
 
-<div class="msg info"><span class="mi">info</span><div><b>Field Marketing incentive:</b> ₹{{ sheet.incentive_rate }} for each client whose <b>payment Accounts approved in {{ sheet.label }}</b>, counted from the Subscription form data with the executive's code. Field visits are not counted; a payment still to check or rejected does not count.{% if editable %} The count updates by itself until the sheet is approved.{% endif %}</div></div>
+<div class="msg info"><span class="mi">info</span><div><b>Field Marketing pay:</b> a <b>successful client</b> = payment approved by Accounts and the cameras went live (Manager onboarded, given to a CCTV Observer) in {{ sheet.label }}, counted from the Subscription form data with the executive's code (field visits are not counted).
+  <b>{{ sheet.fme_target }} or more</b> successful clients: salary ₹{{ sheet.fme_salary|inr }} (for the days paid) + ₹{{ sheet.incentive_rate }} × clients. <b>Fewer than {{ sheet.fme_target }}</b>: ₹{{ sheet.incentive_rate }} × clients only.
+  {% if editable %}Set by the Super Admin{% if is_super %} — <a href="{% url 'erp:pay_rules' %}">change the pay rules</a>{% endif %}; the counts update by themselves until the sheet is approved.{% endif %}
+  {% if editable and not sheet.fme_salary %}<br><b>The Field Marketing salary is not set yet.</b>{% endif %}</div></div>
 
 <form method="post" id="salary-form">{% csrf_token %}
 <div class="tablewrap salary-table"><table>
-  <tr><th>Employee</th><th class="num">Monthly salary (₹)</th><th class="num">Days paid</th><th class="num">Salary for days</th><th class="num">Clients closed</th><th class="num">Incentive</th><th class="num">Allowance (₹)</th><th class="num">Deductions (₹)</th><th class="num">Net pay</th>{% if editable %}<th></th>{% endif %}</tr>
+  <tr><th>Employee</th><th class="num">Monthly salary (₹)</th><th class="num">Days paid</th><th class="num">Salary for days</th><th class="num">Successful clients</th><th class="num">Incentive</th><th class="num">Allowance (₹)</th><th class="num">Deductions (₹)</th><th class="num">Net pay</th>{% if editable %}<th></th>{% endif %}</tr>
   {% for ln in lines %}<tr{% if not ln.monthly_salary and not ln.incentive %} class="missing"{% endif %}>
     <td><b>{{ ln.name }}</b><div class="help">{{ ln.code }} · {{ ln.designation }}</div></td>
     {% if editable %}
-    <td class="num"><input type="number" min="0" step="100" name="l{{ ln.pk }}-salary" value="{{ ln.monthly_salary }}" aria-label="Monthly salary of {{ ln.name }}"></td>
+    <td class="num">{% if ln.is_fme %}{{ ln.monthly_salary|inr }}<div class="help">{% if ln.target_met %}target reached{% else %}paid at {{ sheet.fme_target }} clients{% endif %}</div>{% else %}<input type="number" min="0" step="100" name="l{{ ln.pk }}-salary" value="{{ ln.monthly_salary }}" aria-label="Monthly salary of {{ ln.name }}">{% endif %}</td>
     <td class="num"><input type="number" min="0" max="{{ sheet.days }}" step="0.5" name="l{{ ln.pk }}-days" value="{{ ln.paid_days|floatformat:'-1' }}" aria-label="Days paid for {{ ln.name }}"></td>
     {% else %}
     <td class="num">{{ ln.monthly_salary|inr }}</td><td class="num">{{ ln.paid_days|floatformat:"-1" }} / {{ sheet.days }}</td>
     {% endif %}
     <td class="num">{{ ln.earned|inr }}</td>
-    <td class="num">{% if ln.is_fme %}{% if ln.clients %}<details class="clients-closed"><summary><b>{{ ln.clients_closed }}</b></summary><ul>{% for j in ln.clients %}<li>{{ j.subscription.name }} <span class="help">payment approved {{ j.payment_checked_at|date:"d M" }}</span></li>{% endfor %}</ul></details>{% else %}0{% endif %}{% else %}<span class="help">—</span>{% endif %}</td>
+    <td class="num">{% if ln.is_fme %}{% if ln.clients %}<details class="clients-closed"><summary><b>{{ ln.clients_closed }}</b></summary><ul>{% for j in ln.clients %}<li>{{ j.subscription.name }} <span class="help">live {{ j.live_since|date:"d M" }}</span></li>{% endfor %}</ul></details>{% else %}0{% endif %}<div class="help">{% if ln.target_met %}<span class="up">target {{ sheet.fme_target }} ✓</span>{% else %}of {{ sheet.fme_target }}{% endif %}</div>{% else %}<span class="help">—</span>{% endif %}</td>
     <td class="num">{% if ln.incentive %}<b class="up">+{{ ln.incentive|inr }}</b>{% else %}—{% endif %}</td>
     {% if editable %}
     <td class="num"><input type="number" min="0" name="l{{ ln.pk }}-allowance" value="{{ ln.other_allowance }}" aria-label="Allowance for {{ ln.name }}"></td>
@@ -48,11 +51,10 @@
 
 {% if editable %}
 <div class="card" style="margin-top:14px">
-  <div class="two-col">
-    <div><label for="s-rate">Incentive per client (₹)</label><input id="s-rate" type="number" min="0" name="incentive_rate" value="{{ sheet.incentive_rate }}"></div>
+  <div>
     <div><label for="s-note">Note for Accounts (optional)</label><input id="s-note" type="text" name="note" value="{{ sheet.note }}" maxlength="2000"></div>
   </div>
-  <p class="help">Salary for days paid = monthly salary × days paid ÷ {{ sheet.days }}. Net pay = that + incentive + allowance − deductions. The salary starts from last month's sheet (or the offer letter).</p>
+  <p class="help">Salary for days paid = monthly salary × days paid ÷ {{ sheet.days }} (Field Marketing: only when the target is reached). Net pay = that + incentive + allowance − deductions. The salary starts from last month's sheet (or the offer letter). Vendor manpower is not on this sheet — the vendor pays them.</p>
   <div class="row" style="margin-top:10px">
     <button class="btn ghost" type="submit" name="do" value="save"><span class="mi">save</span>Save &amp; recalculate</button>
     <button class="btn ghost" type="submit" name="do" value="refresh"><span class="mi">person_add</span>Add new employees</button>

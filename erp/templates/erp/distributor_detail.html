@@ -1,0 +1,70 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}{{ d.code }} · {{ d.name }}{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<nav class="crumbs"><a href="{% url 'erp:distributors' %}">Distributors</a><span class="mi">chevron_right</span>{{ d.code }}</nav>
+<h1>{{ d.name }} <span class="kind {% if d.is_active %}tone-green{% else %}tone-slate{% endif %}" style="vertical-align:4px">{% if d.is_active %}Active{% else %}Inactive{% endif %}</span></h1>
+<p class="sub">Code <b>{{ d.code }}</b> · {{ d.territory }}, {{ d.district }} · since {{ d.created_at|date:"d M Y" }}{% if d.application_id %} · <a href="{% url 'erp:distributor_application' d.application_id %}">application #{{ d.application_id }}</a>{% endif %}</p>
+
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">description</span></span></div><div class="n">{{ s.forms }}</div><div class="l">Subscription forms</div></div>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">videocam</span></span></div><div class="n">{{ s.live }}</div><div class="l">Live clients</div></div>
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">event_repeat</span></span></div><div class="n">{{ s.renewals }}</div><div class="l">Renewals approved</div></div>
+  <div class="tile t-amber"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ s.paid|inr }}</div><div class="l">Commission paid</div></div>
+</div>
+{% if not d.account_number %}<div class="msg warning"><span class="mi">account_balance</span><div>No bank account yet — add it below so Accounts can pay the commission.</div></div>{% endif %}
+
+<form class="card" method="post" novalidate>{% csrf_token %}
+  <h2 style="margin-top:0">Details</h2>
+  {% if form.non_field_errors %}<div class="msg error"><span class="mi">error</span><div>{{ form.non_field_errors }}</div></div>{% endif %}
+  <div class="two-col">
+    {% with f=form.name %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.email %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.mobile %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.whatsapp %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.territory %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.district %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.area %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.pin_code %}{% include "erp/_simple_field.html" %}{% endwith %}
+  </div>
+  <h3>Bank account for commission</h3>
+  <div class="two-col">
+    {% with f=form.account_holder %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.bank_name %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.account_number %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.account_number2 %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.ifsc %}{% include "erp/_simple_field.html" %}{% endwith %}
+  </div>
+  {% with f=form.notes %}{% include "erp/_simple_field.html" %}{% endwith %}
+  <label class="row" style="gap:8px;margin-top:10px">{{ form.is_active }} Active — shown in the Subscription form and counted for commission</label>
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save</button>
+</form>
+
+<div class="two-col">
+  <section class="card">
+    <h2 style="margin-top:0">Clients ({{ clients|length }}{% if clients|length == 50 %}+{% endif %})</h2>
+    {% if clients %}<div class="tablewrap" style="border:0"><table>
+      <tr><th>Client</th><th>Status</th><th>Live since</th></tr>
+      {% for c in clients %}<tr>
+        <td>{% if c.erp_job %}<a href="{% url 'erp:client_detail' c.erp_job.pk %}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}<div class="help">#{{ c.pk }} · {{ c.created_at|date:"d M Y" }}</div></td>
+        <td>{% if c.erp_job %}{{ c.erp_job.get_status_display }}{% else %}{{ c.get_status_display }}{% endif %}</td>
+        <td>{{ c.erp_job.live_since|date:"d M Y"|default:"—" }}</td>
+      </tr>{% endfor %}
+    </table></div>{% else %}<p class="help">No client has chosen this code yet.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Commission</h2>
+    {% if lines %}<div class="tablewrap" style="border:0"><table>
+      <tr><th>Month</th><th class="num">New</th><th class="num">Renewals</th><th class="num">Amount</th><th>Status</th></tr>
+      {% for ln in lines %}<tr>
+        <td><a href="{% url 'erp:commission_sheet' ln.sheet.pk %}">{{ ln.sheet.label }}</a></td>
+        <td class="num">{{ ln.new_clients }}</td><td class="num">{{ ln.renewals }}</td><td class="num"><b>₹{{ ln.total|inr }}</b></td>
+        <td>{{ ln.sheet.get_status_display }}</td>
+      </tr>{% endfor %}
+    </table></div>{% else %}<p class="help">No commission sheet has counted this distributor yet.</p>{% endif %}
+  </section>
+</div>
+<a class="btn ghost" href="{% url 'erp:distributors' %}">‹ All distributors</a>
+{% endblock %}

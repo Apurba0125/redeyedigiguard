@@ -1,0 +1,10 @@
+{% autoescape off %}Dear {{ name }},
+{% for line in lines %}
+{{ line }}{% endfor %}
+{% if footer %}
+{{ footer }}{% endif %}
+
+RedEye Digi Guard
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

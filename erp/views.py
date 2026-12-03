@@ -14,6 +14,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -24,12 +25,42 @@ from website.models import Enquiry, Subscription
 from . import access, services
 from .forms import LoginForm, NewPasswordForm, RoleForm, StaffForm, VisitForm
 from .models import FieldVisit, Role, StaffMember
+from website.security import client_ip, csv_writer
 
 PAGE_SIZE = 50
+def first_pw_note(raw, emailed_to=""):
+    """The message after a login is made or reset. The default first password is never shown on screen."""
+    sent = (format_html(" The user ID (mobile number) and password were emailed to {}.", emailed_to) if emailed_to
+            else format_html(" <b>No email on file</b> — tell them yourself."))
+    if services.is_default_password(raw):
+        return format_html("First password: the default password.{} They must choose their own at the first "
+                           "login.", sent)
+    return format_html("One-time first password: <b>{}</b> — it is not shown again.{} They must choose their own "
+                       "at the first login.", raw, sent)
 
 
 def _ip(request):
-    return request.META.get("REMOTE_ADDR") or None
+    return client_ip(request)
+
+
+def _refund_todo(user, caps):
+    if "approve_refunds" not in caps and "pay_refunds" not in caps:
+        return 0
+    from .refunds import todo
+    return todo(user)
+
+
+def _renewal_todo(user, caps):
+    if "approve_payments" not in caps:
+        return 0
+    from .renewals import todo
+    return todo(user)
+
+
+def _distributor_todo(user, caps):
+    from . import distributors as DS
+    return (DS.todo(user) if "manage_distributors" in caps else 0) + (
+        DS.sheet_todo(user) if "pay_salary" in caps else 0)
 
 
 def _day_start(day):
@@ -83,6 +114,8 @@ def _ctx(request, **extra):
          + ([("erp:cover_list", "Leave & duty cover", "swap_horiz")]
             if is_super or "view_clients" in caps or "review_shift_checks" in caps
             or ("observe_cameras" in caps and member) else [])
+         + ([("erp:renewals", "Renewal payments", "event_repeat")]
+            if manage and "approve_payments" not in caps else [])
          + ([("erp:live", "Live stream", "live_tv")] if "run_live" in caps or _live_sender(request.user) else [])),
         ("Field work", ([("erp:visit_new", "New visit", "add_location_alt"), ("erp:my_visits", "My visits", "pin_drop")]
                         if "submit_visit" in caps and member else [])
@@ -91,13 +124,21 @@ def _ctx(request, **extra):
          + ([("erp:vendors", "Vendors", "local_shipping")] if "manage_vendors" in caps else [])
          + (proposals_item if bills and (manage or approver) else [])),
         ("Accounts", (proposals_item if bills and not (manage or approver) else [])
+         + ([("erp:renewals", "Renewal payments", "event_repeat")] if "approve_payments" in caps else [])
+         + ([("erp:refunds", "Refund requests", "currency_rupee")]
+            if "approve_refunds" in caps or "pay_refunds" in caps else [])
          + ([("erp:salary_list", "Salary sheets", "payments")]
-            if "pay_salary" in caps and "manage_salary" not in caps else [])),
+            if "pay_salary" in caps and "manage_salary" not in caps else [])
+         + ([("erp:commission_list", "Distributor commission", "request_quote")]
+            if "pay_salary" in caps and not ("manage_salary" in caps or "manage_distributors" in caps) else [])),
         ("People", ([("erp:staff", "Staff logins", "badge")] if "manage_staff" in caps else [])
          + ([("erp:hr_list", "HR Section", "folder_shared")]
             if "manage_hr_records" in caps or is_super else [])
-         + ([("erp:salary_list", "Salary sheets", "payments")] if "manage_salary" in caps else [])),
+         + ([("erp:salary_list", "Salary sheets", "payments")] if "manage_salary" in caps else [])
+         + ([("erp:distributor_applications", "Distributors", "handshake")] if "manage_distributors" in caps else
+            [("erp:commission_list", "Distributor commission", "request_quote")] if "manage_salary" in caps else [])),
         ("Administration", [("erp:roles", "Roles", "admin_panel_settings"),
+                            ("erp:pay_rules", "Field Marketing pay", "price_change"),
                             ("erp:logins", "Logins & passwords", "manage_accounts"),
                             ("admin:index", "Admin panel", "settings")]
          if is_super else []),
@@ -111,6 +152,9 @@ def _ctx(request, **extra):
            "new_apps": _new_applications() if "manage_hr_records" in caps else 0,
            "prop_todo": _proposal_todo(request.user, caps) if bills else 0,
            "salary_todo": _salary_todo(caps),
+           "refund_todo": _refund_todo(request.user, caps),
+           "renewal_todo": _renewal_todo(request.user, caps),
+           "dist_todo": _distributor_todo(request.user, caps),
            "live_on": ("run_live" in caps or _live_sender(request.user)) and _live_on()}
     ctx.update(extra)
     return ctx
@@ -554,7 +598,7 @@ def _visit_list(request, own):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="field-visits-%s.csv"' % timezone.localdate()
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Date & time", "Executive code", "Executive", "Owner name", "Shop / property type",
                     "Latitude", "Longitude", "Accuracy (m)", "Address", "Remarks", "Map"])
         for v in qs.iterator():
@@ -646,8 +690,10 @@ def staff_new(request):
         member = services.create_staff(full_name=d["full_name"], mobile=d["mobile"], role=d["role"],
                                        email=d.get("email", ""), employee=d.get("employee"),
                                        created_by=request.user)
-        messages.success(request, "Login created: %s. Mobile %s, first password %s (must be changed at first login)."
-                         % (member.code, member.mobile, services.default_password()))
+        from .logins import email_first_login
+        sent = email_first_login(member, member.first_password, request.user)
+        messages.success(request, format_html("Login created: {}. User ID: mobile {}. {}", member.code,
+                                              member.mobile, first_pw_note(member.first_password, sent)))
         return redirect("erp:staff_detail", pk=member.pk)
     return render(request, "erp/staff_form.html", _ctx(request, form=form, creating=True))
 
@@ -687,9 +733,8 @@ def staff_action(request, pk, action):
         if not access.is_super_admin(request.user):
             raise PermissionDenied("Only the Super Admin can reset a password.")
         from .logins import reset_password
-        reset_password(member)
-        messages.success(request, "Password reset to the default (%s). %s must set a new one at next login."
-                         % (services.default_password(), member.full_name))
+        raw, sent = reset_password(member, request.user)
+        messages.success(request, format_html("Password of {} reset. {}", member.full_name, first_pw_note(raw, sent)))
     elif action in ("deactivate", "activate"):
         member.user.is_active = action == "activate"
         member.user.save(update_fields=["is_active"])

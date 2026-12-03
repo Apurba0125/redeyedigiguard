@@ -22,6 +22,7 @@ from website.models import Employee, JobOpening, PoliceStation
 
 from . import access
 from .views import _ctx as _base_ctx
+from website.security import csv_writer
 
 
 def _ctx(request, **extra):
@@ -54,6 +55,7 @@ SECTIONS = [
     ("Police verification", "local_police", [["police_verification_status"], ["police_verification_document"]]),
     ("Education & experience", "school", [["education_document"], ["has_experience"],
                                           ["experience_field", "experience_years"], ["other_skills"]]),
+    ("Payroll", "account_balance_wallet", [["payroll"], ["vendor"]]),
     ("Status", "toggle_on", [["is_active"]]),
 ]
 
@@ -74,6 +76,12 @@ class HrRecordForm(EmployeeForm):
         f["district"].empty_label = "Choose district"
         f["police_station"].empty_label = "Choose police station"
         f["post"].empty_label = "Choose post"
+        f["payroll"].widget = forms.RadioSelect(choices=f["payroll"].choices[-2:] if f["payroll"].choices[0][0] == ""
+                                                else f["payroll"].choices)
+        from .models import Vendor
+        f["vendor"].queryset = Vendor.objects.filter(supplies_manpower=True, is_active=True).order_by("name")
+        f["vendor"].empty_label = "Choose the manpower vendor"
+        f["vendor"].required = False
         for name, first in (("blood_group", "Choose blood group"), ("qualification", "Choose qualification")):
             f[name].choices = [("", first)] + [c for c in f[name].choices if c[0] != ""]
         f["police_station"].queryset = PoliceStation.objects.filter(is_active=True).prefetch_related("districts")
@@ -209,7 +217,7 @@ def _csv(qs):
     resp = HttpResponse(content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="hr-records-%s.csv"' % timezone.localdate().isoformat()
     resp.write("﻿")
-    w = csv.writer(resp)
+    w = csv_writer(resp)
     w.writerow(["Code", "First name", "Last name", "Active", "Post", "Mobile", "WhatsApp", "Email", "Blood group",
                 "Qualification", "Address", "Village / town", "Post office", "District", "Police station", "PIN",
                 "PAN", "Voter card", "Aadhaar (last 4)", "Passport", "Police verification", "PV due",

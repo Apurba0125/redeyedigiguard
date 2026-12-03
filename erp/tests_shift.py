@@ -9,7 +9,7 @@ from django.utils import timezone
 from PIL import Image
 
 from . import shift as SH, workflow
-from .models import Notification, SalarySheet, ShiftCheck
+from .models import ClientJob, Notification, SalarySheet, ShiftCheck
 from .tests import jpeg
 from .tests_workflow import WorkflowBase
 
@@ -111,7 +111,8 @@ class ShiftTimeTests(WorkflowBase):
 class SalaryAdminTests(WorkflowBase):
     def test_prepare_edit_approve_and_pay_in_the_admin(self):
         job = self.submit_form(cams=1)
-        workflow.approve_payment(job.pk, self.acc.user)  # Priya closed 1 client this month
+        workflow.approve_payment(job.pk, self.acc.user)  # Priya closed 1 client this month (paid and live)
+        ClientJob.objects.filter(pk=job.pk).update(status=ClientJob.LIVE, live_since=timezone.localdate())
         boss = self.boss_client()
         today = timezone.localdate()
         r = boss.post(reverse("admin:erp_salarysheet_add"), {"month": today.isoformat(), "incentive_rate": "500",

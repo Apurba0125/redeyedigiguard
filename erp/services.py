@@ -1,5 +1,7 @@
 """Creating staff logins, passwords, login throttling and visit photos."""
 import hashlib
+import hmac
+import secrets
 import io
 
 from django.conf import settings
@@ -18,8 +20,32 @@ LOGIN_FAIL_LIMIT = 5
 LOGIN_LOCK_SECONDS = 15 * 60
 
 
+_FIRST_PW_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+
+
+def new_first_password():
+    """A random one-time first password (e.g. Rd-k7Qm-4xZp-9Twa), shown once to whoever made or reset the login.
+    Every login gets its own; the person must choose their own password at the first login."""
+    part = lambda: "".join(secrets.choice(_FIRST_PW_CHARS) for _ in range(4))  # noqa: E731
+    return "Rd-%s-%s-%s" % (part(), part(), part())
+
+
 def default_password():
-    return settings.ERP_DEFAULT_PASSWORD
+    """The default first password (ERP_DEFAULT_PASSWORD in the server's .env — never written in the code)."""
+    return getattr(settings, "ERP_DEFAULT_PASSWORD", "") or ""
+
+
+def first_password():
+    """The first password of a new or reset login (staff and clients): the default one, emailed to the person with
+    their user ID (mobile number). They must choose their own at the first login. Without a default in .env, a
+    random one-time password."""
+    return default_password() or new_first_password()
+
+
+def is_default_password(raw):
+    """True for the default first password (nobody may keep it as their own)."""
+    old = default_password()
+    return bool(old) and hmac.compare_digest(str(raw or "").encode(), old.encode())
 
 
 def attach_new_user(member):
@@ -29,10 +55,12 @@ def attach_new_user(member):
     user = User(username="staff-" + member.mobile, first_name=member.first_name[:150],
                 last_name=" ".join(member.full_name.split()[1:])[:150], email=member.email,
                 is_staff=False, is_superuser=False, is_active=True)
-    user.set_password(default_password())
+    raw = first_password()
+    user.set_password(raw)
     user.save()
     member.user = user
     member.must_change_password = True
+    member.first_password = raw  # emailed to them by the caller (logins.email_first_login)
     return user
 
 
@@ -90,10 +118,13 @@ def sync_admin_access(member):
 
 
 def reset_password(member):
-    member.user.set_password(default_password())
+    """Back to the first password (returned); the person sets their own at the next login."""
+    raw = first_password()
+    member.user.set_password(raw)
     member.user.save(update_fields=["password"])
     StaffMember.objects.filter(pk=member.pk).update(must_change_password=True)
     member.must_change_password = True
+    return raw
 
 
 def set_new_password(member, raw):
@@ -118,11 +149,9 @@ def login_locked(identifier, ip):
 
 
 def login_failed(identifier, ip):
+    # cache.set (not incr): incr would keep the cache's default 5-minute expiry instead of the lock time
     for key in _keys(identifier, ip):
-        try:
-            cache.incr(key)
-        except ValueError:
-            cache.set(key, 1, LOGIN_LOCK_SECONDS)
+        cache.set(key, cache.get(key, 0) + 1, LOGIN_LOCK_SECONDS)
 
 
 def login_succeeded(identifier, ip):

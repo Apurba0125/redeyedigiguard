@@ -1,0 +1,60 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Renewal #{{ rp.pk }} · {{ s.name }}{% endblock %}
+{% block heading %}Renewal payments{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:renewals' %}">Renewal payments</a><span class="mi">chevron_right</span>#{{ rp.pk }}</nav>
+<h1>{{ s.name }} <span class="kind {% if rp.status == 'approved' %}tone-green{% elif rp.status == 'new' %}tone-amber{% else %}tone-red{% endif %}" style="white-space:normal;vertical-align:4px">{{ rp.get_status_display }}</span></h1>
+<p class="sub">Renewal payment #{{ rp.pk }} · {{ rp.get_source_display }} · received {{ rp.created_at|date:"d M Y, h:i A" }}{% if rp.source == "website" %} · mobile confirmed with an email code{% endif %}</p>
+
+{% if can_check %}
+<div class="card" style="border-color:var(--primary)">
+  <h2 style="margin-top:0">Check the payment: ₹{{ rp.amount|inr }}</h2>
+  <p class="help">Find the UPI payment in the bank statement (amount, date{% if rp.utr %}, UTR {{ rp.utr }}{% endif %}{% if rp.upi_reference %}, reference {{ rp.upi_reference }}{% endif %}) and open the proof. Approving moves the next payment date from <b>{{ job.paid_until|date:"d M Y" }}</b> to <b>{{ new_due|date:"d M Y" }}</b> ({{ job.plan_months }} month{{ job.plan_months|pluralize }}) and emails the client.</p>
+  <div class="two-col">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="approve">
+      <label for="rn-note">Note (optional)</label><input id="rn-note" type="text" name="note" maxlength="300">
+      <button class="btn" type="submit" style="margin-top:12px"><span class="mi">verified</span>Approve — add {{ job.plan_months }} month{{ job.plan_months|pluralize }}</button>
+    </form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject">
+      <label for="rn-why">Reason for rejecting * (the client is emailed it)</label><input id="rn-why" type="text" name="note" maxlength="300" placeholder="e.g. Payment not found in the bank statement">
+      <button class="btn ghost" type="submit" style="margin-top:12px;color:var(--bad)" onclick="return confirm('Reject this renewal payment? The client is emailed the reason.')"><span class="mi">error</span>Reject</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <section class="card">
+    <h2 style="margin-top:0">Payment</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Amount</th><td><b>₹{{ rp.amount|inr }}</b>{% if rp.gst_percent %} <span class="help">(₹{{ rp.amount_before_gst|inr }} + {{ rp.gst_percent }}% GST)</span>{% endif %}</td></tr>
+      <tr><th>For</th><td>{{ rp.plan }} · {{ rp.cameras }} camera{{ rp.cameras|pluralize }} · {{ rp.months }} month{{ rp.months|pluralize }}</td></tr>
+      <tr><th>Paid</th><td>{{ rp.pay_mode }} · {{ rp.paid_on|date:"d M Y" }}{% if rp.utr %}<br>UTR {{ rp.utr }}{% endif %}{% if rp.upi_reference %}<br>UPI QR reference {{ rp.upi_reference }}{% endif %}</td></tr>
+      <tr><th>Proof</th><td>{% if rp.proof %}<a href="{% url 'erp:renewal_proof' rp.pk %}" target="_blank">Open the proof</a> · <a href="{% url 'erp:renewal_proof' rp.pk %}?download=1">Download</a>{% else %}<span class="help">No file (recorded at the office)</span>{% endif %}</td></tr>
+      {% if rp.checked_at %}<tr><th>{% if rp.status == "rejected" %}Rejected{% else %}Approved{% endif %}</th><td>{{ rp.checked_at|date:"d M Y, h:i A" }} by {{ rp.checked_by.get_full_name|default:rp.checked_by.get_username }}{% if rp.note %}<div class="help">{{ rp.note }}</div>{% endif %}</td></tr>{% endif %}
+      {% if rp.due_after %}<tr><th>Next payment date</th><td>{{ rp.due_before|date:"d M Y" }} → <b>{{ rp.due_after|date:"d M Y" }}</b></td></tr>{% endif %}
+    </table></div>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Client (Subscription #{{ s.pk }})</h2>
+    <div class="tablewrap" style="border:0"><table class="kv">
+      <tr><th>Name</th><td>{{ s.name }}</td></tr>
+      <tr><th>Mobile</th><td><a href="tel:{{ s.phone }}">{{ s.phone }}</a></td></tr>
+      <tr><th>Email</th><td>{{ s.email }}</td></tr>
+      <tr><th>Plan</th><td>{{ s.plan }} · {{ s.camera_count }} camera{{ s.camera_count|pluralize }}</td></tr>
+      <tr><th>Live since</th><td>{{ job.live_since|date:"d M Y"|default:"—" }}</td></tr>
+      <tr><th>Next payment due</th><td>{{ job.paid_until|date:"d M Y"|default:"—" }}</td></tr>
+      <tr><th>Came through</th><td>{% if s.distributor %}Distributor {{ s.distributor.code }}{% elif s.referral == "online" %}Applied online{% else %}{{ s.executive_code|default:"—" }}{% endif %}</td></tr>
+      <tr><th>Client job</th><td><a href="{% url 'erp:client_detail' job.pk %}">{{ job.get_status_display }}</a></td></tr>
+    </table></div>
+  </section>
+</div>
+{% if history|length > 1 %}
+<div class="card"><h2 style="margin-top:0">Renewals of this client</h2><div class="tablewrap" style="border:0"><table>
+  <tr><th>#</th><th>Status</th><th class="num">Amount</th><th>Paid</th><th>Next payment date</th></tr>
+  {% for h in history %}<tr><td><a href="{% url 'erp:renewal_detail' h.pk %}">#{{ h.pk }}</a></td><td>{{ h.get_status_display }}</td><td class="num">₹{{ h.amount|inr }}</td><td>{{ h.pay_mode }} · {{ h.paid_on|date:"d M Y" }}</td><td>{% if h.due_after %}{{ h.due_after|date:"d M Y" }}{% else %}—{% endif %}</td></tr>{% endfor %}
+</table></div></div>
+{% endif %}
+<a class="btn ghost" href="{% url 'erp:renewals' %}">‹ All renewal payments</a>
+{% endblock %}

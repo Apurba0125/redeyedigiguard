@@ -1335,3 +1335,110 @@ button.nav-staff{font-family:inherit;cursor:pointer}
   .kit-sum>span:nth-child(2),.kit-total>span:nth-child(2){display:none}
   .final-pay{grid-template-columns:1fr 1fr}.final-pay .fp-total{grid-column:1/-1}
 }
+
+/* kit: counts only (no prices shown); one total, installation and GST included */
+.kit-counts .kit-row,.kit-counts .kit-row.kit-th{grid-template-columns:minmax(0,1fr) 120px}
+.kit-counts .kit-th>span,.kit-counts .kit-sum>span,.kit-counts .kit-total>span{display:block}
+.kit-counts .kit-th>span:nth-child(2){text-align:center}
+.kit-counts .kit-total{grid-template-columns:minmax(0,1fr) auto}
+.kit-counts .kit-total small{display:block;font-weight:400;font-size:.76rem;color:var(--muted)}
+@media(max-width:640px){.kit-counts .kit-row,.kit-counts .kit-row.kit-th{grid-template-columns:minmax(0,1fr) 96px}
+  .kit-counts .kit-total{grid-template-columns:minmax(0,1fr) auto}}
+
+/* ---------- Refund request (footer / rule 8) ---------- */
+.rule .body p+p{margin-top:10px}
+.rule-refund{margin-top:14px}
+.rfsteps{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rfsteps li{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);min-width:0}
+.rfsteps li b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--line2);color:var(--ink);font-size:.72rem}
+.rfsteps li.on{border-color:var(--blue);color:var(--ink);font-weight:600;background:var(--sky)}
+.rfsteps li.on b{background:var(--blue);color:var(--on-blue)}
+.rfsteps li.done b{background:var(--green);color:#fff}
+.rfrow{display:flex;gap:10px;flex-wrap:wrap}
+.rfinfo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rfinfo>div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--field);min-width:0}
+.rfinfo small{display:block;color:var(--muted);font-size:.74rem}
+.rfinfo b{display:block;color:var(--ink);font-size:.9rem;font-weight:600;overflow-wrap:anywhere}
+.rfinfo .rfmax{grid-column:1/-1;background:var(--sky);border-color:var(--skyline)}
+.rfinfo .rfmax b{font-size:1.25rem}
+.field label.rfagree{display:flex;gap:12px;align-items:flex-start}
+.rfagree input{width:18px;height:18px;flex:none;margin-top:2px;padding:0;accent-color:var(--blue)}
+.rfdone{text-align:center;padding:10px 0 6px}
+.rfdone .rfok{width:58px;height:58px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:var(--sky);color:var(--green);font-size:28px}
+.rfdone h4{margin:0 0 8px;font-size:1.2rem;color:var(--ink)}
+.rfdone p{color:var(--muted);margin:0 auto 18px;max-width:460px}
+@media(max-width:640px){.rfsteps{grid-template-columns:repeat(2,minmax(0,1fr))}.rfinfo{grid-template-columns:1fr}}
+.rfbody .full{grid-column:1/-1}
+.rfbody .formmsg.full{margin-top:0}
+
+/* ---------- Subscription form in steps (new client / renewal) ---------- */
+.wiz-pane{display:contents}
+.wiz-pane[hidden]{display:none}
+.wiz-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.8rem;color:var(--muted)}
+.linkbtn{border:0;background:none;padding:4px 0;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.linkbtn:hover{text-decoration:underline}
+.wiz-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;counter-reset:none}
+.wiz-steps li{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:.74rem;color:var(--muted);position:relative}
+.wiz-steps li:not(:last-child):after{content:"";position:absolute;top:15px;left:calc(50% + 20px);right:calc(-50% + 20px);height:2px;background:var(--line2)}
+.wiz-steps li.done:not(:last-child):after{background:var(--green)}
+.wiz-n{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line2);background:var(--card);font-weight:700;color:var(--muted);font-size:.85rem}
+.wiz-steps li.on .wiz-n{border-color:var(--blue);background:var(--blue);color:#fff;box-shadow:0 0 0 4px rgba(21,88,214,.15)}
+.wiz-steps li.on{color:var(--ink);font-weight:600}
+.wiz-steps li.done .wiz-n{border-color:var(--green);background:var(--green);color:#fff}
+.wiz-steps li.done .wiz-n .ic{font-size:15px}
+.wiz-nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line)}
+.wiz-done{display:grid;justify-items:center;text-align:center;gap:8px;padding:26px 10px}
+.wiz-done h3{margin:6px 0 0;font-family:var(--serif);font-size:1.4rem;color:var(--ink)}
+.wiz-done p{margin:0;max-width:560px;color:var(--text)}
+.kind-pick{display:grid;gap:12px}
+.kind-pick .flabel{margin:0}
+.kind-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kind-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;border:1.5px solid var(--line2);border-radius:14px;padding:18px;background:var(--card);cursor:pointer;font:inherit;color:var(--text);transition:border-color .2s,box-shadow .2s,transform .2s}
+.kind-card:hover,.kind-card:focus-visible{border-color:var(--blue);box-shadow:0 8px 22px rgba(21,88,214,.12);transform:translateY(-2px)}
+.kind-card b{font-size:1.1rem;color:var(--ink)}
+.kind-card>span:not(.qc-ico):not(.kind-go){font-size:.86rem;color:var(--muted)}
+.kind-go{margin-top:auto;color:var(--blue);font-weight:600;font-size:.86rem;display:inline-flex;align-items:center;gap:4px}
+.upi-box{display:grid;gap:12px;border:1.5px solid var(--skyline);background:var(--sky);border-radius:14px;padding:16px}
+.upi-box.err{border-color:var(--red)}
+.upi-start{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.upi-start>div{flex:1 1 260px}
+.upi-start p{margin:2px 0 0;font-size:.84rem;color:var(--muted)}
+.upi-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--card);color:var(--blue);font-size:22px;border:1px solid var(--skyline)}
+.upi-grid{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+.upi-qr{display:block;width:220px;height:220px;background:#fff;border-radius:12px;border:1px solid var(--line2);padding:6px;image-rendering:pixelated}
+.upi-info{display:grid;gap:10px;min-width:0}
+.upi-amt small{display:block;font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;font-family:var(--mono)}
+.upi-amt b{font-size:1.7rem;color:var(--ink)}
+.upi-info dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:.84rem}
+.upi-info dt{color:var(--muted)}
+.upi-info dd{margin:0;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.upi-acts{display:flex;gap:8px;flex-wrap:wrap}
+.upi-acts .btn{padding:9px 14px}
+.upi-paid{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--line2);border-radius:10px;padding:12px 14px;background:var(--card);font-weight:600;color:var(--ink);cursor:pointer}
+.upi-paid input{width:20px;height:20px;accent-color:var(--green);flex:0 0 auto}
+.upi-paid.wait{cursor:not-allowed;color:var(--muted)}
+.upi-paid.wait small{font-weight:500}
+.upi-paid.ready{border-color:var(--blue);border-style:solid}
+.upi-paid.on{border-color:var(--green);background:var(--ok-bg);color:var(--ok-ink)}
+.mono{font-family:var(--mono)}
+.rn-subs{display:grid;gap:8px}
+.rn-sub{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line2);border-radius:10px;padding:10px 14px;background:var(--card);font:inherit;cursor:pointer;color:var(--text)}
+.rn-sub b{color:var(--ink)}
+.rn-sub span{font-size:.8rem;color:var(--muted)}
+.rn-sub.on{border-color:var(--blue);background:var(--sky)}
+@media(max-width:640px){
+  .kind-cards{grid-template-columns:1fr}
+  .upi-grid{grid-template-columns:1fr;justify-items:center}
+  .upi-info{width:100%}
+  .wiz-steps .wiz-l{display:none}
+  .wiz-steps li.on .wiz-l{display:block;position:absolute;top:38px;white-space:nowrap}
+  .wiz-steps{margin-bottom:18px}
+}
+
+/* UPI app buttons (phones) */
+.upi-apps{display:grid;gap:6px}
+.upi-apps small{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;font-family:var(--mono)}
+.upi-apps>div{display:flex;flex-wrap:wrap;gap:8px}
+.upi-app{padding:9px 14px;background:var(--card)}
+@media (max-width:640px){.upi-grid{grid-template-columns:1fr;justify-items:center}.upi-info{justify-self:stretch}
+  .upi-apps>div{display:grid;grid-template-columns:1fr 1fr}.upi-app{justify-content:center;text-align:center}}

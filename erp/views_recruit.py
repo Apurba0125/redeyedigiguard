@@ -16,7 +16,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from website.models import JobApplication
 from website.validators import check_upload
 
-from . import recruitment as R
+from . import access, recruitment as R
 from .models import EmailLog, LetterSettings, Recruitment
 from .views_hr import _ctx, hr_only
 
@@ -251,7 +251,7 @@ def recruit_letter(request, pk, which):
 @never_cache
 @hr_only
 def email_view(request, pk):
-    log = get_object_or_404(EmailLog, pk=pk, proposal__isnull=True)  # vendor emails are the Manager's
+    log = get_object_or_404(_hr_emails(request.user), pk=pk)
     if request.GET.get("raw") == "1":
         # the email's own HTML, shown inside a sandboxed frame (no scripts, no same-origin access)
         resp = HttpResponse(log.body_html or "<pre>%s</pre>" % log.body_text)
@@ -260,6 +260,13 @@ def email_view(request, pk):
         return resp
     from .views_jobs import hr_tabs
     return render(request, "erp/email_view.html", _ctx(request, log=log, tabs=hr_tabs("applications")))
+
+
+def _hr_emails(user):
+    """The email log HR may read: recruitment emails only. Other emails can carry a client's password-reset link
+    or personal details (refunds, renewals), so only the Super Admin sees them; vendor emails are the Manager's."""
+    qs = EmailLog.objects.filter(proposal__isnull=True)
+    return qs if access.is_super_admin(user) else qs.filter(recruitment__isnull=False)
 
 
 @never_cache
@@ -278,7 +285,7 @@ def letter_settings(request):
         messages.error(request, "Please correct the highlighted fields below.")
     return render(request, "erp/letter_settings.html", _ctx(
         request, form=form, cfg=cfg, tabs=hr_tabs("letters"), email_ready=R.email_ready(),
-        emails=EmailLog.objects.filter(proposal__isnull=True).select_related("recruitment__application")[:30]))
+        emails=_hr_emails(request.user).select_related("recruitment__application")[:30]))
 
 
 @never_cache

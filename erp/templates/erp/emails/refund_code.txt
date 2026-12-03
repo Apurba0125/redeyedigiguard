@@ -1,0 +1,10 @@
+{% autoescape off %}Dear {{ name }},
+
+Use this code on our website to {{ what|default:'open your refund request' }}: {{ code }}
+
+The code works for {{ minutes }} minutes. If you did not ask for it, ignore this email - nobody can see your details without it.
+
+Customer Care
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

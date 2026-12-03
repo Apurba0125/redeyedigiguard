@@ -1,0 +1,34 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Distributors{% endblock %}
+{% block heading %}Distributors{% endblock %}
+{% block content %}
+{% include "erp/_dist_tabs.html" %}
+<div class="page-head">
+  <div><h1>Distributors</h1>
+    <p class="sub" style="margin:0">Active distributors appear in the website Subscription form ("RedEye executive code" → Distributor). Commission is counted monthly on the Commission tab.</p></div>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  <a class="kind{% if status == 'active' %} on{% endif %}" href="?status=active{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Active</a>
+  <a class="kind{% if status == 'inactive' %} on{% endif %}" href="?status=inactive{% if q %}&amp;q={{ q|urlencode }}{% endif %}">Inactive</a>
+  <a class="kind{% if status == 'all' %} on{% endif %}" href="?status=all{% if q %}&amp;q={{ q|urlencode }}{% endif %}">All</a>
+</div>
+<form class="card filters" method="get"><input type="hidden" name="status" value="{{ status }}">
+  <div><label for="dl-q">Search</label><input id="dl-q" type="search" name="q" value="{{ q }}" placeholder="Code, name, mobile, police station or district"></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?status={{ status }}">Clear</a>{% endif %}</div>
+</form>
+{% if rows %}
+<div class="tablewrap"><table>
+  <tr><th>Distributor</th><th>Territory</th><th class="num">Clients (forms)</th><th class="num">Live</th><th class="num">Renewals</th><th class="num">Commission paid</th><th>Bank</th></tr>
+  {% for r in rows %}<tr>
+    <td><a href="{% url 'erp:distributor_detail' r.d.pk %}"><b>{{ r.d.code }}</b></a>{% if not r.d.is_active %} <span class="kind tone-slate">Inactive</span>{% endif %}<div class="help">{{ r.d.name }} · {{ r.d.mobile }}</div></td>
+    <td>{{ r.d.territory }}<div class="help">{{ r.d.district }}</div></td>
+    <td class="num">{{ r.s.forms }}</td><td class="num">{{ r.s.live }}</td><td class="num">{{ r.s.renewals }}</td>
+    <td class="num">₹{{ r.s.paid|inr }}</td>
+    <td>{% if r.d.account_number %}{{ r.d.account_masked }}{% else %}<span class="kind tone-amber">Not added</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="card empty"><span class="mi">handshake</span>No distributor{% if q %} for “{{ q }}”{% endif %}. Approve an application to add one.</div>
+{% endif %}
+{% endblock %}

@@ -44,6 +44,12 @@ PDF = b"%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n"
 DOCX = b"PK\x03\x04" + b"\x00" * 200
 
 
+def fme_post():
+    """Only Field Marketing Executives' codes are offered in the Subscription form."""
+    return JobOpening.objects.get_or_create(title="Field Marketing Executive",
+                                            defaults={"department": "Sales"})[0]
+
+
 def upload(name, content, ctype="application/octet-stream"):
     return SimpleUploadedFile(name, content, content_type=ctype)
 
@@ -86,7 +92,8 @@ class PageCacheTests(Base):
         self.sector.title = "Banks & ATMs"
         self.sector.save()
         self.assertEqual(self.titles()[0], ["Banks & ATMs"])
-        Employee.objects.create(first_name="Sayan", last_name="Pal", mobile="9876543210", email="s@x.com")
+        Employee.objects.create(first_name="Sayan", last_name="Pal", mobile="9876543210", email="s@x.com",
+                                post=fme_post())
         self.assertEqual(self.titles()[1]["executives"], ["REDG-EMP-SAYAN-101"])
         s = SiteSettings.load()
         s.gst_percent = 12
@@ -108,7 +115,8 @@ class PageCacheTests(Base):
 
 class EmployeeCodeTests(Base):
     def make(self, first, last="Das"):
-        return Employee.objects.create(first_name=first, last_name=last, mobile="9876543210", email="a@b.com")
+        return Employee.objects.create(first_name=first, last_name=last, mobile="9876543210", email="a@b.com",
+                                       post=fme_post())
 
     def test_codes_follow_pattern_and_count_from_101(self):
         a = self.make("Abhirup")
@@ -292,7 +300,8 @@ class SubscriptionApiTests(Base):
     url = "/api/subscription/"
 
     def setUp(self):
-        self.emp = Employee.objects.create(first_name="Abhirup", last_name="Das", mobile="9876543210", email="a@b.com")
+        self.emp = Employee.objects.create(first_name="Abhirup", last_name="Das", mobile="9876543210", email="a@b.com",
+                                       post=fme_post())
         today = timezone.localdate()
         self.data = {
             "name": "Amit Roy", "phone": "9876543210", "email": "amit@example.com", "emergency": "9123456780",
@@ -300,9 +309,9 @@ class SubscriptionApiTests(Base):
             "postOffice": "Noapara", "police": "Baguiati", "fire": "Salt Lake", "property": "Retail Shop",
             "asset": "A", "planKey": "quarterly", "cams": "2", "payType": "UPI",
             "payDate": today.isoformat(), "txn": "TXN12345", "utr": "abc123def456",
-            "assetPayType": "Bank Transfer", "assetPayDate": today.isoformat(), "assetTxn": "ATXN9999",
-            "assetUtr": "zz9988776655",
-            "exec": self.emp.code, "delDate": (today + timedelta(days=15)).isoformat(),
+            "assetPayType": "Cheque", "assetPayDate": today.isoformat(), "chequeNo": "123456",
+            "chequeBank": "State Bank of India",
+            "referral": "fme", "exec": self.emp.code, "delDate": (today + timedelta(days=15)).isoformat(),
             "delTime": catalog.DELIVERY_SLOTS[0],
         }
 
@@ -319,15 +328,19 @@ class SubscriptionApiTests(Base):
         self.assertEqual(resp.status_code, 200, resp.content)
         sub = Subscription.objects.get()
         # suggested kit for 2 cameras: 2 cameras, 1 PoE switch (per 4 cameras), 1 speaker, 2 wire
-        self.assertEqual(sub.asset_before_gst, 2 * 6400 + 1050 + 1500 + 2 * 250)  # 15,850
-        self.assertEqual(sub.asset_amount, 15850 + 2853)  # + 18% GST
-        self.assertEqual(sub.total_amount, 30267 + 18703)
-        self.assertEqual(sub.asset_payment_type, "Bank Transfer")
+        # + Rs 800 installation fee (Site settings), all before GST
+        self.assertEqual(sub.installation_fee, 800)
+        self.assertEqual(sub.asset_before_gst, 2 * 6400 + 1050 + 1500 + 2 * 250 + 800)  # 16,650
+        self.assertEqual(sub.asset_amount, 16650 + 2997)  # + 18% GST
+        self.assertEqual(sub.total_amount, 30267 + 19647)
+        self.assertEqual(sub.asset_payment_type, "Cheque")
         self.assertEqual(sub.asset_payment_date, timezone.localdate())
-        self.assertEqual((sub.asset_transaction_number, sub.asset_utr_number), ("ATXN9999", "ZZ9988776655"))
+        self.assertEqual((sub.asset_cheque_number, sub.asset_cheque_bank), ("123456", "State Bank of India"))
+        self.assertEqual((sub.asset_transaction_number, sub.asset_utr_number), ("", ""))
+        self.assertEqual(sub.referral, "fme")
         self.assertTrue(sub.asset_payment_proof.url.startswith("/private-media/asset-payment-proofs/"))
         self.assertTrue((PRIVATE / sub.asset_payment_proof.name).is_file())
-        self.assertEqual(resp.json()["assetAmount"], 18703)
+        self.assertEqual(resp.json()["assetAmount"], 19647)
 
     def test_type_b_is_no_longer_sold(self):
         self.assertIn("asset", self.post(asset="B").json()["errors"])
@@ -343,8 +356,8 @@ class SubscriptionApiTests(Base):
         # the cameras always follow the camera count (2), whatever is sent
         self.assertEqual(got, {"IP Camera": (2, 6400), "PoE Switch": (2, 1050), "External Speaker": (0, 1500),
                                "Wire": (5, 250)})
-        self.assertEqual(sub.asset_before_gst, 12800 + 2100 + 1250)
-        self.assertEqual(sub.asset_amount, 16150 + 2907)
+        self.assertEqual(sub.asset_before_gst, 12800 + 2100 + 1250 + 800)
+        self.assertEqual(sub.asset_amount, 16950 + 3051)
         self.assertEqual(sub.gst_percent, 18)
         self.assertEqual(sub.kit_text, "2 × IP Camera, 2 × PoE Switch, 5 × Wire")
         self.assertEqual(sub.asset_type, "Type A (IP Camera, PoE Switch, Wire)")
@@ -358,26 +371,27 @@ class SubscriptionApiTests(Base):
 
     def test_gst_comes_from_site_settings(self):
         s = SiteSettings.load()
-        s.gst_percent = 0
+        s.gst_percent, s.installation_fee = 0, 0
         s.save()
         self.post()
         sub = Subscription.objects.get()
-        self.assertEqual((sub.amount, sub.asset_amount, sub.gst_lines), (25650, 15850, []))
+        self.assertEqual((sub.amount, sub.asset_amount, sub.gst_lines, sub.installation_fee), (25650, 15850, [], 0))
 
     def test_asset_payment_is_required(self):
-        resp = self.post(assetPayType="", assetPayDate="", assetTxn="", assetUtr="", assetFile=None)
+        resp = self.post(assetPayType="", assetPayDate="", chequeNo="", chequeBank="", assetFile=None)
         self.assertEqual(set(resp.json()["errors"]), {"assetPayType", "assetPayDate", "assetFile"})
         self.assertFalse(Subscription.objects.exists())
 
-    def test_asset_online_payment_needs_txn_and_utr(self):
-        errors = self.post(assetTxn="1", assetUtr="bad").json()["errors"]
-        self.assertIn("assetTxn", errors)
-        self.assertIn("assetUtr", errors)
+    def test_asset_cheque_needs_number_and_bank(self):
+        errors = self.post(chequeNo="12ab", chequeBank="").json()["errors"]
+        self.assertIn("chequeNo", errors)
+        self.assertIn("chequeBank", errors)
+        self.assertIn("assetPayType", self.post(assetPayType="Bank Transfer").json()["errors"])  # cheque or cash only
 
-    def test_asset_cash_payment_needs_no_utr(self):
-        resp = self.post(assetPayType="Cash", assetTxn="", assetUtr="")
+    def test_asset_cash_payment_needs_no_cheque(self):
+        resp = self.post(assetPayType="Cash", chequeNo="", chequeBank="")
         self.assertEqual(resp.status_code, 200, resp.content)
-        self.assertEqual(Subscription.objects.get().asset_utr_number, "")
+        self.assertEqual(Subscription.objects.get().asset_cheque_number, "")
 
     def test_asset_payment_date_not_in_future(self):
         future = (timezone.localdate() + timedelta(days=1)).isoformat()
@@ -389,7 +403,7 @@ class SubscriptionApiTests(Base):
 
     def test_kit_and_gst_reach_the_website(self):
         data = build_site_data()
-        self.assertEqual(data["gst"], 18)
+        self.assertEqual((data["gst"], data["installFee"]), (18, 800))
         self.assertEqual([(r["item"], r["rate"], r["fixed"]) for r in data["kit"]],
                          [("IP Camera", 6400, True), ("PoE Switch", 1050, False), ("External Speaker", 1500, False),
                           ("Wire", 250, False)])
@@ -417,8 +431,29 @@ class SubscriptionApiTests(Base):
         self.assertEqual(Subscription.objects.get().amount, 64900)
 
     def test_no_executive_option_is_accepted(self):
-        self.assertEqual(self.post(exec=catalog.NO_EXECUTIVE).status_code, 200)
-        self.assertIsNone(Subscription.objects.get().executive)
+        self.assertEqual(self.post(referral="online", exec="").status_code, 200)
+        sub = Subscription.objects.get()
+        self.assertIsNone(sub.executive)
+        self.assertEqual((sub.referral, sub.executive_code), ("online", catalog.NO_EXECUTIVE))
+
+    def test_referral_is_required(self):
+        self.assertIn("referral", self.post(referral="").json()["errors"])
+
+    def test_distributor_referral(self):
+        from .models import Distributor
+        d = Distributor.objects.create(name="Rana Pal", mobile="9830012345", email="r@example.com",
+                                       district="Kolkata", territory="Baguiati", area="VIP Road")
+        self.assertIn("exec", self.post(referral="distributor", exec=self.emp.code).json()["errors"])
+        resp = self.post(referral="distributor", exec=d.code)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        sub = Subscription.objects.get()
+        self.assertEqual((sub.distributor, sub.referral, sub.executive), (d, "distributor", None))
+        d.is_active = False
+        d.save()
+        self.assertIn("exec", self.post(referral="distributor", exec=d.code).json()["errors"])
+
+    def test_fme_code_must_be_a_field_marketing_code_not_a_distributor(self):
+        self.assertIn("exec", self.post(referral="fme", exec="REDG-DST-RANA-101").json()["errors"])
 
     def test_unknown_or_inactive_executive_is_rejected(self):
         self.assertIn("exec", self.post(exec="REDG-EMP-FAKE-999").json()["errors"])
@@ -452,6 +487,142 @@ class SubscriptionApiTests(Base):
 
     def test_same_emergency_number_rejected(self):
         self.assertIn("emergency", self.post(emergency="+91 98765 43210").json()["errors"])
+
+
+class UpiSubscriptionTests(Base):
+    """With a UPI ID set, the subscription is paid with the dynamic QR (amount from the server, 2-minute wait)."""
+
+    def setUp(self):
+        site = SiteSettings.load()
+        site.upi_id, site.upi_payee_name = "redeye@okicici", "RedEye Digi Guard"
+        site.save()
+        self.emp = Employee.objects.create(first_name="Abhirup", last_name="Das", mobile="9876543210",
+                                           email="a@b.com", post=fme_post())
+        today = timezone.localdate()
+        self.data = {
+            "name": "Amit Roy", "phone": "9876543210", "email": "amit@example.com", "emergency": "9123456780",
+            "addr1": "12 Lake Road", "landmark": "Near park", "pincode": "700157", "postOffice": "Noapara",
+            "police": "Baguiati", "fire": "Salt Lake", "property": "Retail Shop", "asset": "A",
+            "planKey": "quarterly", "cams": "2", "assetPayType": "Cash", "assetPayDate": today.isoformat(),
+            "referral": "fme", "exec": self.emp.code, "delDate": (today + timedelta(days=15)).isoformat(),
+            "delTime": catalog.DELIVERY_SLOTS[0],
+        }
+
+    def qr(self, **extra):
+        return self.client.post("/api/upi-qr/", dict({"kind": "new", "planKey": "quarterly", "cams": "2"}, **extra))
+
+    def post(self, **changes):
+        data = dict(self.data, file=upload("proof.png", png_bytes(), "image/png"),
+                    assetFile=upload("r.pdf", PDF, "application/pdf"), **changes)
+        return self.client.post("/api/subscription/", data)
+
+    def age_qr(self, ref, seconds=200):
+        session = self.client.session
+        store = session["upi_qr"]
+        store[ref]["at"] -= seconds
+        session["upi_qr"] = store
+        session.save()
+
+    def test_qr_has_the_server_amount_and_a_upi_link(self):
+        res = self.qr().json()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["amount"], 25650 + 4617)
+        self.assertTrue(res["uri"].startswith("upi://pay?pa=redeye@okicici&pn=RedEye%20Digi%20Guard&am=30267.00"))
+        self.assertIn("tn=" + res["ref"], res["uri"])  # a personal UPI ID: the reference in the note
+        self.assertNotIn("tr=", res["uri"])  # "tr" makes banks hold payments to a personal UPI ID
+        site = SiteSettings.load()
+        site.upi_merchant = True
+        site.save()
+        self.assertIn("&tr=", self.qr().json()["uri"])  # a merchant UPI ID gets the transaction reference
+        self.assertTrue(res["svg"].startswith("<svg") and "<script" not in res["svg"])
+        self.assertEqual(res["wait"], 120)
+        self.assertIn("planKey", self.qr(planKey="nope").json()["errors"])
+
+    def test_paid_only_after_the_wait_and_only_once(self):
+        ref = self.qr().json()["ref"]
+        too_soon = self.post(upiRef=ref, paidUpi="1").json()["errors"]
+        self.assertIn("paidUpi", too_soon)
+        self.assertIn("paidUpi", self.post(upiRef=ref).json()["errors"])  # not ticked
+        self.age_qr(ref)
+        resp = self.post(upiRef=ref, paidUpi="1", utr="412345678901")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        sub = Subscription.objects.get()
+        self.assertEqual((sub.payment_type, sub.payment_date, sub.upi_reference, sub.utr_number),
+                         ("UPI", timezone.localdate(), ref, "412345678901"))
+        self.assertEqual(sub.amount, 30267)
+        # the same QR cannot be used for a second form
+        self.assertIn("paidUpi", self.post(upiRef=ref, paidUpi="1").json()["errors"])
+
+    def test_changed_amount_or_unknown_reference_is_refused(self):
+        ref = self.qr().json()["ref"]
+        self.age_qr(ref)
+        self.assertIn("paidUpi", self.post(upiRef=ref, paidUpi="1", cams="3").json()["errors"])
+        self.assertIn("paidUpi", self.post(upiRef="RDGS261203ABCDEF", paidUpi="1").json()["errors"])
+        other = Client()  # another browser cannot use this browser's QR
+        resp = other.post("/api/subscription/", dict(self.data, upiRef=ref, paidUpi="1",
+                                                      file=upload("p.png", png_bytes(), "image/png"),
+                                                      assetFile=upload("r.pdf", PDF, "application/pdf")))
+        self.assertIn("paidUpi", resp.json()["errors"])
+        self.assertFalse(Subscription.objects.exists())
+
+    def test_utr_is_optional_but_checked(self):
+        ref = self.qr().json()["ref"]
+        self.age_qr(ref)
+        self.assertIn("utr", self.post(upiRef=ref, paidUpi="1", utr="12").json()["errors"])
+
+    def test_no_qr_without_a_upi_id(self):
+        site = SiteSettings.load()
+        site.upi_id = ""
+        site.save()
+        resp = self.qr()
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("not set up", resp.json()["message"])
+
+
+@override_settings(CACHES=TEST_CACHE)
+class ThrottleTests(Base):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_public_forms_are_rate_limited(self):
+        codes = [self.client.post("/api/upi-qr/", {"kind": "new"}).status_code for _ in range(61)]
+        self.assertEqual(codes[-1], 429)
+        self.assertNotIn(429, codes[:60])
+
+    def test_admin_login_locks_after_repeated_wrong_passwords(self):
+        from erp.services import LOGIN_FAIL_LIMIT
+        for _ in range(LOGIN_FAIL_LIMIT):
+            self.client.post("/admin/login/", {"username": "boss", "password": "wrong"})
+        self.assertEqual(self.client.post("/admin/login/", {"username": "boss", "password": "wrong"}).status_code,
+                         429)
+
+
+class SecurityHeaderTests(Base):
+    def test_pages_have_a_content_security_policy(self):
+        resp = self.client.get("/")
+        csp = resp["Content-Security-Policy"]
+        for part in ("object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"):
+            self.assertIn(part, csp)
+        self.assertIn("vendor/react.production.min.js", resp.content.decode())
+        self.assertNotIn("cdnjs.cloudflare.com/ajax/libs/react", resp.content.decode())
+
+    def test_csv_cells_cannot_become_formulas(self):
+        from .security import csv_safe
+        self.assertEqual(csv_safe("=HYPERLINK(\"http://x\")"), "'=HYPERLINK(\"http://x\")")
+        self.assertEqual(csv_safe("+91 98300"), "'+91 98300")
+        self.assertEqual(csv_safe("Amit"), "Amit")
+        self.assertEqual(csv_safe(-5), -5)
+
+    def test_client_ip_behind_nginx_uses_the_visitor_address(self):
+        from django.test import RequestFactory
+
+        from .security import client_ip
+        rf = RequestFactory()
+        r = rf.get("/", REMOTE_ADDR="127.0.0.1", HTTP_X_FORWARDED_FOR="6.6.6.6, 49.37.1.2, 130.176.0.9")
+        self.assertEqual(client_ip(r), "49.37.1.2")  # a forged first entry is ignored
+        self.assertEqual(client_ip(rf.get("/", REMOTE_ADDR="49.37.1.2", HTTP_X_FORWARDED_FOR="1.1.1.1")),
+                         "49.37.1.2")  # no local proxy: the header is not trusted
 
 
 # ---------------------------------------------------------------------------
@@ -596,14 +767,15 @@ class AdminAndPrivateFileTests(Base):
 
     def test_subscription_admin_shows_asset_payment(self):
         self.client.force_login(self.admin)
-        emp = Employee.objects.create(first_name="Abhirup", last_name="Das", mobile="9876543210", email="a@b.com")
+        emp = Employee.objects.create(first_name="Abhirup", last_name="Das", mobile="9876543210", email="a@b.com",
+                                       post=fme_post())
         today = timezone.localdate()
         resp = Client().post("/api/subscription/", {
             "name": "Amit Roy", "phone": "9876543210", "email": "amit@example.com", "emergency": "9123456780",
             "addr1": "12 Lake Road", "landmark": "Park", "pincode": "700157", "postOffice": "PO",
             "police": "PS", "fire": "FS", "property": "Office", "asset": "A", "planKey": "monthly", "cams": "1",
             "payType": "Cash", "payDate": today.isoformat(), "assetPayType": "Cash",
-            "assetPayDate": today.isoformat(), "exec": emp.code,
+            "assetPayDate": today.isoformat(), "referral": "fme", "exec": emp.code,
             "delDate": (today + timedelta(days=15)).isoformat(), "delTime": catalog.DELIVERY_SLOTS[1],
             "file": upload("p.png", png_bytes(), "image/png"), "assetFile": upload("a.pdf", PDF, "application/pdf"),
         })
@@ -612,6 +784,7 @@ class AdminAndPrivateFileTests(Base):
         page = self.client.get(reverse("admin:website_subscription_change", args=[sub.pk])).content.decode()
         self.assertIn("Asset cost payment", page)
         self.assertIn("1 × IP Camera @ ₹6400 = ₹6400", page)
+        self.assertIn("Installation fee ₹800", page)
         self.assertIn("Subscription: ₹4500 + GST 18% ₹810 = ₹5310", page)
         self.assertIn(preview_url(sub.asset_payment_proof), page)
         self.assertIn(preview_url(sub.payment_proof), page)
@@ -1065,7 +1238,8 @@ class HRSectionTests(Base):
             name = getattr(emp, f).name
             self.assertTrue(name.startswith("hr/"), name)
             self.assertTrue((PRIVATE / name).is_file())
-        self.assertIn("REDG-EMP-RAKESH-101", build_site_data()["executives"])
+        # not a Field Marketing post: the code is not offered in the Subscription form
+        self.assertNotIn("REDG-EMP-RAKESH-101", build_site_data()["executives"])
 
     def test_required_fields(self):
         data = hr_form_data()

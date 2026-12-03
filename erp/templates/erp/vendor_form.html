@@ -111,6 +111,14 @@
         <span class="doc-body"><b>{% if can_open_clients %}<a href="{% url 'erp:client_detail' j.pk %}">{{ j.subscription.name }}</a>{% else %}Client job #{{ j.pk }}{% endif %}</b><small>{{ j.created_at|date:"d M Y" }} · {{ j.get_status_display }}</small></span></li>{% endfor %}</ul>
       {% else %}<p class="help">No jobs sent to this vendor yet.</p>{% endif %}
     </section>
+    {% if vendor.supplies_manpower %}
+    <section class="card hr-sec">
+      <h2><span class="chip"><span class="mi">groups</span></span>Manpower supplied ({{ manpower|length }})</h2>
+      {% if manpower %}<ul class="docs">{% for e in manpower %}<li><span class="doc-ic" style="background:#e7f7ee;color:#15803d"><span class="mi">badge</span></span>
+        <span class="doc-body"><b>{% if "manage_hr_records" in caps or is_super %}<a href="{% url 'erp:hr_detail' e.pk %}">{{ e.full_name }}</a>{% else %}{{ e.full_name }}{% endif %}</b><small>{{ e.code }}{% if e.post %} · {{ e.post }}{% endif %}{% if not e.is_active %} · left{% endif %}</small></span></li>{% endfor %}</ul>
+      {% else %}<p class="help">Nobody yet. In the HR Section, open an employee and choose Payroll → “Vendor manpower” and this vendor.</p>{% endif %}
+    </section>
+    {% endif %}
     {% endif %}
   </div>
   <div class="savebar">

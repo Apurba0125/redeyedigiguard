@@ -267,6 +267,8 @@ class SalaryTests(WorkflowBase):
     def _approved_client(self, exec_code, name):
         job = self.submit_form(cams=1, exec_code=exec_code, name=name)
         workflow.approve_payment(job.pk, self.acc.user)
+        # a successful client: cameras live (given to an observer) — set directly here
+        ClientJob.objects.filter(pk=job.pk).update(status=ClientJob.LIVE, live_since=timezone.localdate())
         return job
 
     def test_incentive_is_250_per_approved_client_not_per_visit(self):
@@ -283,7 +285,8 @@ class SalaryTests(WorkflowBase):
         # last month's approval does not count this month
         old = self._approved_client(self.fme.code, "Last Month Client")
         ClientJob.objects.filter(pk=old.pk).update(
-            payment_checked_at=timezone.now() - datetime.timedelta(days=40))
+            payment_checked_at=timezone.now() - datetime.timedelta(days=40),
+            live_since=timezone.localdate() - datetime.timedelta(days=40))
         month = SA.month_start(timezone.localdate())
         sheet, added = SA.prepare(month, self.hr.user)
         line = sheet.lines.get(staff=self.fme)
@@ -301,8 +304,13 @@ class SalaryTests(WorkflowBase):
         post["l%d-deduction" % line.pk] = "200"
         hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), post)
         line.refresh_from_db()
-        expected = round(15000 * (sheet.days - 3) / sheet.days) + 500 - 200
-        self.assertEqual(line.net_pay, expected)
+        # Field Marketing below the target: the incentive only (the salary is the Super Admin's, not HR's)
+        self.assertEqual((line.target_met, line.earned, line.net_pay), (False, 0, 500 - 200))
+        mgr_line = sheet.lines.get(staff=self.mgr)
+        post["l%d-days" % mgr_line.pk] = str(sheet.days - 3)
+        hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), post)
+        mgr_line.refresh_from_db()
+        self.assertEqual(mgr_line.net_pay, round(15000 * (sheet.days - 3) / sheet.days))
         # Accounts sees nothing until HR approves
         acc = self.login(self.acc)
         self.assertEqual(acc.get(reverse("erp:salary_sheet", args=[sheet.pk])).status_code, 404)
@@ -314,9 +322,9 @@ class SalaryTests(WorkflowBase):
         self.assertIn("Pay the salaries", page)
         self.assertIn("Client One", page)  # the clients counted are listed
         # approved sheets are locked
-        hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), dict(post, **{"l%d-salary" % line.pk: "99999"}))
-        line.refresh_from_db()
-        self.assertEqual(line.monthly_salary, 15000)
+        hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), dict(post, **{"l%d-salary" % mgr_line.pk: "99999"}))
+        mgr_line.refresh_from_db()
+        self.assertEqual(mgr_line.monthly_salary, 15000)
         # Accounts pays; HR and the executive are told
         acc.post(reverse("erp:salary_sheet", args=[sheet.pk]),
                  {"do": "paid", "paid_on": timezone.localdate().isoformat(), "paid_mode": "Bank Transfer",

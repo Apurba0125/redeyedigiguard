@@ -45,7 +45,6 @@ CREATE DATABASE IF NOT EXISTS redeye CHARACTER SET utf8mb4 COLLATE utf8mb4_unico
 CREATE USER IF NOT EXISTS 'redeye'@'localhost' IDENTIFIED BY '$PW';
 ALTER USER 'redeye'@'localhost' IDENTIFIED BY '$PW';
 GRANT ALL PRIVILEGES ON redeye.* TO 'redeye'@'localhost';
-GRANT ALL PRIVILEGES ON test_redeye.* TO 'redeye'@'localhost';
 FLUSH PRIVILEGES;
 SQL
 umask 077

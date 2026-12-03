@@ -345,6 +345,9 @@ def _assign(job, actor):
            + (" Next payment due %s." % job.paid_until.strftime("%d %b %Y") if "paid_until" in fields else ""))
     if job.executive_id:
         notify([job.executive.user], "Your client %s is now live." % sub.name, _link(job))
+    if "paid_until" in fields:  # first time live: the client's portal login is emailed to them
+        from .client_portal import welcome
+        welcome(job, actor)
     last = members[-1]
     if loads[last.pk] >= HIRING_ALERT_AT and last_before < HIRING_ALERT_AT:
         notify(users_with("manage_staff"),

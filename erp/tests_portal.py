@@ -1,7 +1,10 @@
 """Duty cover (observer leave / short time), the client portal with the observers' night messages, and the
-Super Admin's login control (reset to First-Pass-2026, block, deactivate; passwords are set only once)."""
+Super Admin's login control (reset to a one-time password, block, deactivate; passwords are set only once)."""
 import datetime
+import re
 from unittest import mock
+
+from django.conf import settings
 
 from django.test import Client
 from django.urls import reverse
@@ -79,12 +82,29 @@ class ClientPortalTests(WorkflowBase):
         c = Client()
         r = c.post(reverse("client_login"), {"mobile": "+91 98765 00000", "password": "wrong"})
         self.assertContains(r, "Mobile number or password is wrong")
+        # live (given to an observer): the login details were emailed to the client
+        from django.core import mail
+        msg = [m for m in mail.outbox if "client portal login" in m.subject][-1]
+        self.assertEqual(msg.to, ["c@example.com"])
+        self.assertIn("User ID: 9876500000", msg.body)
+        self.assertIn("Password: First-Pass-2026", msg.body)
+        self.assertIn(settings.SITE_URL + reverse("client_login"), msg.body)
         r = c.post(reverse("client_login"), {"mobile": "9876500000", "password": "First-Pass-2026"})
         self.assertRedirects(r, reverse("client_home"), fetch_redirect_response=False)
-        self.assertRedirects(c.get(reverse("client_home")), reverse("client_password"))  # first: own password
+        self.assertRedirects(c.get(reverse("client_home")), reverse("client_password"))  # first: their own password
+        self.assertContains(c.post(reverse("client_password"), {"password1": "First-Pass-2026",
+                                                                "password2": "First-Pass-2026"}), "default")
         c.post(reverse("client_password"), {"password1": "Sunrise-Shop-91", "password2": "Sunrise-Shop-91"})
         acc = ClientAccount.objects.get(mobile="9876500000")
+        # a second client going live on the same number does not reset their own password
+        n = len(mail.outbox)
+        job2 = self.quick_job(1)
+        workflow.onboard(job2.pk, self.mgr.user)
+        self.assertFalse([m for m in mail.outbox[n:] if "client portal login" in m.subject])
+        acc.user.refresh_from_db()
+        self.assertTrue(acc.user.check_password("Sunrise-Shop-91"))
         self.assertFalse(acc.must_change_password)
+        self.assertEqual(acc.user.email, "c@example.com")
         # observer messages during the night: at least 3, one per client per hour
         with mock.patch("django.utils.timezone.now", return_value=at(NIGHT, 23, 0)):
             o = self.login(self.obs1)
@@ -123,7 +143,7 @@ class LoginControlTests(WorkflowBase):
         boss = self.boss_client()
         page = boss.get(reverse("erp:logins")).content.decode()
         self.assertIn("Priya Roy", page)
-        self.assertIn("First-Pass-2026", page)
+        self.assertNotIn("First-Pass-2026", page)  # no shared password anywhere
         # staff password: set once, no change page afterwards
         fme = self.login(self.fme)
         r = fme.get(reverse("erp:password"))
@@ -136,16 +156,20 @@ class LoginControlTests(WorkflowBase):
         self.assertContains(r, "blocked by the Super Admin")
         boss.post(reverse("erp:login_action", args=["staff", self.fme.pk, "unblock"]))
         self.login(self.fme)
-        # reset -> default password, must change
-        boss.post(reverse("erp:login_action", args=["staff", self.fme.pk, "reset"]))
+        # reset -> back to the default password (emailed, never on screen), must change
+        r = boss.post(reverse("erp:login_action", args=["staff", self.fme.pk, "reset"]), follow=True)
+        self.assertContains(r, "First password: the default password")
         self.fme.refresh_from_db()
         self.assertTrue(self.fme.must_change_password and self.fme.user.check_password("First-Pass-2026"))
         # deactivate
         boss.post(reverse("erp:login_action", args=["staff", self.fme2.pk, "deactivate"]))
         self.fme2.user.refresh_from_db()
         self.assertFalse(self.fme2.user.is_active)
-        # client logins too, made for every Subscription form mobile
-        self.submit_form(cams=1)
+        # client logins too, made for every Accounts-approved Subscription form mobile
+        job = self.submit_form(cams=1)
+        boss.post(reverse("erp:client_logins_create"))
+        self.assertFalse(ClientAccount.objects.filter(mobile="9876543210").exists())  # payment not checked yet
+        workflow.approve_payment(job.pk, self.acc.user)
         boss.post(reverse("erp:client_logins_create"))
         acc = ClientAccount.objects.get(mobile="9876543210")
         r = boss.post(reverse("erp:client_login_edit", args=[acc.pk]), {"name": "Sen Jewellers", "mobile": "9876543210",
@@ -153,6 +177,9 @@ class LoginControlTests(WorkflowBase):
         self.assertEqual(r.status_code, 302)
         acc.refresh_from_db()
         self.assertEqual((acc.name, acc.user.email), ("Sen Jewellers", "owner@example.com"))
+        from django.core import mail
+        boss.post(reverse("erp:login_action", args=["client", acc.pk, "reset"]))
+        self.assertEqual(mail.outbox[-1].to, ["owner@example.com"])  # the account's email, as the Super Admin set it
         boss.post(reverse("erp:login_action", args=["client", acc.pk, "block"]))
         r = Client().post(reverse("client_login"), {"mobile": "9876543210", "password": "First-Pass-2026"})
         self.assertContains(r, "This login is blocked")

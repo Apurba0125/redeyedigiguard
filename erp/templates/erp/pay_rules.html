@@ -1,0 +1,50 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Field Marketing pay rules{% endblock %}
+{% block heading %}Field Marketing pay rules{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{% url 'erp:salary_list' %}">Salary sheets</a><span class="mi">chevron_right</span>Field Marketing pay rules</nav>
+<h1>Field Marketing pay rules</h1>
+<p class="sub">Only the Super Admin can change these. A <b>successful client</b> is one whose payment Accounts approved and whose cameras went live (the Manager's last permission — the client is then given to an Observer) in that month.</p>
+
+<div class="two-col">
+  <form class="card" method="post" novalidate>{% csrf_token %}
+    <h2 style="margin-top:0">Rules</h2>
+    {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
+    {% with f=form.fme_salary %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.fme_target %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.fme_incentive %}{% include "erp/_simple_field.html" %}{% endwith %}
+    <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save the rules</button>
+    {% if obj.updated_at %}<p class="help" style="margin-top:10px">Last changed {{ obj.updated_at|date:"d M Y, h:i A" }}{% if obj.updated_by %} by {{ obj.updated_by.get_full_name|default:obj.updated_by.get_username }}{% endif %}.</p>{% endif %}
+  </form>
+  <section class="card">
+    <h2 style="margin-top:0">How a month is paid</h2>
+    <ul style="line-height:1.7;padding-left:18px">
+      <li><b>{{ obj.fme_target }} or more</b> successful clients: salary ₹{{ obj.fme_salary|inr }} + ₹{{ obj.fme_incentive }} × successful clients.</li>
+      <li><b>Fewer than {{ obj.fme_target }}</b>: ₹{{ obj.fme_incentive }} × successful clients only — no salary.</li>
+      <li>Example: 18 clients → ₹{{ obj.fme_salary|inr }} + 18 × ₹{{ obj.fme_incentive }}. 9 clients → 9 × ₹{{ obj.fme_incentive }} only.</li>
+    </ul>
+    <p class="help">Saving recalculates the salary sheets that are still drafts. Sheets HR has approved, or Accounts has paid, keep the rules they were made with.</p>
+    {% if not obj.fme_salary %}<div class="msg warning" style="margin-top:10px"><span class="mi">warning</span><div>The Field Marketing salary is ₹0 — set it, or executives who reach the target earn only the incentive.</div></div>{% endif %}
+  </section>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">This month so far — {{ month|date:"F Y" }}</h2>
+  {% if progress %}
+  <div class="tablewrap" style="border:0"><table>
+    <tr><th>Executive</th><th class="num">Successful clients</th><th>Target</th><th class="num">Incentive</th><th class="num">Salary</th><th class="num">Total so far</th></tr>
+    {% for p in progress %}<tr>
+      <td><b>{{ p.m.full_name }}</b><div class="help">{{ p.m.code }}</div></td>
+      <td class="num">{{ p.clients }}</td>
+      <td><div class="bar" style="height:8px;background:#eef2f7;border-radius:99px;overflow:hidden;min-width:120px"><div style="height:100%;width:{{ p.pct }}%;background:{% if p.met %}var(--ok){% else %}var(--primary){% endif %}"></div></div>
+        <div class="help">{% if p.met %}Reached ({{ p.target }}){% else %}{{ p.left }} more to reach {{ p.target }}{% endif %}</div></td>
+      <td class="num">₹{{ p.amount|inr }}</td>
+      <td class="num">{% if p.met %}₹{{ p.salary|inr }}{% else %}<span class="help">₹0</span>{% endif %}</td>
+      <td class="num"><b>₹{{ p.total|inr }}</b></td>
+    </tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="help">No active Field Marketing Executive login.</p>{% endif %}
+</div>
+<a class="btn ghost" href="{% url 'erp:salary_list' %}">‹ Salary sheets</a>
+{% endblock %}

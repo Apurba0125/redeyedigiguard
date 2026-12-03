@@ -3,6 +3,7 @@
 * A new Subscription form starts a client job and tells Accounts.
 * A new / re-activated CCTV Observer picks up clients that were waiting for a free observer.
 * A new job application from the Careers page tells HR.
+* A new distributor application tells HR, the Manager and the Super Admin.
 """
 import logging
 
@@ -10,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 
-from website.models import JobApplication, Subscription
+from website.models import DistributorApplication, JobApplication, Subscription
 
 from .models import KitPart, Role, StaffMember, StockItem
 
@@ -63,6 +64,20 @@ def application_saved(sender, instance, created, raw=False, **kwargs):
 
 
 post_save.connect(application_saved, sender=JobApplication, dispatch_uid="erp-hr-new-application")
+
+
+def distributor_application_saved(sender, instance, created, raw=False, **kwargs):
+    if not created or raw:
+        return
+    try:
+        from .distributors import application_received
+        application_received(instance)
+    except Exception:  # pragma: no cover
+        log.exception("Could not notify about distributor application %s", instance.pk)
+
+
+post_save.connect(distributor_application_saved, sender=DistributorApplication,
+                  dispatch_uid="erp-new-distributor-application")
 
 
 def _retry_waiting():

@@ -24,11 +24,35 @@
       <span class="shift-timer" id="shift-timer" aria-live="polite"></span>
     </div>
     <div class="shift-photos">
-      <label class="shot" for="sh-selfie"><span class="mi">face</span><b>1. Your photo</b><small>Front camera, now</small>
-        <img alt="" hidden><input id="sh-selfie" type="file" name="selfie" accept="image/*" capture="user" required></label>
-      <label class="shot" for="sh-screen"><span class="mi">videocam</span><b>2. The cameras you are watching</b><small>Photo of your screen, now</small>
-        <img alt="" hidden><input id="sh-screen" type="file" name="screen" accept="image/*" capture="environment" required></label>
+      <div class="shot" data-shot="selfie" data-facing="user">
+        <img alt="Your photo" hidden>
+        <span class="mi">face</span><b>1. Your photo</b><small>From the laptop webcam or the phone's front camera, now</small>
+        <div class="shot-btns">
+          <button class="btn sm" type="button" data-cam><span class="mi">photo_camera</span>Use camera</button>
+          <button class="btn ghost sm" type="button" data-pick><span class="mi">upload</span>Upload photo</button>
+        </div>
+        <input id="sh-selfie" type="file" name="selfie" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="user" required aria-label="Your photo">
+      </div>
+      <div class="shot" data-shot="screen" data-facing="environment" tabindex="0">
+        <img alt="The cameras you are watching" hidden>
+        <span class="mi">videocam</span><b>2. The cameras you are watching</b><small>Upload a screenshot or photo of the camera screen — or paste it here (Ctrl+V), or drop the file</small>
+        <div class="shot-btns">
+          <button class="btn sm" type="button" data-pick><span class="mi">upload</span>Upload photo</button>
+          <button class="btn ghost sm" type="button" data-cam><span class="mi">photo_camera</span>Use camera</button>
+        </div>
+        <input id="sh-screen" type="file" name="screen" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" required aria-label="The cameras you are watching">
+      </div>
     </div>
+    <dialog class="cam-dlg" id="cam-dlg" aria-labelledby="cam-title">
+      <div class="cam-top"><b id="cam-title">Take the photo</b>
+        <select id="cam-pick" aria-label="Camera" hidden></select>
+        <button class="iconbtn" type="button" data-close aria-label="Close"><span class="mi">close</span></button></div>
+      <div class="cam-view"><video id="cam-video" autoplay playsinline muted></video><p class="cam-msg" id="cam-msg" hidden></p></div>
+      <div class="cam-bottom">
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+        <button class="btn red big" type="button" id="cam-snap" disabled><span class="mi">photo_camera</span>Take photo</button>
+      </div>
+    </dialog>
     <div class="radio-pills shift-status" role="radiogroup" aria-label="Status">
       <label><input type="radio" name="status" value="ok" checked> All okay</label>
       <label><input type="radio" name="status" value="issue"> Something is wrong</label>
@@ -128,14 +152,104 @@
   });
 })();
 (function () {
-  // photo previews
-  document.querySelectorAll(".shot input[type=file]").forEach(function (inp) {
-    inp.addEventListener("change", function () {
-      var img = inp.parentNode.querySelector("img"), f = inp.files && inp.files[0];
-      if (!f) { img.hidden = true; return; }
-      img.src = URL.createObjectURL(f); img.hidden = false; inp.parentNode.classList.add("has");
+  // the two photos: live camera (laptop webcam / phone camera), upload, paste (Ctrl+V) or drop
+  var taken = {};  // photos from the camera / paste when the browser cannot put them in the file input
+  function show(box, file) {
+    var img = box.querySelector("img");
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    if (!file) { img.hidden = true; box.classList.remove("has"); return; }
+    img.dataset.url = img.src = URL.createObjectURL(file); img.hidden = false; box.classList.add("has");
+    box.querySelector("[data-cam]").lastChild.textContent = "Retake";
+  }
+  function put(box, file) {
+    var inp = box.querySelector("input[type=file]");
+    if (!/^image\//.test(file.type || "")) { alert("Choose a photo (JPG or PNG)."); return; }
+    try { var dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; delete taken[inp.name]; }
+    catch (err) { taken[inp.name] = file; }
+    show(box, file);
+  }
+  document.querySelectorAll(".shot").forEach(function (box) {
+    var inp = box.querySelector("input[type=file]");
+    box.querySelector("[data-pick]").addEventListener("click", function () { inp.click(); });
+    box.querySelector("[data-cam]").addEventListener("click", function () { openCam(box); });
+    inp.addEventListener("change", function () { delete taken[inp.name]; show(box, inp.files && inp.files[0]); });
+    box.addEventListener("dragover", function (e) { e.preventDefault(); box.classList.add("drop"); });
+    box.addEventListener("dragleave", function () { box.classList.remove("drop"); });
+    box.addEventListener("drop", function (e) {
+      e.preventDefault(); box.classList.remove("drop");
+      var f = e.dataTransfer && e.dataTransfer.files[0]; if (f) put(box, f);
     });
   });
+  // Ctrl+V of a screenshot (Win+Shift+S, Print Screen): the camera-screen photo
+  document.addEventListener("paste", function (e) {
+    var box = document.querySelector('.shot[data-shot="screen"]'), items = (e.clipboardData || {}).items || [];
+    if (!box || (e.target.closest && e.target.closest("input[type=text],textarea"))) return;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === "file" && /^image\//.test(items[i].type)) {
+        var b = items[i].getAsFile(); e.preventDefault();
+        put(box, new File([b], "screen.png", {type: b.type, lastModified: Date.now()})); return;
+      }
+    }
+  });
+  // the live camera
+  var dlg = document.getElementById("cam-dlg"), video = document.getElementById("cam-video"),
+      pick = document.getElementById("cam-pick"), snap = document.getElementById("cam-snap"),
+      msg = document.getElementById("cam-msg"), stream = null, forBox = null;
+  function stop() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; video.srcObject = null; }
+  function fail(text) { msg.textContent = text; msg.hidden = false; snap.disabled = true; }
+  function start(deviceId) {
+    stop(); snap.disabled = true; msg.hidden = true;
+    var v = deviceId ? {deviceId: {exact: deviceId}} : {facingMode: forBox.dataset.facing};
+    v.width = {ideal: 1280}; v.height = {ideal: 720};
+    navigator.mediaDevices.getUserMedia({video: v, audio: false}).then(function (s) {
+      stream = s; video.srcObject = s;
+      video.classList.toggle("mirror", forBox.dataset.facing === "user");
+      video.onloadedmetadata = function () { snap.disabled = false; };
+      return navigator.mediaDevices.enumerateDevices();
+    }).then(function (list) {
+      if (!list) return;
+      var cams = list.filter(function (d) { return d.kind === "videoinput"; });
+      var now = stream && stream.getVideoTracks()[0].getSettings().deviceId;
+      pick.innerHTML = "";
+      cams.forEach(function (d, i) {
+        var o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || ("Camera " + (i + 1));
+        if (d.deviceId === now) o.selected = true; pick.appendChild(o);
+      });
+      pick.hidden = cams.length < 2;
+    }).catch(function (err) {
+      var n = err && err.name;
+      fail(n === "NotAllowedError" ? "Camera blocked. Allow the camera for this site (the camera icon in the address bar), or use Upload photo."
+         : n === "NotFoundError" || n === "OverconstrainedError" ? "No camera found. Use Upload photo instead."
+         : n === "NotReadableError" ? "The camera is busy in another app (Zoom, Teams, the CCTV software?). Close it, or use Upload photo."
+         : "The camera could not start. Use Upload photo instead.");
+    });
+  }
+  function openCam(box) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !dlg.showModal) {
+      box.querySelector("input[type=file]").click(); return;  // old browser: the phone's camera / file picker
+    }
+    forBox = box;
+    document.getElementById("cam-title").textContent = box.dataset.shot === "selfie" ? "Your photo — look at the camera" : "Photo of the camera screen";
+    dlg.showModal(); start(null);
+  }
+  if (dlg) {
+    pick.addEventListener("change", function () { start(pick.value); });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+    dlg.addEventListener("close", stop);
+    snap.addEventListener("click", function () {
+      var w = video.videoWidth, h = video.videoHeight; if (!w || !h) return;
+      var c = document.createElement("canvas"); c.width = w; c.height = h;
+      var g = c.getContext("2d");
+      if (video.classList.contains("mirror")) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(video, 0, 0, w, h);
+      snap.disabled = true;
+      c.toBlob(function (b) {
+        if (!b) { fail("Could not take the photo. Try again or use Upload photo."); return; }
+        put(forBox, new File([b], forBox.dataset.shot + ".jpg", {type: "image/jpeg", lastModified: Date.now()}));
+        dlg.close();
+      }, "image/jpeg", 0.9);
+    });
+  }
   // status <-> remarks
   var form = document.getElementById("shift-form");
   if (form) {
@@ -146,8 +260,16 @@
       if (e.target.value === "ok" && !rem.value) rem.value = "All okay";
     });
     form.addEventListener("submit", function (e) {
-      if (!form.selfie.files.length || !form.screen.files.length) { e.preventDefault(); alert("Take both photos first."); return; }
+      var has = function (n) { return form[n].files.length || taken[n]; };
+      if (!has("selfie") || !has("screen")) { e.preventDefault(); alert("Add both photos first."); return; }
       var b = form.querySelector("button[type=submit]"); b.disabled = true; b.textContent = "Sending…";
+      if (!taken.selfie && !taken.screen) return;  // normal form post
+      e.preventDefault();  // a camera photo the file input could not hold: send it with fetch
+      var fd = new FormData(form);
+      Object.keys(taken).forEach(function (n) { fd.set(n, taken[n], taken[n].name); });
+      fetch(form.action || location.href, {method: "POST", body: fd, credentials: "same-origin"})
+        .then(function (r) { location.href = r.url || location.href; })
+        .catch(function () { b.disabled = false; b.textContent = "Send check"; alert("Could not send. Check the internet and try again."); });
     });
   }
   // countdown using the server's clock (the phone's clock may be wrong)

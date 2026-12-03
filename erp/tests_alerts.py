@@ -87,13 +87,18 @@ class AttendanceAlertTests(WorkflowBase):
 
 class ClientResetTests(WorkflowBase):
     def test_forgot_password_email_link(self):
-        self.submit_form(cams=1)  # Sen & Sons, 9876543210, sen@example.com
+        job = self.submit_form(cams=1)  # Sen & Sons, 9876543210, sen@example.com
         c = Client()
+        r = c.post(reverse("client_forgot"), {"mobile": "98765 43210"})
+        self.assertContains(r, "could not send a link")  # payment not checked yet: no link
+        self.assertFalse(mail.outbox)
+        workflow.approve_payment(job.pk, self.acc.user)
+        cache.clear()
         r = c.post(reverse("client_forgot"), {"mobile": "98765 43210"})
         self.assertContains(r, "se•")  # masked email
         msg = mail.outbox[-1]
         self.assertEqual(msg.to, ["sen@example.com"])
-        link = re.search(r"http://testserver(/client/reset/[^\s]+/)", msg.body).group(1)
+        link = re.search(r"https?://[^/\s]+(/client/reset/[^\s]+/)", msg.body).group(1)
         self.assertContains(c.get(link), "Choose a new password")
         r = c.post(link, {"password1": "Morning-Tea-55", "password2": "Morning-Tea-55"})
         self.assertRedirects(r, reverse("client_home"), fetch_redirect_response=False)

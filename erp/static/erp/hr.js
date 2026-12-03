@@ -22,10 +22,11 @@
     show("experience_field", exp);
     show("experience_years", exp);
     show("police_verification_document", picked("police_verification_status") === "submitted");
+    show("vendor", picked("payroll") === "vendor");
   }
   form.addEventListener("change", function (e) {
     var n = e.target && e.target.name;
-    if (n === "has_experience" || n === "police_verification_status") sync();
+    if (n === "has_experience" || n === "police_verification_status" || n === "payroll") sync();
   });
   sync();
 

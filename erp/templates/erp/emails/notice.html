@@ -1,0 +1,8 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}{{ footer|default:"RedEye Digi Guard" }}{% endblock %}
+{% block team %}RedEye Digi Guard{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ name }}</b>,</p>
+{% for line in lines %}<p style="margin:0 0 12px">{{ line }}</p>{% endfor %}
+{% if footer %}<p style="margin:14px 0 0;font-size:13px;color:#64748b">{{ footer }}</p>{% endif %}
+{% endblock %}

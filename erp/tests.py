@@ -1,10 +1,12 @@
 import datetime
 import io
+import re
 import shutil
 import tempfile
 import uuid
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -29,8 +31,8 @@ def jpeg(size=(2400, 1800), color=(30, 90, 160)):
     return SimpleUploadedFile("shop.jpg", buf.getvalue(), content_type="image/jpeg")
 
 
-@override_settings(PRIVATE_MEDIA_ROOT=TMP, CACHES=CACHE, ERP_DEFAULT_PASSWORD="First-Pass-2026",
-                   CLIENT_DEFAULT_PASSWORD="First-Pass-2026", ERP_DAILY_VISIT_TARGET=6,
+# ERP_DEFAULT_PASSWORD: the default first password of new and reset logins (emailed; must be changed)
+@override_settings(PRIVATE_MEDIA_ROOT=TMP, CACHES=CACHE, ERP_DEFAULT_PASSWORD="First-Pass-2026", ERP_DAILY_VISIT_TARGET=6,
                    ERP_ATTENDANCE_GATE=False,  # the check-in gate is tested in tests_attendance.py
                    ERP_AUTO_ALERTS=False,  # the automatic alerts are tested in tests_alerts.py
                    LIVE_API_URL="", LIVE_ANY_TIME=False, LIVE_ENABLED=True,  # no streaming server in tests
@@ -137,16 +139,18 @@ class RoleAndCodeTests(Base):
 class LoginTests(Base):
     def test_first_login_with_default_password_forces_a_new_password(self):
         new = create_staff(full_name="Nina Bose", mobile="9830000011", role=self.role["FME"])
+        first = new.first_password
+        self.assertEqual(first, "First-Pass-2026")
         c = Client()
-        r = c.post(reverse("erp:login"), {"mobile": "98300 00011", "password": "First-Pass-2026"})
+        r = c.post(reverse("erp:login"), {"mobile": "98300 00011", "password": first})
         self.assertRedirects(r, reverse("erp:dashboard"), fetch_redirect_response=False)
         for url in (reverse("erp:dashboard"), reverse("erp:visit_new"), reverse("erp:my_visits")):
             self.assertRedirects(c.get(url), reverse("erp:password"), fetch_redirect_response=False)
         page = c.get(reverse("erp:password"))
         self.assertContains(page, "Set your own password")
-        # cannot keep the default, must match, must pass the validators
-        self.assertContains(c.post(reverse("erp:password"), {"password1": "First-Pass-2026", "password2": "First-Pass-2026"}),
-                            "not the default")
+        # cannot keep the default one, must match, must pass the validators
+        self.assertContains(c.post(reverse("erp:password"), {"password1": first, "password2": first}),
+                            "not the default first password")
         self.assertContains(c.post(reverse("erp:password"), {"password1": "Abc-12345-x", "password2": "Abc-12345-y"}),
                             "do not match")
         self.assertContains(c.post(reverse("erp:password"), {"password1": "12345678", "password2": "12345678"}),
@@ -156,9 +160,16 @@ class LoginTests(Base):
         new.refresh_from_db()
         self.assertFalse(new.must_change_password)
         self.assertEqual(c.get(reverse("erp:dashboard")).status_code, 200)  # still logged in
-        # old default no longer works, new one does
-        self.assertEqual(Client().post(reverse("erp:login"), {"mobile": new.mobile, "password": "First-Pass-2026"}).status_code, 200)
+        # the default password no longer works for them, the new one does
+        self.assertEqual(Client().post(reverse("erp:login"), {"mobile": new.mobile, "password": first}).status_code, 200)
         self.login(new, "Nina-Field-2026")
+
+    @override_settings(ERP_DEFAULT_PASSWORD="")
+    def test_without_a_default_each_login_gets_a_one_time_password(self):
+        a = create_staff(full_name="Neel Bose", mobile="9830000012", role=self.role["FME"])
+        b = create_staff(full_name="Rina Bose", mobile="9830000013", role=self.role["FME"])
+        self.assertRegex(a.first_password, r"^Rd-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$")
+        self.assertNotEqual(a.first_password, b.first_password)
 
     def test_wrong_password_and_lockout(self):
         c = Client()
@@ -235,7 +246,7 @@ class LoginTests(Base):
     def test_new_hr_login_must_change_password_before_admin(self):
         new = create_staff(full_name="Hema Pal", mobile="9830000071", role=self.role["HR"])
         c = Client()
-        c.post(reverse("erp:login"), {"mobile": new.mobile, "password": "First-Pass-2026"})
+        c.post(reverse("erp:login"), {"mobile": new.mobile, "password": new.first_password})
         self.assertRedirects(c.get("/admin/"), reverse("erp:password"), fetch_redirect_response=False)
 
 
@@ -340,7 +351,7 @@ class VisitTests(Base):
 
 
 class StaffManagementTests(Base):
-    def test_hr_creates_fme_with_code_and_default_password(self):
+    def test_hr_creates_fme_with_code_and_emailed_default_password(self):
         c = self.login(self.hr)
         r = c.post(reverse("erp:staff_new"), {"full_name": "Kunal Mitra", "mobile": "+91 98300 00021",
                                               "email": "kunal@example.com", "role": self.role["FME"].pk})
@@ -348,10 +359,19 @@ class StaffManagementTests(Base):
         m = StaffMember.objects.get(mobile="9830000021")
         self.assertRegex(m.code, r"^REDG-FME-KUNAL-\d{3}$")
         self.assertTrue(m.must_change_password)
+        page = c.get(r["Location"]).content.decode()
+        self.assertIn("First password: the default password", page)
+        self.assertIn("emailed to kunal@example.com", page)
+        self.assertNotIn("First-Pass-2026", page)  # never on screen
         self.assertTrue(m.user.check_password("First-Pass-2026"))
+        msg = mail.outbox[-1]
+        self.assertEqual(msg.to, ["kunal@example.com"])
+        self.assertIn("User ID: 9830000021", msg.body)
+        self.assertIn("Password: First-Pass-2026", msg.body)
+        from .models import EmailLog
+        self.assertNotIn("First-Pass-2026", EmailLog.objects.latest("pk").body_text)  # the log never keeps it
         self.assertFalse(m.user.is_staff)
         self.assertEqual(m.created_by, self.hr.user)
-        self.assertContains(c.get(r["Location"]), "First-Pass-2026")
 
     def test_hr_cannot_create_or_touch_powerful_roles(self):
         c = self.login(self.hr)
@@ -373,14 +393,16 @@ class StaffManagementTests(Base):
 
     def test_reset_password_and_deactivate(self):
         c = self.login(self.hr)
-        # only the Super Admin resets passwords (to First-Pass-2026)
+        # only the Super Admin resets passwords (back to the default, emailed)
         self.assertEqual(c.post(reverse("erp:staff_action", args=[self.fme.pk, "reset"])).status_code, 403)
         self.fme.refresh_from_db()
         self.assertFalse(self.fme.must_change_password)
-        self.boss_client().post(reverse("erp:staff_action", args=[self.fme.pk, "reset"]))
+        r = self.boss_client().post(reverse("erp:staff_action", args=[self.fme.pk, "reset"]), follow=True)
+        self.assertContains(r, "First password: the default password")
         self.fme.refresh_from_db()
         self.assertTrue(self.fme.must_change_password)
         self.assertTrue(self.fme.user.check_password("First-Pass-2026"))
+        self.assertFalse(self.fme.user.check_password("Strong-pass-77"))
         c.post(reverse("erp:staff_action", args=[self.fme.pk, "deactivate"]))
         self.fme.user.refresh_from_db()
         self.assertFalse(self.fme.user.is_active)
@@ -438,6 +460,7 @@ class StaffManagementTests(Base):
         self.assertRegex(m.code, r"^REDG-OBS-ARJUN-\d{3}$")
         self.assertTrue(m.must_change_password)
         self.assertTrue(m.user.check_password("First-Pass-2026"))
+        self.assertEqual(mail.outbox[-1].to, ["arjun@example.com"])
         self.assertFalse(m.user.is_staff or m.user.is_superuser)
         self.assertEqual(m.created_by, self.boss)
         # duplicate / bad numbers are refused

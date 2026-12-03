@@ -15,6 +15,7 @@ from . import access, services, workflow
 from .forms import VendorForm
 from .models import ClientJob, InstallationPhoto, Notification, StaffMember, Vendor
 from .views import PAGE_SIZE, _ctx
+from website.security import csv_writer
 
 
 def _open_clients(view):
@@ -90,9 +91,11 @@ def client_detail(request, pk):
         acc = ClientAccount.objects.filter(mobile=mobile).select_related("user").first() if mobile else None
         extra["portal"] = {"mobile": mobile, "acc": acc, "state": L.state(acc) if acc else None,
                            "tonight": job.client_messages.filter(shift_date=shift_date_for())
-                           .select_related("observer").order_by("sent_at"),
-                           "default": CP.default_password()}
+                           .select_related("observer").order_by("sent_at")}
     extra["renewal"] = job.renewal()
+    if access.sees_payments(u):
+        from . import renewals as RN
+        extra["renewal_history"] = RN.recent_for(job, 6)
     extra["can_renew"] = job.status == ClientJob.LIVE and access.sees_payments(u)
     return render(request, "erp/client_detail.html",
                   _ctx(request, job=job, s=job.subscription, act=can_act, pay=access.sees_payments(u),
@@ -160,7 +163,15 @@ def client_action(request, pk, action):
                     due = datetime.date.fromisoformat(request.POST.get("due", "").strip())
                 except ValueError:
                     raise workflow.WorkflowError("Choose the next payment date.")
-            job = workflow.set_renewal(job.pk, u, due=due, extend=extend, note=note)
+            if extend:  # kept as a renewal payment too (it counts for the client's distributor)
+                from . import renewals as RN
+                try:
+                    RN.record_office(job.pk, u, note)
+                except RN.RenewalError as e:
+                    raise workflow.WorkflowError(str(e))
+                job.refresh_from_db()
+            else:
+                job = workflow.set_renewal(job.pk, u, due=due, note=note)
             messages.success(request, "Next payment due %s. The client portal shows the new date."
                              % job.paid_until.strftime("%d %b %Y"))
         else:
@@ -333,9 +344,11 @@ def vendor_edit(request, pk=None):
     if request.method == "POST":
         messages.error(request, "Please correct the highlighted fields below.")
     jobs = vendor.jobs.select_related("subscription").order_by("-created_at")[:10] if vendor else []
+    manpower = (vendor.manpower.select_related("post").order_by("-is_active", "first_name")
+                if vendor and vendor.supplies_manpower else [])
     tax_fields = [(form["pan_number"], form["pan_document"], "pan"), (form["gst_number"], form["gst_document"], "gst")]
     return render(request, "erp/vendor_form.html", _ctx(request, form=form, vendor=vendor, jobs=jobs,
-                                                       tax_fields=tax_fields,
+                                                       tax_fields=tax_fields, manpower=manpower,
                                                        can_open_clients=access.sees_all_clients(request.user)))
 
 
@@ -452,7 +465,7 @@ def executive_clients(request, code):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="clients-%s-%s.csv"' % (code, timezone.localdate())
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         head = ["Received", "Client", "Phone", "Email", "Address", "Landmark", "PIN", "Police station", "Property type",
                 "Asset type", "Plan", "Cameras", "Status"]
         if pay:

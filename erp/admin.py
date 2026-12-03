@@ -12,11 +12,13 @@ from . import services
 from .forms import VendorForm
 from .models import (
     AlertLog, Attendance, AttendanceRule, ClientAccount, ClientJob, ClientMessage, EmailLog, FieldExecutiveSales, FieldVisit, InstallationPhoto, JobEvent, KitPart, LetterSettings,
-    DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment, Recruitment, Role, SalaryLine, SalarySheet,
-    ShiftCheck, StaffMember,
+    CommissionLine, CommissionSheet, DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment,
+    PaySettings, Recruitment, RenewalPayment, Role, SalaryLine, SalarySheet,
+    RefundRequest, ShiftCheck, StaffMember,
     StockItem,
     StockMovement, Vendor, VendorProposal, WorkLocation, normalize_mobile,
 )
+from website.security import csv_writer
 
 
 class SuperAdminOnly(admin.ModelAdmin):
@@ -94,9 +96,9 @@ class StaffMemberAdmin(SuperAdminOnly):
         details = ("Staff member", {"fields": ["full_name", "mobile", "email", "role", "employee"]})
         if obj is None:
             return [details, ("Login", {"fields": [], "description":
-                    "The employee code (REDG-ROLE-NAME-number) is created when you save. The first password is "
-                    "the default one (%s); the person must set their own password at the first login."
-                    % services.default_password()})]
+                    "The employee code (REDG-ROLE-NAME-number) is created when you save. The login gets the default "
+                    "first password, and the user ID (mobile number) and password are emailed to the person; they "
+                    "must choose their own at the first login."})]
         return [details, ("Login", {"fields": ["code", "active", "must_change_password", "created_by", "created_at",
                                                 "portal_link"]})]
 
@@ -113,8 +115,11 @@ class StaffMemberAdmin(SuperAdminOnly):
                 obj.created_by = request.user
                 services.attach_new_user(obj)
                 obj.save()
-                self.message_user(request, "Login created: %s — mobile %s, first password %s (must be changed at "
-                                  "the first login)." % (obj.code, obj.mobile, services.default_password()),
+                from .logins import email_first_login
+                from .views import first_pw_note
+                sent = email_first_login(obj, obj.first_password, request.user)
+                self.message_user(request, format_html("Login created: {} — user ID: mobile {}. {}", obj.code,
+                                                       obj.mobile, first_pw_note(obj.first_password, sent)),
                                   messages.SUCCESS)
 
     @admin.display(boolean=True, description="Active")
@@ -125,13 +130,15 @@ class StaffMemberAdmin(SuperAdminOnly):
     def portal_link(self, obj):
         return format_html('<a href="{}">Open in the staff portal</a>', reverse("erp:staff_detail", args=[obj.pk]))
 
-    @admin.action(description="Reset password to the default (must change at next login)")
+    @admin.action(description="Reset password (back to the default first password, emailed; must change at next "
+                               "login)")
     def reset_password(self, request, queryset):
         from .logins import reset_password
+        from .views import first_pw_note
         for m in queryset.select_related("user"):
-            reset_password(m)
-        self.message_user(request, "%d password(s) reset to %s." % (queryset.count(), services.default_password()),
-                          messages.SUCCESS)
+            raw, sent = reset_password(m, request.user)
+            self.message_user(request, format_html("{} ({}): password reset. {}", m.full_name, m.mobile,
+                                                   first_pw_note(raw, sent)), messages.SUCCESS)
 
     @admin.action(description="Block login (signed out now; account and data stay)")
     def block_login(self, request, queryset):
@@ -841,9 +848,9 @@ class SalaryLineInline(admin.TabularInline):
     model = SalaryLine
     extra = 0
     can_delete = True
-    fields = ["code", "name", "designation", "monthly_salary", "paid_days", "clients_col", "incentive",
+    fields = ["code", "name", "designation", "monthly_salary", "paid_days", "clients_col", "target_met", "incentive",
               "other_allowance", "deduction", "deduction_note", "earned", "net_pay"]
-    readonly_fields = ["code", "name", "designation", "clients_col", "incentive", "earned", "net_pay"]
+    readonly_fields = ["code", "name", "designation", "clients_col", "target_met", "incentive", "earned", "net_pay"]
     verbose_name_plural = "Employees on this sheet (net = salary for days paid + incentive + allowance − deductions)"
 
     def has_add_permission(self, request, obj=None):
@@ -871,7 +878,7 @@ class SalaryLineInline(admin.TabularInline):
 class SalarySheetForm(forms.ModelForm):
     class Meta:
         model = SalarySheet
-        fields = ["month", "incentive_rate", "note", "paid_on", "paid_mode", "paid_reference", "paid_note"]
+        fields = ["month", "note", "paid_on", "paid_mode", "paid_reference", "paid_note"]
         widgets = {"paid_mode": forms.Select(choices=[("", "—")] + [(m, m) for m in VendorProposal.PAY_MODES])}
         help_texts = {"month": "Any day of the month — the sheet is for that whole month.",
                       "paid_on": "Accounts: fill in after the bank transfer to mark the sheet as paid."}
@@ -917,11 +924,14 @@ class SalarySheetAdmin(SuperAdminOnly):
 
     def get_fieldsets(self, request, obj=None):
         if obj is None:
-            return [("Prepare a salary sheet", {"fields": ["month", "incentive_rate", "note"], "description":
-                     "Every active staff login and HR record is added, with last month's salary (or the offer "
-                     "letter's). Field Marketing incentive = clients whose payment Accounts approved in the month "
-                     "× the rate."})]
-        sets = [("Sheet", {"fields": ["month", "status", "incentive_rate", "note", "totals_col", "portal_link"]}),
+            return [("Prepare a salary sheet", {"fields": ["month", "note"], "description":
+                     "Every active staff login and HR record on the company payroll is added (vendor manpower is "
+                     "not), with last month's salary (or the offer letter's). Field Marketing: incentive per "
+                     "successful client, plus the salary only at the target — see Field Marketing pay rules."})]
+        sets = [("Sheet", {"fields": ["month", "status", "incentive_rate", "fme_salary", "fme_target", "note",
+                                      "totals_col", "portal_link"],
+                           "description": "The Field Marketing rules come from 'Field Marketing pay rules' (Super "
+                                          "Admin); a draft follows them, an approved sheet keeps its own."}),
                 ("HR approval", {"fields": ["prepared_by", "approved_by", "approved_at"]})]
         if obj.status == SalarySheet.APPROVED:
             sets.append(("Payment (Accounts) — fill in to mark as paid",
@@ -935,9 +945,9 @@ class SalarySheetAdmin(SuperAdminOnly):
         if obj is None:
             return []
         ro = ["month", "status", "prepared_by", "approved_by", "approved_at", "paid_by", "paid_at", "portal_link",
-              "totals_col"]
+              "totals_col", "incentive_rate", "fme_salary", "fme_target"]
         if obj.status != SalarySheet.DRAFT:
-            ro += ["incentive_rate", "note"]
+            ro += ["note"]
         if obj.status == SalarySheet.PAID:
             ro += ["paid_on", "paid_mode", "paid_reference", "paid_note"]
         return ro
@@ -947,7 +957,7 @@ class SalarySheetAdmin(SuperAdminOnly):
 
         if not change:
             sheet, added = SA.prepare(obj.month, request.user)
-            SalarySheet.objects.filter(pk=sheet.pk).update(incentive_rate=obj.incentive_rate, note=obj.note)
+            SalarySheet.objects.filter(pk=sheet.pk).update(note=obj.note)
             sheet.refresh_from_db()
             obj.pk = sheet.pk
             obj.__dict__.update(sheet.__dict__)
@@ -955,7 +965,7 @@ class SalarySheetAdmin(SuperAdminOnly):
                               % (sheet.label, added), messages.SUCCESS)
             return
         if obj.status == SalarySheet.DRAFT:
-            obj.save(update_fields=["incentive_rate", "note", "updated_at"])
+            obj.save(update_fields=["note", "updated_at"])
         elif obj.status == SalarySheet.APPROVED and obj.paid_on:
             SA.mark_paid(obj.pk, request.user, {"paid_on": obj.paid_on, "paid_mode": obj.paid_mode,
                                                  "paid_reference": obj.paid_reference or "",
@@ -1060,7 +1070,7 @@ def salary_lines_csv(lines, name):
     resp = HttpResponse(content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="%s-%s.csv"' % (name, timezone.localdate())
     resp.write("﻿")
-    w = csv.writer(resp)
+    w = csv_writer(resp)
     w.writerow(["Month", "Sheet status", "Employee code", "Name", "Designation", "Monthly salary", "Days paid",
                 "Salary for days paid", "Clients closed", "Incentive", "Other allowance", "Deductions",
                 "Deduction for", "Net pay"])
@@ -1092,7 +1102,7 @@ class SalaryLineAdmin(SuperAdminOnly):
     search_fields = ["code", "name", "designation"]
     actions = ["export_csv"]
     readonly_fields = ["sheet", "staff", "employee", "code", "name", "designation", "is_fme", "monthly_salary",
-                       "paid_days", "clients_closed", "incentive", "other_allowance", "deduction", "deduction_note",
+                       "paid_days", "clients_closed", "target_met", "incentive", "other_allowance", "deduction", "deduction_note",
                        "earned", "net_pay"]
     fields = readonly_fields
 
@@ -1316,10 +1326,11 @@ class ClientAccountAdmin(SuperAdminOnly):
             n += 1
         self.message_user(request, "%d client login(s) %s." % (n, done), messages.SUCCESS)
 
-    @admin.action(description="Reset password to the default (must change at next login)")
+    @admin.action(description="Reset password to the default (emailed; must change at next login)")
     def reset_password(self, request, queryset):
         from .logins import reset_password
-        self._each(request, queryset, reset_password, "reset")
+        self._each(request, queryset, lambda a: reset_password(a, request.user),
+                   "reset to the default first password (user ID and password emailed to the client)")
 
     @admin.action(description="Block login")
     def block_login(self, request, queryset):
@@ -1440,7 +1451,7 @@ class AttendanceAdmin(SuperAdminOnly):
         resp = HttpResponse(content_type="text/csv; charset=utf-8")
         resp["Content-Disposition"] = 'attachment; filename="attendance.csv"'
         resp.write("﻿")
-        w = csv.writer(resp)
+        w = csv_writer(resp)
         w.writerow(["Date", "Code", "Name", "Role", "Check-in", "Late (min)", "Check-out", "Early (min)", "Hours",
                     "Check-in map", "Check-out map"])
         for r in queryset.select_related("member__role").order_by("work_date", "member__full_name"):
@@ -1620,3 +1631,109 @@ class LiveViewAdmin(SuperAdminOnly):
     @admin.display(description="Watched")
     def watched(self, obj):
         return obj.watched_text
+
+
+@admin.register(RefundRequest)
+class RefundRequestAdmin(SuperAdminOnly):
+    """Refund requests from the website. Approving and paying run in the staff portal (Refund requests), so the
+    notifications and the client's emails go out; here everything is shown, read-only."""
+
+    list_display = ["id", "created_at", "name", "mobile", "status", "asset_paid", "max_refund", "approved_amount",
+                    "paid_on", "paid_reference"]
+    list_filter = ["status"]
+    search_fields = ["name", "mobile", "email", "account_number", "ifsc", "paid_reference", "subscription__id"]
+    date_hierarchy = "created_at"
+    fieldsets = [
+        ("Request", {"fields": ["portal_link", "status", "subscription", "job", "created_at", "ip", "agreed"]}),
+        ("Client", {"fields": ["name", "mobile", "email", "reason", "asset_paid", "max_refund"]}),
+        ("Bank account", {"fields": ["account_holder", "account_number", "ifsc", "bank_name", "branch_name",
+                                     "branch_code"]}),
+        ("Manager's decision", {"fields": ["approved_amount", "decided_by", "decided_at", "decision_note"]}),
+        ("Payment (Accounts)", {"fields": ["paid_on", "paid_mode", "paid_reference", "paid_by", "paid_at"]}),
+    ]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f for fs in self.fieldsets for f in fs[1]["fields"]]
+
+    def has_change_permission(self, request, obj=None):
+        return False  # view only: approve / pay in the staff portal
+
+    @admin.display(description="Staff portal")
+    def portal_link(self, obj):
+        return portal(reverse("erp:refund_detail", args=[obj.pk]), "Open in the staff portal (approve / pay there)")
+
+
+# ---------------------------------------------------------------------------
+# Field Marketing pay rules, renewal payments, distributor commission
+# ---------------------------------------------------------------------------
+
+@admin.register(PaySettings)
+class PaySettingsAdmin(SuperAdminOnly):
+    fields = ["fme_salary", "fme_target", "fme_incentive", "updated_by", "updated_at"]
+    readonly_fields = ["updated_by", "updated_at"]
+
+    def has_add_permission(self, request):
+        return self._ok(request) and not PaySettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        from django.shortcuts import redirect
+        return redirect(reverse("admin:erp_paysettings_change", args=[PaySettings.load().pk]))
+
+    def save_model(self, request, obj, form, change):
+        obj.updated_by = request.user
+        super().save_model(request, obj, form, change)
+        from . import salary as SA
+        for sheet in SalarySheet.objects.filter(status=SalarySheet.DRAFT):
+            SA.recount(sheet)
+
+
+@admin.register(RenewalPayment)
+class RenewalPaymentAdmin(SuperAdminOnly):
+    """Approve / reject in the staff portal (Renewal payments): that moves the next payment date and emails."""
+
+    list_display = ["id", "created_at", "subscription", "amount", "pay_mode", "paid_on", "status", "source",
+                    "checked_by", "due_after"]
+    list_filter = ["status", "source", "pay_mode"]
+    search_fields = ["subscription__name", "subscription__phone", "utr", "upi_reference", "mobile"]
+    date_hierarchy = "created_at"
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class CommissionLineInline(admin.TabularInline):
+    model = CommissionLine
+    extra = 0
+    can_delete = False
+    fields = ["code", "name", "new_clients", "new_amount", "renewals", "renewal_amount", "total"]
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CommissionSheet)
+class CommissionSheetAdmin(SuperAdminOnly):
+    """HR prepares and sends, Accounts approves and pays — in the staff portal (Distributors › Commission)."""
+
+    list_display = ["month", "status", "new_rate", "renewal_rate", "sent_at", "approved_at", "paid_on"]
+    list_filter = ["status"]
+    inlines = [CommissionLineInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
