@@ -1400,6 +1400,13 @@ button.nav-staff{font-family:inherit;cursor:pointer}
 .kind-go{margin-top:auto;color:var(--blue);font-weight:600;font-size:.86rem;display:inline-flex;align-items:center;gap:4px}
 .upi-box{display:grid;gap:12px;border:1.5px solid var(--skyline);background:var(--sky);border-radius:14px;padding:16px}
 .upi-box.err{border-color:var(--red)}
+.gw-box{display:grid;gap:10px;border:1.5px solid var(--skyline);background:var(--sky);border-radius:14px;padding:16px}
+.gw-box.err{border-color:var(--red)}
+.gw-box.paid{grid-template-columns:auto 1fr;align-items:center;gap:6px 14px;background:#ecfdf3;border-color:#9bd8b4}
+.gw-box.paid .upi-ic{color:#0f8a3c;border-color:#9bd8b4}
+.gw-box.paid p{margin:2px 0 0;font-size:.84rem;color:var(--muted);word-break:break-word}
+.gw-box.paid .gw-test{grid-column:1/-1}
+.gw-test{margin:0;color:#7a5400}
 .upi-start{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .upi-start>div{flex:1 1 260px}
 .upi-start p{margin:2px 0 0;font-size:.84rem;color:var(--muted)}

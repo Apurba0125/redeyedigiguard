@@ -10,6 +10,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
+from website.gateway import enabled as gateway_on
+
 from . import client_portal as CP, services
 from .forms import LoginForm
 from .models import CLIENT_MESSAGES_PER_NIGHT, LetterSettings
@@ -131,7 +133,7 @@ def client_home(request):
     site = SiteSettings.load()
     return render(request, "erp/client/home.html", {"acc": acc, "cfg": LetterSettings.load(),
                                                     "per_night": CLIENT_MESSAGES_PER_NIGHT,
-                                                    "company_tel": site.tel_link, "renew_online": site.upi_ready,
+                                                    "company_tel": site.tel_link, "renew_online": site.upi_ready or gateway_on(), "renew_gateway": gateway_on(),
                                                     "live": LV.client_status(acc), **view})
 
 

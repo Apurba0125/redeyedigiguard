@@ -1,0 +1,40 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Renewal schedule{% endblock %}
+{% block heading %}Renewal payments{% endblock %}
+{% block content %}
+{% with rtab="schedule" %}{% include "erp/_renewal_tabs.html" %}{% endwith %}
+<div class="page-head">
+  <div><h1>Renewal schedule</h1>
+    <p class="sub" style="margin:0">Every live client's next payment, soonest first. The client is emailed a reminder {{ remind_days|join:", " }} day(s) before, on the day, and 1, 3 and 7 days late, with the link to pay online. A renewal paid online through HDFC moves the next payment date by itself.</p></div>
+</div>
+<div class="grid" style="margin-bottom:14px">
+  <a class="tile t-red{% if not counts.overdue %} zero{% endif %}" href="?tab=overdue"><div class="top"><span class="chip"><span class="mi">warning</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.overdue }}</div><div class="l">Overdue</div></a>
+  <a class="tile t-amber{% if not counts.soon %} zero{% endif %}" href="?tab=soon"><div class="top"><span class="chip"><span class="mi">schedule</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.soon }}</div><div class="l">Due in 7 days</div></a>
+  <a class="tile t-blue{% if not counts.month %} zero{% endif %}" href="?tab=month"><div class="top"><span class="chip"><span class="mi">calendar_month</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.month }}</div><div class="l">Due in 30 days</div></a>
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ due_total|inr }}</div><div class="l">Expected — overdue + next 7 days</div></div>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }} ({% if k == "overdue" %}{{ counts.overdue }}{% elif k == "soon" %}{{ counts.soon }}{% elif k == "month" %}{{ counts.month }}{% else %}{{ counts.all }}{% endif %})</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="s-q">Search</label><input id="s-q" type="search" name="q" value="{{ q }}" placeholder="Client name, phone or subscription no."></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if rows %}
+<div class="tablewrap"><table>
+  <tr><th>Client</th><th>Plan (payment type)</th><th>Next payment due</th><th class="num">Amount</th><th>Last renewal</th></tr>
+  {% for r in rows %}<tr>
+    <td><a href="{% url 'erp:client_detail' r.job.pk %}"><b>{{ r.sub.name }}</b></a><div class="help">#{{ r.sub.pk }} · <a href="tel:{{ r.sub.phone }}">{{ r.sub.phone }}</a>{% if r.sub.distributor %} · via {{ r.sub.distributor.code }}{% endif %}</div></td>
+    <td>{{ r.sub.plan }}<div class="help">{{ r.sub.camera_count }} camera{{ r.sub.camera_count|pluralize }} · every {{ r.months }} month{{ r.months|pluralize }}</div></td>
+    <td><b>{{ r.due|date:"d M Y" }}</b>
+      <div>{% if r.state == "overdue" %}<span class="kind tone-red">{{ r.late }} day{{ r.late|pluralize }} late</span>{% elif r.state == "today" %}<span class="kind tone-amber">Due today</span>{% elif r.state == "soon" %}<span class="kind tone-amber">In {{ r.days }} day{{ r.days|pluralize }}</span>{% else %}<span class="kind tone-slate">In {{ r.days }} days</span>{% endif %}
+      {% if r.waiting %}<a class="kind tone-blue" href="{% url 'erp:renewal_detail' r.waiting.pk %}">Paid — Accounts to check</a>{% endif %}</div></td>
+    <td class="num"><b>₹{{ r.amount|inr }}</b><div class="help">GST incl.</div></td>
+    <td>{% if r.last %}<a href="{% url 'erp:renewal_detail' r.last.pk %}">#{{ r.last.pk }}</a> · {{ r.last.paid_on|date:"d M Y" }}<div class="help">{{ r.last.pay_mode }}{% if r.last.online %} · confirmed by HDFC{% endif %}</div>{% else %}<span class="help">Live since {{ r.job.live_since|date:"d M Y"|default:"—" }}</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table></div>
+{% else %}
+<div class="card empty"><span class="mi">calendar_month</span>{% if tab == "overdue" %}No client is overdue.{% elif tab == "soon" %}No payment is due in the next 7 days.{% else %}Nothing here{% if q %} for “{{ q }}”{% endif %}.{% endif %}</div>
+{% endif %}
+{% endblock %}

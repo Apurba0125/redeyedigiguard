@@ -13,7 +13,7 @@ from .forms import VendorForm
 from .models import (
     AlertLog, Attendance, AttendanceRule, ClientAccount, ClientJob, ClientMessage, EmailLog, FieldExecutiveSales, FieldVisit, InstallationPhoto, JobEvent, KitPart, LetterSettings,
     CommissionLine, CommissionSheet, DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment,
-    PaySettings, Recruitment, RenewalPayment, Role, SalaryLine, SalarySheet,
+    PaySettings, Recruitment, RenewalPayment, RenewalSchedule, Role, SalaryLine, SalarySheet,
     RefundRequest, ShiftCheck, StaffMember,
     StockItem,
     StockMovement, Vendor, VendorProposal, WorkLocation, normalize_mobile,
@@ -926,9 +926,11 @@ class SalarySheetAdmin(SuperAdminOnly):
         if obj is None:
             return [("Prepare a salary sheet", {"fields": ["month", "note"], "description":
                      "Every active staff login and HR record on the company payroll is added (vendor manpower is "
-                     "not), with last month's salary (or the offer letter's). Field Marketing: incentive per "
-                     "successful client, plus the salary only at the target — see Field Marketing pay rules."})]
-        sets = [("Sheet", {"fields": ["month", "status", "incentive_rate", "fme_salary", "fme_target", "note",
+                     "not), with last month's salary (or the offer letter's). Field Marketing: at the target, the "
+                     "salary + incentive per successful client; below it, the below-target rate per client only — "
+                     "see Field Marketing pay rules."})]
+        sets = [("Sheet", {"fields": ["month", "status", "incentive_rate", "fme_salary", "fme_target", "below_rate",
+                                      "note",
                                       "totals_col", "portal_link"],
                            "description": "The Field Marketing rules come from 'Field Marketing pay rules' (Super "
                                           "Admin); a draft follows them, an approved sheet keeps its own."}),
@@ -945,7 +947,7 @@ class SalarySheetAdmin(SuperAdminOnly):
         if obj is None:
             return []
         ro = ["month", "status", "prepared_by", "approved_by", "approved_at", "paid_by", "paid_at", "portal_link",
-              "totals_col", "incentive_rate", "fme_salary", "fme_target"]
+              "totals_col", "incentive_rate", "fme_salary", "fme_target", "below_rate"]
         if obj.status != SalarySheet.DRAFT:
             ro += ["note"]
         if obj.status == SalarySheet.PAID:
@@ -1669,7 +1671,7 @@ class RefundRequestAdmin(SuperAdminOnly):
 
 @admin.register(PaySettings)
 class PaySettingsAdmin(SuperAdminOnly):
-    fields = ["fme_salary", "fme_target", "fme_incentive", "updated_by", "updated_at"]
+    fields = ["fme_salary", "fme_target", "fme_incentive", "fme_below_rate", "updated_by", "updated_at"]
     readonly_fields = ["updated_by", "updated_at"]
 
     def has_add_permission(self, request):
@@ -1695,10 +1697,14 @@ class RenewalPaymentAdmin(SuperAdminOnly):
     """Approve / reject in the staff portal (Renewal payments): that moves the next payment date and emails."""
 
     list_display = ["id", "created_at", "subscription", "amount", "pay_mode", "paid_on", "status", "source",
-                    "checked_by", "due_after"]
+                    "checked_by", "due_after", "hdfc"]
     list_filter = ["status", "source", "pay_mode"]
     search_fields = ["subscription__name", "subscription__phone", "utr", "upi_reference", "mobile"]
     date_hierarchy = "created_at"
+
+    @admin.display(description="HDFC", boolean=True)
+    def hdfc(self, obj):
+        return obj.online
 
     def get_readonly_fields(self, request, obj=None):
         return [f.name for f in self.model._meta.fields]
@@ -1737,3 +1743,47 @@ class CommissionSheetAdmin(SuperAdminOnly):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(RenewalSchedule)
+class RenewalScheduleAdmin(SuperAdminOnly):
+    """The live clients' next payments, soonest first (the staff portal: Renewal payments › Renewal schedule).
+    Read-only here — the date moves when a renewal is paid (online through HDFC: by itself; else Accounts approves)."""
+
+    list_display = ["client", "plan", "cameras", "paid_until", "days_left", "amount", "last_renewal"]
+    search_fields = ["subscription__name", "subscription__phone"]
+    ordering = ["paid_until", "pk"]
+    list_per_page = 100
+
+    def get_queryset(self, request):
+        return (super().get_queryset(request).filter(status=ClientJob.LIVE, paid_until__isnull=False)
+                .select_related("subscription"))
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="Client", ordering="subscription__name")
+    def client(self, obj):
+        return "#%d %s (%s)" % (obj.subscription_id, obj.subscription.name, obj.subscription.phone)
+
+    @admin.display(description="Plan (payment type)")
+    def plan(self, obj):
+        return "%s · every %d month%s" % (obj.subscription.plan, obj.plan_months, "" if obj.plan_months == 1 else "s")
+
+    @admin.display(description="Cameras")
+    def cameras(self, obj):
+        return obj.subscription.camera_count
+
+    @admin.display(description="Days left")
+    def days_left(self, obj):
+        r = obj.renewal()
+        return ("%d late" % r["late"]) if r["days"] < 0 else ("today" if r["days"] == 0 else r["days"])
+
+    @admin.display(description="Amount (₹, GST incl.)")
+    def amount(self, obj):
+        return obj.subscription.renewal_amount["total"]
+
+    @admin.display(description="Last renewal")
+    def last_renewal(self, obj):
+        rp = obj.renewals.filter(status=RenewalPayment.APPROVED).order_by("-checked_at", "-pk").first()
+        return "#%d · %s · %s" % (rp.pk, rp.paid_on.strftime("%d %b %Y") if rp.paid_on else "—", rp.pay_mode) if rp             else "—"

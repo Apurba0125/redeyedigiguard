@@ -290,10 +290,11 @@ class SalaryTests(WorkflowBase):
         month = SA.month_start(timezone.localdate())
         sheet, added = SA.prepare(month, self.hr.user)
         line = sheet.lines.get(staff=self.fme)
-        self.assertEqual((line.is_fme, line.clients_closed, line.incentive), (True, 2, 500))
-        self.assertEqual(sheet.lines.get(staff=self.fme2).incentive, 250)
+        # below the target (15): Rs. 881 × payment-completed clients, no salary
+        self.assertEqual((line.is_fme, line.clients_closed, line.incentive), (True, 2, 1762))
+        self.assertEqual(sheet.lines.get(staff=self.fme2).incentive, 881)
         self.assertEqual(sheet.lines.get(staff=self.mgr).incentive, 0)  # not Field Marketing
-        self.assertIn("₹500", fme.get(reverse("erp:dashboard")).content.decode())  # their own incentive
+        self.assertIn("₹1,762", fme.get(reverse("erp:dashboard")).content.decode())  # their own pay so far
         # HR sets salaries and days, approves; net = salary for days + incentive + allowance - deductions
         hr = self.login(self.hr)
         post = {"do": "save", "incentive_rate": "250"}
@@ -305,7 +306,7 @@ class SalaryTests(WorkflowBase):
         hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), post)
         line.refresh_from_db()
         # Field Marketing below the target: the incentive only (the salary is the Super Admin's, not HR's)
-        self.assertEqual((line.target_met, line.earned, line.net_pay), (False, 0, 500 - 200))
+        self.assertEqual((line.target_met, line.earned, line.net_pay), (False, 0, 1762 - 200))
         mgr_line = sheet.lines.get(staff=self.mgr)
         post["l%d-days" % mgr_line.pk] = str(sheet.days - 3)
         hr.post(reverse("erp:salary_sheet", args=[sheet.pk]), post)

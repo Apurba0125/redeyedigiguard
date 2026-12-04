@@ -16,8 +16,8 @@ from .models import POLICE_VERIFICATION_CHOICES, YES_NO_CHOICES
 from .validators import check_upload, clean_aadhaar, clean_pan, clean_passport, clean_voter, valid_wb_pin
 from .models import (
     BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
-    FireStation, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule, SiteSettings,
-    Subscription,
+    FireStation, GatewayPayment, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule,
+    SiteSettings, Subscription,
 )
 from .security import csv_writer
 
@@ -114,7 +114,7 @@ class SiteSettingsAdmin(admin.ModelAdmin):
                      "description": "The Type A kit (items and price per unit) is set in the staff portal: "
                                     "Stock › Kit recipes (or Kit parts here)."}),
         ("UPI payments (dynamic QR in the Subscription form)", {
-            "fields": ["upi_id", "upi_payee_name", "upi_merchant"],
+            "fields": ["upi_id", "upi_payee_name", "upi_merchant", "upi_mcc"],
             "description": "The UPI ID (VPA) of the company's bank account, e.g. redeyedigiguard@okicici, and the "
                            "account name exactly as the bank shows it. While the UPI ID is empty the form asks for "
                            "the payment details instead of showing a QR."}),
@@ -779,3 +779,37 @@ class FireStationAdmin(admin.ModelAdmin):
     search_fields = ["name", "district__name"]
     list_select_related = ["district"]
     list_per_page = 100
+
+
+@admin.register(GatewayPayment)
+class GatewayPaymentAdmin(admin.ModelAdmin):
+    """Online payments through HDFC SmartGateway (read-only: every status comes from HDFC's order status API).
+    The staff portal shows the same list (Renewal payments › Online payments)."""
+
+    list_display = ["order_id", "created_at", "kind", "name", "phone", "amount", "status", "gateway_status",
+                    "bank_ref", "subscription", "mode"]
+    list_filter = ["status", "kind", "mode"]
+    search_fields = ["order_id", "name", "phone", "email", "bank_ref", "txn_id"]
+    date_hierarchy = "created_at"
+    actions = ["check_with_hdfc"]
+
+    def has_module_permission(self, request):
+        return request.user.is_active and request.user.is_superuser
+
+    has_view_permission = lambda self, request, obj=None: self.has_module_permission(request)  # noqa: E731
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Check the status with HDFC now", permissions=["view"])
+    def check_with_hdfc(self, request, queryset):
+        from . import gateway
+        for gp in queryset[:50]:
+            gateway.sync(gp)
+        self.message_user(request, "Checked %d payment(s) with HDFC." % min(queryset.count(), 50))

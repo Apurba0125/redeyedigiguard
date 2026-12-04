@@ -63,6 +63,12 @@ class SiteSettings(models.Model):
                   "(current account with a merchant QR). A personal UPI ID (e.g. name@okaxis from Google Pay) must "
                   "stay unticked — otherwise banks hold or decline the payments.",
     )
+    upi_mcc = models.CharField(
+        "Merchant category code (MCC)", max_length=4, blank=True,
+        validators=[RegexValidator(r"^\d{4}$", "The MCC is 4 digits, e.g. 7393.")],
+        help_text="Only for a merchant UPI ID: the 4-digit code the bank gave with it. It is in the bank's QR text "
+                  "after “mc=” (e.g. HDFC SmartHub Vyapar). Empty = not sent.",
+    )
     # No longer used: the asset cost now comes from the Type A kit prices (ERP › Stock › Kit recipes).
     # Kept so nothing stored is lost.
     asset_price_a = models.PositiveIntegerField("Type A asset price (₹, old)", default=0, editable=False)
@@ -775,7 +781,8 @@ class Subscription(Submission):
     payment_date = models.DateField()
     transaction_number = models.CharField(max_length=40, blank=True)
     utr_number = models.CharField("UTR number", max_length=22, blank=True)
-    payment_proof = models.FileField(upload_to=payment_proof_path, storage=private_storage, max_length=200)
+    payment_proof = models.FileField(upload_to=payment_proof_path, storage=private_storage, max_length=200, blank=True,
+                                     help_text="Empty when the subscription was paid online (confirmed by HDFC).")
     # asset (equipment) cost — paid separately from the subscription
     asset_amount = models.PositiveIntegerField("Asset cost (₹)", default=0, help_text="GST included.")
     asset_payment_type = models.CharField(max_length=20, blank=True)
@@ -1005,3 +1012,53 @@ class Distributor(models.Model):
                 self.pk = None
                 continue
         raise IntegrityError("Could not generate a unique distributor code.")
+
+
+class GatewayPayment(models.Model):
+    """One online payment through HDFC SmartGateway (website/gateway.py): the subscription amount of a new client
+    (linked to the Subscription when the form is sent) or a renewal (the renewal is recorded and approved as soon
+    as HDFC confirms it). Its status is always taken from HDFC's order status API, never from the browser."""
+
+    NEW_CLIENT, RENEWAL = "new", "renewal"
+    KINDS = [(NEW_CLIENT, "New subscription"), (RENEWAL, "Renewal")]
+    CREATED, PENDING, PAID, FAILED = "created", "pending", "paid", "failed"
+    STATUSES = [(CREATED, "Started — not paid yet"), (PENDING, "Pending at the bank"), (PAID, "Paid — confirmed by HDFC"),
+                (FAILED, "Failed / cancelled")]
+
+    order_id = models.CharField("Order ID", max_length=24, unique=True)
+    kind = models.CharField(max_length=8, choices=KINDS)
+    mode = models.CharField(max_length=10, help_text="uat / live / simulator")
+    amount = models.PositiveIntegerField("Amount (₹)", help_text="Worked out by the website; GST included.")
+    status = models.CharField(max_length=8, choices=STATUSES, default=CREATED, db_index=True)
+    gateway_status = models.CharField("HDFC status", max_length=40, blank=True)
+    gateway_order = models.CharField("HDFC order no.", max_length=60, blank=True)
+    txn_id = models.CharField("Transaction ID", max_length=80, blank=True)
+    bank_ref = models.CharField("Bank reference (RRN)", max_length=40, blank=True)
+    method = models.CharField("Paid with", max_length=40, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+    name = models.CharField(max_length=80, blank=True)
+    phone = models.CharField(max_length=16, blank=True)
+    email = models.EmailField(blank=True)
+    # new client: the plan and cameras the amount was worked out for; renewal: the verified mobile and the due dates
+    details = models.JSONField(default=dict, blank=True)
+    subscription = models.ForeignKey(Subscription, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="gateway_payments",
+                                     help_text="New client: the form paid with it. Renewal: the subscription renewed.")
+    sim_status = models.CharField(max_length=40, blank=True, editable=False)  # the simulator's answer (tests only)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    checked_at = models.DateTimeField("Last checked with HDFC", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Online payment (HDFC)"
+        verbose_name_plural = "Online payments (HDFC)"
+
+    def __str__(self):
+        return "%s — Rs. %s (%s)" % (self.order_id, self.amount, self.get_status_display())
+
+    @property
+    def used(self):
+        """A new client's payment already went with a Subscription form."""
+        return self.kind == self.NEW_CLIENT and self.subscription_id is not None

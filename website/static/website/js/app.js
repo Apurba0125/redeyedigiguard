@@ -613,9 +613,9 @@ const SVC_SLIDES = [{
 const FILM_POSTER = SITE.img.filmPoster;
 // true = the brand film pops up when the home page opens (the enquiry form's automatic pop-up is off).
 const FILM_POPUP = true;
-/* ...but not for search engines (Google saw only the dark film window instead of the page) and not on phones
-   (a window that covers the page at once is penalised by Google on mobile). There the film plays when tapped. */
-const QUIET_VISIT = !!navigator.webdriver || /bot|crawl|spider|slurp|Google-InspectionTool|Lighthouse|HeadlessChrome/i.test(navigator.userAgent) || !!(window.matchMedia && matchMedia("(max-width: 760px)").matches);
+/* ...on computers and phones, every time the home page opens — but not for search engines (Google saw only the
+   dark film window instead of the page). */
+const QUIET_VISIT = !!navigator.webdriver || /bot|crawl|spider|slurp|Google-InspectionTool|Lighthouse|HeadlessChrome/i.test(navigator.userAgent);
 const PROMO = SITE.films.map(v => ({
   tag: v.tag,
   icon: "camera",
@@ -6724,7 +6724,13 @@ function Footer() {
     className: "fprivacy"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "chevR"
-  }), "Privacy Policy")), /*#__PURE__*/React.createElement("p", {
+  }), "Privacy Policy"), POLICY_LINKS.map(([href, label]) => /*#__PURE__*/React.createElement("a", {
+    key: href,
+    href: href,
+    className: "fprivacy"
+  }, /*#__PURE__*/React.createElement(Icon, {
+    n: "chevR"
+  }), label))), /*#__PURE__*/React.createElement("p", {
     className: "faddr"
   }, /*#__PURE__*/React.createElement(Icon, {
     n: "map"
@@ -6777,7 +6783,7 @@ const REFERRALS = [["fme", "Field Marketing Executive", "user"], ["distributor",
 const SUB_STEPS = [["details", "Your details", "user"], ["pay", "Subscription payment", "card"], ["asset", "Asset cost payment", "camera"], ["delivery", "Delivery", "send"], ["referral", "Executive code", "star"]];
 const STEP_FIELDS = {
   details: ["name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "district", "pincode", "postOffice", "police", "fire", "property", "asset"],
-  pay: ["planKey", "cams", "payType", "payDate", "txn", "utr", "file", "paidUpi", "upiRef"],
+  pay: ["planKey", "cams", "payType", "payDate", "txn", "utr", "file", "paidUpi", "upiRef", "payOrder"],
   asset: ["kit", "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "assetFile"],
   delivery: ["delDate", "delTime"],
   referral: ["referral", "exec"]
@@ -6944,6 +6950,177 @@ function UpiBox({
     className: "errmsg"
   }, error));
 }
+/* Online payment through HDFC Bank SmartGateway (SITE.gateway). The server works out the amount and opens an HDFC
+   payment page; the client pays there (UPI apps, card, net banking) and comes back to /subscribe/?paid=<order>.
+   What was typed in the form waits in this tab's sessionStorage meanwhile. The payment counts only when the server
+   has confirmed it with HDFC itself (SITE.api.payStatus). */
+const GW_ON = !!SITE.gateway;
+const POLICY_LINKS = [["/terms-and-conditions/", "Terms & Conditions"], ["/refund-policy/", "Refund & Cancellation"], ["/delivery-policy/", "Delivery & Installation"]];
+const PayTerms = () => React.createElement("p", {
+  className: "fhint gw-terms"
+}, "By paying you agree to our ", React.createElement("a", {
+  href: "/terms-and-conditions/",
+  target: "_blank",
+  rel: "noopener"
+}, "Terms & Conditions"), ", ", React.createElement("a", {
+  href: "/refund-policy/",
+  target: "_blank",
+  rel: "noopener"
+}, "Refund & Cancellation"), " and ", React.createElement("a", {
+  href: "/delivery-policy/",
+  target: "_blank",
+  rel: "noopener"
+}, "Delivery & Installation"), " policies.");
+const GW_TEST = SITE.gateway === "simulator";
+const PAY_BACK = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    const o = (q.get("paid") || "").replace(/[^A-Z0-9]/g, "");
+    return o ? {
+      order: o,
+      kind: q.get("k") === "renewal" ? "renewal" : "new"
+    } : null;
+  } catch (e) {
+    return null;
+  }
+})();
+const DRAFT_HOURS = 3;
+const saveDraft = (key, data) => {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({
+      at: Date.now(),
+      data
+    }));
+  } catch (e) {}
+};
+const loadDraft = key => {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(key) || "null");
+    return d && Date.now() - d.at < DRAFT_HOURS * 3600 * 1000 ? d.data : null;
+  } catch (e) {
+    return null;
+  }
+};
+const dropDraft = key => {
+  try {
+    sessionStorage.removeItem(key);
+  } catch (e) {}
+};
+
+/* the payment's status, asked again every 3 s while the bank has not settled it (about 2 minutes) */
+function usePayStatus(order) {
+  const [st, setSt] = useState(null);
+  const [checking, setChecking] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!order) {
+      setSt(null);
+      return undefined;
+    }
+    let stop = false,
+      tries = 0,
+      timer = null;
+    const ask = () => {
+      setChecking(true);
+      fetch(SITE.api.payStatus + "?order=" + encodeURIComponent(order), {
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json"
+        }
+      }).then(r => r.json()).then(j => {
+        if (stop) return;
+        if (!j.ok) {
+          setSt({
+            status: "failed",
+            message: j.message || "This payment could not be found."
+          });
+          setChecking(false);
+          return;
+        }
+        setSt(j);
+        const settled = j.status === "paid" || j.status === "failed";
+        if (!settled && ++tries < 40) timer = setTimeout(ask, 3000);else setChecking(false);
+      }).catch(() => {
+        if (stop) return;
+        if (++tries < 40) timer = setTimeout(ask, 3000);else setChecking(false);
+      });
+    };
+    ask();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [order, round]);
+  return [st, checking, () => setRound(r => r + 1)];
+}
+function GatewayBox({
+  params,
+  amount,
+  ready,
+  missing,
+  status,
+  checking,
+  onRecheck,
+  onGo,
+  error
+}) {
+  const h = React.createElement;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const go = () => {
+    setBusy(true);
+    setMsg("");
+    postForm(SITE.api.payStart, params).then(res => {
+      onGo(res.order);
+      location.assign(res.url);
+    }).catch(err => {
+      setBusy(false);
+      setMsg(Object.values(err.errors || {}).filter(Boolean)[0] || err.message);
+    });
+  };
+  const paid = status && status.status === "paid";
+  const waiting = status && !paid && status.status !== "failed";
+  const test = GW_TEST && h("p", {
+    className: "fhint gw-test"
+  }, "Test mode on this computer — no real money moves.");
+  if (paid) {
+    return h("div", {
+      className: "gw-box full paid",
+      role: "status"
+    }, h("span", {
+      className: "upi-ic"
+    }, h(Icon, {
+      n: "check"
+    })), h("div", null, h("b", null, "Paid ₹", inr(status.amount), " online — confirmed by HDFC Bank"), h("p", null, status.paidAt, status.method ? " \xB7 " + status.method : "", status.ref ? " \xB7 Ref " + status.ref : "", " \xB7 Order ", status.order)), test);
+  }
+  return h("div", {
+    className: "gw-box full" + (error ? " err" : "")
+  }, h("div", {
+    className: "upi-start"
+  }, h("span", {
+    className: "upi-ic"
+  }, h(Icon, {
+    n: waiting ? "clock" : "card"
+  })), h("div", null, h("b", null, waiting ? "Checking your payment with the bank…" : "Pay securely online — HDFC Bank"), h("p", null, waiting ? "This takes a few seconds. If the bank is still processing it, check again in a minute — you will not be charged twice." : missing || "Google Pay, PhonePe, Paytm, BHIM or any UPI app, a debit / credit card or net banking. You go to HDFC Bank's secure payment page and come back here.")), waiting ? h("button", {
+    type: "button",
+    className: "btn ghost",
+    disabled: checking,
+    onClick: onRecheck
+  }, checking ? "Checking…" : "Check again") : h("button", {
+    type: "button",
+    className: "btn",
+    disabled: !ready || busy,
+    onClick: go
+  }, busy ? "Opening the bank page…" : "Pay ₹" + inr(amount) + " online")), status && status.status === "failed" && h("span", {
+    className: "errmsg",
+    role: "alert"
+  }, "Payment not completed", status.message ? ": " + status.message : ".", " You can try again — nothing was charged for this attempt."), msg && h("span", {
+    className: "errmsg",
+    role: "alert"
+  }, msg), error && !(status && status.status === "failed") && h("span", {
+    className: "errmsg"
+  }, error), !waiting && h(PayTerms), test);
+}
 function FilePick({
   id,
   label,
@@ -7001,7 +7178,11 @@ function SubscribeForm({
   plan
 }) {
   const h = React.createElement;
-  const [kind, setKind] = useState(/[?&]renew=1\b/.test(location.search) ? "renewal" : "");
+  const [kind, setKind] = useState(PAY_BACK ? PAY_BACK.kind : /[?&]renew=1\b/.test(location.search) ? "renewal" : "");
+  useEffect(() => {
+    // back from the bank: keep the address clean (a reload must not reuse the payment answer)
+    if (PAY_BACK && window.history && history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
+  }, []);
   if (kind === "renewal") return h(RenewalForm, {
     onBack: () => setKind("")
   });
@@ -7039,7 +7220,12 @@ function NewClientForm({
 }) {
   const h = React.createElement;
   const today = isoDay(new Date());
-  const [f, setF] = useState({
+  const back0 = PAY_BACK && PAY_BACK.kind === "new" ? loadDraft("rdg-sub-draft") : null;
+  const [f, setF] = useState(() => back0 && back0.f ? {
+    ...back0.f,
+    payOrder: PAY_BACK.order
+  } : {
+    payOrder: "",
     name: "",
     phone: "",
     email: "",
@@ -7071,10 +7257,12 @@ function NewClientForm({
     planKey: (PLANS.find(x => plan && plan.startsWith(x.name)) || {}).key || "",
     cams: String(plan && (plan.match(/\((\d+) camera/) || [])[1] || 1)
   });
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(back0 ? 1 : 0);
   const [file, setFile] = useState(null);
   const [assetFile, setAssetFile] = useState(null);
-  const [kitQty, setKitQty] = useState({});
+  const [kitQty, setKitQty] = useState(back0 && back0.kitQty || {});
+  const [payStatus, payChecking, payRecheck] = usePayStatus(GW_ON ? f.payOrder : "");
+  const paidOnline = GW_ON && !!payStatus && payStatus.status === "paid" && payStatus.order === f.payOrder;
   const [errors, setErrors] = useState({});
   const [state, setState] = useState("idle");
   const [failMsg, setFailMsg] = useState("");
@@ -7095,7 +7283,7 @@ function NewClientForm({
   const P0 = PLANS.find(x => x.key === f.planKey);
   const planAmount = P0 && camOk ? planTotal(P0, camN) : 0;
   const amount = withGst(planAmount);
-  const purchase = UPI_ON ? today : f.payDate || today;
+  const purchase = UPI_ON || GW_ON ? today : f.payDate || today;
   const minDel = addDays(purchase, DELIVERY_GAP);
   const cheque = f.assetPayType === "Cheque";
   const A0 = ASSET_TYPES.find(a => a[0] === f.asset);
@@ -7157,7 +7345,9 @@ function NewClientForm({
     } else if (s === "pay") {
       if (!f.planKey) er.planKey = "Choose a payment plan.";
       if (!camOk) er.cams = "Enter the number of cameras (1–64).";
-      if (UPI_ON) {
+      if (GW_ON) {
+        if (!paidOnline) er.payOrder = payStatus && payStatus.status !== "failed" ? "Wait until the bank confirms your payment." : "Pay the subscription online first (HDFC Bank secure payment).";else if (payStatus.amount !== amount) er.payOrder = "You paid ₹" + inr(payStatus.amount) + ", but the plan and cameras now come to ₹" + inr(amount) + ". Choose the plan and cameras you paid for.";
+      } else if (UPI_ON) {
         if (!f.upiRef || !f.paidUpi) er.paidUpi = "Pay with the UPI QR, then tick ‘I have paid via UPI’.";
         if (f.utr && !/^[A-Za-z0-9]{12,22}$/.test(f.utr)) er.utr = "The UPI transaction ID (UTR) is 12 digits — check it, or leave it empty.";
       } else {
@@ -7166,7 +7356,7 @@ function NewClientForm({
         if (online && f.txn.trim().length < 4) er.txn = "Enter the transaction number.";
         if (online && !/^[A-Za-z0-9]{12,22}$/.test(f.utr.trim())) er.utr = "Enter the UTR number (12–22 letters or digits).";
       }
-      if (!file) er.file = f.payType === "Cash" ? "Upload a photo of the cash receipt." : "Upload the payment screenshot or receipt.";
+      if (!file && !GW_ON) er.file = f.payType === "Cash" ? "Upload a photo of the cash receipt." : "Upload the payment screenshot or receipt.";
     } else if (s === "asset") {
       if (kitRows.some(r => r.qty > 500)) er.kit = "Each kit count must be 500 or less.";
       if (!ASSET_PAY.includes(f.assetPayType)) er.assetPayType = "Choose cheque or cash.";
@@ -7245,13 +7435,14 @@ function NewClientForm({
       kit: JSON.stringify(Object.fromEntries(kitRows.map(r => [r.item, r.qty]))),
       planKey: f.planKey,
       cams: f.cams,
-      payType: UPI_ON ? "UPI" : f.payType,
-      payDate: UPI_ON ? today : f.payDate,
+      payType: GW_ON ? "HDFC online" : UPI_ON ? "UPI" : f.payType,
+      payDate: GW_ON || UPI_ON ? today : f.payDate,
+      payOrder: GW_ON ? f.payOrder : "",
       upiRef: UPI_ON ? f.upiRef : "",
       paidUpi: UPI_ON && f.paidUpi ? "1" : "",
       txn: online ? f.txn.trim() : "",
       utr: UPI_ON || online ? f.utr.trim() : "",
-      file: file,
+      file: GW_ON ? null : file,
       assetPayType: f.assetPayType,
       assetPayDate: f.assetPayDate,
       chequeNo: cheque ? f.chequeNo : "",
@@ -7262,6 +7453,7 @@ function NewClientForm({
       delDate: f.delDate,
       delTime: f.delTime
     }).then(res => {
+      dropDraft("rdg-sub-draft");
       setDone(res);
       setState("done");
       top();
@@ -7472,6 +7664,8 @@ function NewClientForm({
     name: "plan",
     value: f.planKey,
     onChange: up("planKey"),
+    disabled: paidOnline,
+    title: paidOnline ? "Paid online for this plan" : undefined,
     "aria-invalid": !!errors.planKey
   }, h("option", {
     value: "",
@@ -7486,12 +7680,34 @@ function NewClientForm({
     max: 64,
     step: 1,
     placeholder: "Number of cameras",
+    disabled: paidOnline,
     onChange: e => set("cams", e.target.value.replace(/\D/g, "").slice(0, 2))
   }), h("div", {
     className: "qsummary full"
   }, h(Icon, {
     n: "card"
-  }), h("span", null, planAmount ? h(React.Fragment, null, h("b", null, "Amount payable: ₹", inr(amount)), GST ? " (₹" + inr(planAmount) + " + " + GST + "% GST ₹" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), UPI_ON ? h(React.Fragment, null, h(UpiBox, {
+  }), h("span", null, planAmount ? h(React.Fragment, null, h("b", null, "Amount payable: ₹", inr(amount)), GST ? " (₹" + inr(planAmount) + " + " + GST + "% GST ₹" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), GW_ON ? h(GatewayBox, {
+    params: {
+      ...payParams,
+      name: f.name.trim(),
+      phone: f.phone.trim(),
+      email: f.email.trim()
+    },
+    amount,
+    ready: !!planAmount,
+    missing: planAmount ? "" : "Choose the payment plan and the camera count first.",
+    status: payStatus && payStatus.order === f.payOrder ? payStatus : null,
+    checking: payChecking,
+    onRecheck: payRecheck,
+    onGo: order => saveDraft("rdg-sub-draft", {
+      f: {
+        ...f,
+        payOrder: order
+      },
+      kitQty
+    }),
+    error: errors.payOrder
+  }) : UPI_ON ? h(React.Fragment, null, h(UpiBox, {
     idp: "sub-upi",
     params: payParams,
     ready: !!planAmount,
@@ -7530,7 +7746,7 @@ function NewClientForm({
     autoCapitalize: "characters",
     placeholder: "12–22 character UTR",
     onChange: e => set("utr", e.target.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 22))
-  })), h(FilePick, {
+  })), !GW_ON && h(FilePick, {
     id: "sub-file",
     label: f.payType === "Cash" && !UPI_ON ? "Payment proof (cash receipt photo) *" : "Payment proof (screenshot / receipt) *",
     file,
@@ -7591,7 +7807,7 @@ function NewClientForm({
     className: "errmsg"
   }, errors.kit)) : null, planAmount && camOk ? h("div", {
     className: "final-pay full"
-  }, h("div", null, h("span", null, "Subscription", GST ? " (incl. " + GST + "% GST)" : "", UPI_ON && f.paidUpi ? " — paid" : ""), h("b", null, "₹", inr(amount))), h("div", null, h("span", null, "Asset kit", GST ? " (incl. installation & " + GST + "% GST)" : " (incl. installation)"), h("b", null, "₹", inr(assetCost))), h("div", {
+  }, h("div", null, h("span", null, "Subscription", GST ? " (incl. " + GST + "% GST)" : "", UPI_ON && f.paidUpi || paidOnline ? " — paid" : ""), h("b", null, "₹", inr(amount))), h("div", null, h("span", null, "Asset kit", GST ? " (incl. installation & " + GST + "% GST)" : " (incl. installation)"), h("b", null, "₹", inr(assetCost))), h("div", {
     className: "fp-total"
   }, h("span", null, "Final payment"), h("b", null, "₹", inr(amount + assetCost)))) : null, seg("assetPayType", "Asset payment by *", ASSET_PAY.map(x => [x, x === "Cheque" ? "Cheque" : "Cash"])), cheque && input("chequeNo", "Cheque number *", "list", {
     inputMode: "numeric",
@@ -7638,7 +7854,7 @@ function NewClientForm({
   }), " Back") : h("span", null), step < SUB_STEPS.length - 1 ? h("button", {
     type: "submit",
     className: "btn"
-  }, step === 1 ? "Submit payment & continue " : step === 2 ? "Submit asset payment & continue " : "Continue ", h(Icon, {
+  }, step === 1 ? GW_ON ? "Continue " : "Submit payment & continue " : step === 2 ? "Submit asset payment & continue " : "Continue ", h(Icon, {
     n: "arrowR"
   })) : h("button", {
     className: "btn",
@@ -7662,12 +7878,15 @@ function RenewalForm({
   onBack
 }) {
   const h = React.createElement;
-  const [step, setStep] = useState("phone"); // phone → code → pay → done
-  const [phone, setPhone] = useState("");
+  const back0 = PAY_BACK && PAY_BACK.kind === "renewal" ? loadDraft("rdg-rn-draft") || {} : null;
+  const [step, setStep] = useState(back0 ? "return" : "phone"); // phone → code → pay → done (return: back from the bank)
+  const [phone, setPhone] = useState(back0 && back0.phone || "");
   const [code, setCode] = useState("");
   const [masked, setMasked] = useState("");
-  const [subs, setSubs] = useState([]);
-  const [subId, setSubId] = useState(null);
+  const [subs, setSubs] = useState(back0 && back0.subs || []);
+  const [subId, setSubId] = useState(back0 && back0.subId || null);
+  const [payOrder] = useState(back0 ? PAY_BACK.order : "");
+  const [payStatus, payChecking, payRecheck] = usePayStatus(GW_ON ? payOrder : "");
   const [pay, setPay] = useState({
     ref: "",
     paid: false
@@ -7679,6 +7898,25 @@ function RenewalForm({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const sub = subs.find(s => s.id === subId) || null;
+  useEffect(() => {
+    // back from the bank: paid → done (the renewal is approved by itself); failed → pay again
+    if (step !== "return" || !payStatus) return;
+    if (payStatus.status === "paid") {
+      dropDraft("rdg-rn-draft");
+      setDone({
+        id: payStatus.renewal,
+        amount: payStatus.amount,
+        newDue: payStatus.newDue,
+        online: true,
+        ref: payStatus.ref,
+        order: payStatus.order
+      });
+      setStep("done");
+    } else if (payStatus.status === "failed") {
+      setMsg("Payment not completed" + (payStatus.message ? ": " + payStatus.message : ".") + " You can try again.");
+      setStep(subs.length ? "pay" : "phone");
+    }
+  }, [payStatus, step]);
   const call = (url, data, ok) => {
     setBusy(true);
     setMsg("");
@@ -7758,7 +7996,7 @@ function RenewalForm({
   }, h(Icon, {
     n: "alert"
   }), h("span", null, msg)) : null;
-  if (!UPI_ON) {
+  if (!UPI_ON && !GW_ON) {
     return h("div", {
       className: "subform wiz"
     }, head, h("div", {
@@ -7777,7 +8015,22 @@ function RenewalForm({
       className: "qc-ico"
     }, h(Icon, {
       n: "check"
-    })), h("h3", null, "Renewal payment received"), h("p", null, "Reference ", h("b", null, "#", done.id), " \xB7 ", h("b", null, "₹", inr(done.amount)), ". Our Accounts team checks the payment; once approved your next payment date moves to ", h("b", null, sub ? sub.newDue : ""), " and we email you."));
+    })), h("h3", null, done.online ? "Renewal paid — thank you!" : "Renewal payment received"), done.online ? h(React.Fragment, null, h("p", null, h("b", null, "₹", inr(done.amount)), " paid online — confirmed by HDFC Bank", done.ref ? " (ref " + done.ref + ")" : "", ". Order ", done.order, "."), done.newDue ? h("p", null, "Your renewal is done: the next payment is now due on ", h("b", null, done.newDue), ". We have emailed you the receipt.") : h("p", null, "Our Accounts team will update your next payment date shortly and email you.")) : h("p", null, "Reference ", h("b", null, "#", done.id), " \xB7 ", h("b", null, "₹", inr(done.amount)), ". Our Accounts team checks the payment; once approved your next payment date moves to ", h("b", null, sub ? sub.newDue : ""), " and we email you."));
+  }
+  if (step === "return") {
+    return h("div", {
+      className: "subform wiz"
+    }, head, h(GatewayBox, {
+      params: {},
+      amount: payStatus && payStatus.amount || 0,
+      ready: false,
+      status: payStatus || {
+        status: "pending"
+      },
+      checking: payChecking,
+      onRecheck: payRecheck,
+      onGo: () => {}
+    }));
   }
   if (step === "phone") {
     return h("form", {
@@ -7871,7 +8124,23 @@ function RenewalForm({
     className: "qsummary full"
   }, h(Icon, {
     n: "card"
-  }), h("span", null, h("b", null, sub.name, " \xB7 ", sub.plan, " \xB7 ", sub.cameras, " camera", sub.cameras > 1 ? "s" : ""), h("br", null), sub.canPay ? h(React.Fragment, null, "Next payment due ", h("b", null, sub.nextDue), sub.state === "overdue" ? " (overdue)" : sub.daysLeft != null ? " (" + sub.daysLeft + " day" + (sub.daysLeft === 1 ? "" : "s") + " left)" : "", ". Renewing pays ", sub.months, " month", sub.months > 1 ? "s" : "", ": ", h("b", null, "₹", inr(sub.amount)), sub.gst ? " (₹" + inr(sub.base) + " + " + sub.percent + "% GST ₹" + inr(sub.gst) + ")" : "", ", up to ", h("b", null, sub.newDue), ".") : sub.why)), sub && sub.canPay && h(React.Fragment, null, h(UpiBox, {
+  }), h("span", null, h("b", null, sub.name, " \xB7 ", sub.plan, " \xB7 ", sub.cameras, " camera", sub.cameras > 1 ? "s" : ""), h("br", null), sub.canPay ? h(React.Fragment, null, "Next payment due ", h("b", null, sub.nextDue), sub.state === "overdue" ? " (overdue)" : sub.daysLeft != null ? " (" + sub.daysLeft + " day" + (sub.daysLeft === 1 ? "" : "s") + " left)" : "", ". Renewing pays ", sub.months, " month", sub.months > 1 ? "s" : "", ": ", h("b", null, "₹", inr(sub.amount)), sub.gst ? " (₹" + inr(sub.base) + " + " + sub.percent + "% GST ₹" + inr(sub.gst) + ")" : "", ", up to ", h("b", null, sub.newDue), ".") : sub.why)), sub && sub.canPay && GW_ON && h(React.Fragment, null, h(GatewayBox, {
+    key: sub.id,
+    params: {
+      kind: "renewal",
+      sub: String(sub.id)
+    },
+    amount: sub.amount,
+    ready: true,
+    missing: "Pay ₹" + inr(sub.amount) + " securely through HDFC Bank — any UPI app, a debit / credit card or net banking. As soon as the bank confirms it, your renewal is done and your next payment date moves to " + sub.newDue + ".",
+    status: null,
+    onGo: () => saveDraft("rdg-rn-draft", {
+      phone,
+      subs,
+      subId
+    }),
+    error: errors.sub
+  })), sub && sub.canPay && !GW_ON && h(React.Fragment, null, h(UpiBox, {
     key: sub.id,
     idp: "rn-upi",
     params: {
@@ -7910,7 +8179,7 @@ function RenewalForm({
       setFile(fl);
     },
     error: errors.file
-  }), h("div", {
+  }), !GW_ON && h("div", {
     className: "wiz-nav full"
   }, h("span", null), h("button", {
     className: "btn",
@@ -7957,20 +8226,12 @@ function QuotePage({
 function App() {
   const [plan, setPlan] = useState("");
   const [video, setVideo] = useState(null);
-  // Brand film pops up by itself (once per visit, home page only) in place of the enquiry form.
+  // Brand film pops up by itself each time the home page opens, in place of the enquiry form.
   useEffect(() => {
     if (!FILM_POPUP || QUIET_VISIT || PROMO.length === 0 || readHash()) return;
-    let shown = false;
-    try {
-      shown = sessionStorage.getItem("rdg-film-shown") === "1";
-    } catch (e) {}
-    if (shown) return;
     const t = setTimeout(() => {
       if (readHash()) return; // visitor already went to another page
       setVideo(v => v || PROMO.find(s => s.stream) || PROMO[0]);
-      try {
-        sessionStorage.setItem("rdg-film-shown", "1");
-      } catch (e) {}
     }, 1800);
     return () => clearTimeout(t);
   }, []);

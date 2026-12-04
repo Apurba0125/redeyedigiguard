@@ -533,9 +533,14 @@ class UpiSubscriptionTests(Base):
         self.assertIn("tn=" + res["ref"], res["uri"])  # a personal UPI ID: the reference in the note
         self.assertNotIn("tr=", res["uri"])  # "tr" makes banks hold payments to a personal UPI ID
         site = SiteSettings.load()
+        site.upi_mcc = "7393"
+        site.save()
+        self.assertNotIn("mc=", self.qr().json()["uri"])  # the MCC only goes with a merchant UPI ID
         site.upi_merchant = True
         site.save()
-        self.assertIn("&tr=", self.qr().json()["uri"])  # a merchant UPI ID gets the transaction reference
+        uri = self.qr().json()["uri"]
+        self.assertIn("&tr=", uri)  # a merchant UPI ID gets the transaction reference
+        self.assertIn("&mc=7393&am=", uri)
         self.assertTrue(res["svg"].startswith("<svg") and "<script" not in res["svg"])
         self.assertEqual(res["wait"], 120)
         self.assertIn("planKey", self.qr(planKey="nope").json()["errors"])
@@ -1598,6 +1603,9 @@ class SeoTests(Base):
             "https://www.redeyedigiguard.com/careers/",
             "https://www.redeyedigiguard.com/distributor/",
             "https://www.redeyedigiguard.com/privacy-policy/",
+            "https://www.redeyedigiguard.com/terms-and-conditions/",
+            "https://www.redeyedigiguard.com/refund-policy/",
+            "https://www.redeyedigiguard.com/delivery-policy/",
             "https://www.redeyedigiguard.com/careers/telecalling-executive/",
         ])
 
@@ -1624,6 +1632,30 @@ class SeoTests(Base):
         self.assertIn('href: "/privacy-policy/"', app)
         self.assertContains(self.client.get("/erp/login/"), 'href="/privacy-policy/"')
         self.assertContains(self.client.get("/client/login/"), 'href="/privacy-policy/"')
+
+    def test_policy_pages_for_the_payment_gateway(self):
+        s = SiteSettings.load()
+        s.legal_name, s.email = "RedEye <Digi> Guard Pvt. Ltd.", "info@redeyedigiguard.com"
+        s.save()
+        pages = {"/terms-and-conditions/": ["Terms &amp; Conditions", "11:00 PM to 6:00 AM", "HDFC Bank",
+                                            "₹4,500 per camera per month", "courts at Kolkata"],
+                 "/refund-policy/": ["Refund &amp; Cancellation Policy", "at least 5 months", "up to 60%",
+                                     "within 7 working days", "Request a refund"],
+                 "/delivery-policy/": ["Delivery &amp; Installation Policy", "We do not ship by courier",
+                                       "15 days after your payment", "West Bengal"]}
+        for url, texts in pages.items():
+            page = self.client.get(url).content.decode()
+            for text in texts + ["info@redeyedigiguard.com", "RedEye &lt;Digi&gt; Guard", 'href="/privacy-policy/"']:
+                self.assertIn(text, page, url)
+            self.assertNotIn("<Digi>", page)
+            self.assertNotIn("{", page.split("<body>")[1].split("<style>")[0], url)  # every value filled in
+            self.assertIn('<link rel="canonical" href="https://www.redeyedigiguard.com%s">' % url, page)
+        # linked from the footer, the privacy page, and the online payment box
+        app = open(finders.find("website/js/app.js"), encoding="utf-8").read()
+        for url in pages:
+            self.assertIn('"%s"' % url, app)
+            self.assertContains(self.client.get("/privacy-policy/"), 'href="%s"' % url)
+        self.assertIn("By paying you agree to our", app)
 
     @override_settings(ALLOWED_HOSTS=["www.redeyedigiguard.com", "origin.redeyedigiguard.com"])
     def test_only_the_real_address_is_indexed(self):
@@ -1669,6 +1701,7 @@ class PlacesTests(Base):
         FireStation.objects.create(name="Salt Lake", district=self.n24)
         FireStation.objects.create(name="Free School Street", district=kol)
         FireStation.objects.create(name="Old Closed Station", district=self.n24, is_active=False)
+        PostOffice.objects.all().delete()  # only this test's offices (the seed migration loads the real list)
         PostOffice.objects.create(name="Noapara", pin="700157", kind="BO", district=self.n24)
         PostOffice.objects.create(name="Kaikhali", pin="700157", kind="SO", district=self.n24)
         PostOffice.objects.create(name="Hidden", pin="700157", district=self.n24, is_active=False)

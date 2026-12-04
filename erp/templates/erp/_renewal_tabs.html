@@ -1,0 +1,5 @@
+<nav class="hr-tabs" aria-label="Renewals">
+  <a href="{% url 'erp:renewals' %}"{% if rtab == "payments" %} class="on" aria-current="page"{% endif %}><span class="mi">event_repeat</span>Renewal payments</a>
+  <a href="{% url 'erp:renewal_schedule' %}"{% if rtab == "schedule" %} class="on" aria-current="page"{% endif %}><span class="mi">calendar_month</span>Renewal schedule</a>
+  <a href="{% url 'erp:online_payments' %}"{% if rtab == "online" %} class="on" aria-current="page"{% endif %}><span class="mi">account_balance</span>Online payments (HDFC)</a>
+</nav>

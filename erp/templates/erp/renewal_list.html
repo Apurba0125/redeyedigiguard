@@ -3,9 +3,10 @@
 {% block title %}Renewal payments{% endblock %}
 {% block heading %}Renewal payments{% endblock %}
 {% block content %}
+{% with rtab="payments" %}{% include "erp/_renewal_tabs.html" %}{% endwith %}
 <div class="page-head">
   <div><h1>Renewal payments</h1>
-    <p class="sub" style="margin:0">Live clients pay the next period from the website (Subscription form → Renewal, UPI QR). Accounts checks each payment: approving moves the client's next payment date on by the plan's months at once, and counts for the client's distributor.</p></div>
+    <p class="sub" style="margin:0">Live clients pay the next period from the website (Subscription form → Renewal). Paid online through HDFC: approved by itself the moment HDFC confirms it. Paid by UPI QR: Accounts checks it — approving moves the next payment date on by the plan's months at once. Every approved renewal counts for the client's distributor.</p></div>
 </div>
 <div class="grid" style="margin-bottom:14px">
   <a class="tile t-amber{% if not counts.new %} zero{% endif %}" href="?tab=new"><div class="top"><span class="chip"><span class="mi">event_repeat</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.new }}</div><div class="l">To check — Accounts</div></a>
@@ -27,7 +28,7 @@
     <td>{{ r.subscription.name }}<div class="help">{{ r.plan }} · {{ r.cameras }} camera{{ r.cameras|pluralize }}{% if r.subscription.distributor %} · via {{ r.subscription.distributor.code }}{% endif %}</div></td>
     <td><span class="kind {% if r.status == 'approved' %}tone-green{% elif r.status == 'new' %}tone-amber{% else %}tone-red{% endif %}" style="white-space:normal">{{ r.get_status_display }}</span></td>
     <td class="num"><b>₹{{ r.amount|inr }}</b></td>
-    <td>{{ r.pay_mode }} · {{ r.paid_on|date:"d M Y" }}{% if r.utr %}<div class="help">UTR {{ r.utr }}</div>{% endif %}{% if r.upi_reference %}<div class="help">Ref {{ r.upi_reference }}</div>{% endif %}</td>
+    <td>{{ r.pay_mode }} · {{ r.paid_on|date:"d M Y" }}{% if r.online %}<div><span class="kind tone-green">Confirmed by HDFC</span></div>{% endif %}{% if r.utr %}<div class="help">UTR {{ r.utr }}</div>{% endif %}{% if r.upi_reference %}<div class="help">Ref {{ r.upi_reference }}</div>{% endif %}</td>
     <td>{% if r.due_after %}{{ r.due_before|date:"d M Y" }} → <b>{{ r.due_after|date:"d M Y" }}</b>{% else %}{{ r.job.paid_until|date:"d M Y"|default:"—" }}{% endif %}</td>
   </tr>{% endfor %}
 </table></div>

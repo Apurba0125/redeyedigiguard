@@ -16,6 +16,9 @@ Attendance (everyone):
 Live stream:
 - the end of the night (6:30 AM) -> the stream stops by itself; the people who run it are told;
 - the picture stops arriving for 3 minutes -> "Live stream: no picture since …" to them.
+Renewals (erp/renewals.py → send_reminders, 9 AM - 8 PM):
+- each live client is emailed 7, 3 and 1 day(s) before the next payment date, on the day, and 1, 3 and 7 days late,
+  with the plan, the amount and the link to pay online (not while a renewal payment waits for Accounts).
 """
 import datetime
 import logging
@@ -189,7 +192,8 @@ def run(now=None):
     """All checks; returns how many alerts were sent. Safe to run as often as you like."""
     now = now or timezone.now()
     from .live import auto_stop
-    return night_shift(now) + attendance(now) + auto_stop(now)
+    from .renewals import send_reminders
+    return night_shift(now) + attendance(now) + auto_stop(now) + send_reminders(now)
 
 
 def tick():

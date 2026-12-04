@@ -1,0 +1,11 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}{% if days < 0 %}Payment overdue{% elif days == 0 %}Payment due today{% else %}Next payment reminder{% endif %}{% endblock %}
+{% block team %}Accounts{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ name }}</b>,</p>
+{% for line in lines %}<p style="margin:0 0 12px">{{ line }}</p>{% endfor %}
+<p style="margin:18px 0"><a href="{{ pay_url }}" style="display:inline-block;background:#0d3b8c;color:#fff;text-decoration:none;font-weight:700;border-radius:8px;padding:11px 20px">Pay online now</a></p>
+<p style="margin:0 0 12px">On the website: Subscription form → <b>Renewal</b> → your mobile number → the code we email you → pay securely through HDFC Bank (UPI, card or net banking). Your next payment date moves on at once and we email the receipt.</p>
+{% if days < 0 %}<p style="margin:0 0 12px">Please pay soon so that the overnight monitoring of your cameras continues without a break.</p>{% endif %}
+<p style="margin:14px 0 0;font-size:13px;color:#64748b">Subscription #{{ sub.pk }} · {{ sub.plan }} · already paid? Please ignore this email.</p>
+{% endblock %}

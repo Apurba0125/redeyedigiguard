@@ -11,6 +11,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import PermissionDenied
 from django.contrib.staticfiles import finders
 from django.core.cache import cache
+from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import render
 from django.templatetags.static import static
@@ -20,12 +21,12 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import catalog, seo
+from . import catalog, gateway, seo
 from .filepreview import INLINE_EXTS, can_open_private, download_name
 from .models import (
     BrandFilm, ContactPerson, Distributor, DistributorApplication, DistributorProgram, District, Employee, Enquiry,
-    FireStation, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule, SiteSettings,
-    Subscription,
+    FireStation, GatewayPayment, JobApplication, JobOpening, Perk, PoliceStation, PostOffice, Sector, ServiceRule,
+    SiteSettings, Subscription,
 )
 from .seo import job_slug
 from .upi import UPI_WAIT_SECONDS
@@ -171,6 +172,8 @@ def build_site_data():
         "distributors": _referral_codes()["distributor"],
         "upi": s.upi_ready,
         "upiWait": UPI_WAIT_SECONDS,
+        # online payment through HDFC SmartGateway (subscription and renewals); "test" = the local test checkout
+        "gateway": gateway.mode() if gateway.enabled() else "",
         "distributor": _distributor_data(),
         "places": _places_data(),
         "api": {
@@ -183,6 +186,8 @@ def build_site_data():
             "refundVerify": reverse("api-refund-verify"),
             "refundSubmit": reverse("api-refund-submit"),
             "upiQr": reverse("api-upi-qr"),
+            "payStart": reverse("api-pay-start"),
+            "payStatus": reverse("api-pay-status"),
             "renewalCode": reverse("api-renewal-code"),
             "renewalVerify": reverse("api-renewal-verify"),
             "renewalSubmit": reverse("api-renewal-submit"),
@@ -336,7 +341,34 @@ def privacy_policy(request):
            "addr1": s.address_line1, "addr2": s.address_line2, "addr3": s.address_line3}
     return render(request, "website/privacy.html", {"s": s, "policy": privacy.context(biz),
                                                     "canonical": seo.base_url(s) + reverse("privacy-policy"),
-                                                    "pdf": _versioned(privacy.PDF)})
+                                                    "pdf": _versioned(privacy.PDF),
+                                                    "links": _policy_links("privacy")})
+
+
+POLICY_DESCRIPTIONS = {
+    "terms": "The terms of {brand}'s overnight CCTV monitoring: the service, prices, payments, renewals and "
+             "equipment.",
+    "refund": "How to cancel a {brand} subscription and get a refund: before installation, after going live, "
+              "payment problems, and how refunds are paid.",
+    "delivery": "How {brand} delivers and installs the CCTV equipment in West Bengal, and when monitoring starts.",
+}
+
+
+def _policy_links(current):
+    from . import policies
+    return [(reverse(name), label) for key, name, label in policies.LINKS if key != current] + [("/", "Home")]
+
+
+@require_http_methods(["GET", "HEAD"])
+def policy_page(request, key):
+    """/terms-and-conditions/, /refund-policy/, /delivery-policy/ (text in website/policies.py; footer links)."""
+    from . import policies
+
+    s = SiteSettings.load()
+    name = next(n for k, n, _l in policies.LINKS if k == key)
+    return render(request, "website/policy.html", {
+        "s": s, "policy": policies.context(key, s), "canonical": seo.base_url(s) + reverse(name),
+        "description": POLICY_DESCRIPTIONS[key].format(brand=s.brand_name), "links": _policy_links(key)})
 
 
 @require_http_methods(["GET", "HEAD"])
@@ -358,6 +390,9 @@ def sitemap_xml(request):
         (base + reverse("careers-share"), latest_job, "0.8"),
         (base + reverse("distributor"), None, "0.8"),
         (base + reverse("privacy-policy"), None, "0.3"),
+        (base + reverse("terms"), None, "0.3"),
+        (base + reverse("refund-policy"), None, "0.3"),
+        (base + reverse("delivery-policy"), None, "0.3"),
     ] + [(base + reverse("job-share", args=[job_slug(j.title)]), j.posted_on, "0.7") for j in jobs]
     return HttpResponse(seo.sitemap_xml(s, entries), content_type="application/xml; charset=utf-8")
 
@@ -515,6 +550,7 @@ def api_upi_qr(request):
 
 
 CHEQUE_PAY, CASH_PAY = "Cheque", "Cash"
+GATEWAY_PAY = "HDFC online"  # the subscription paid through HDFC SmartGateway
 ASSET_PAY_TYPES = [CHEQUE_PAY, CASH_PAY]
 
 
@@ -535,7 +571,7 @@ def api_subscription(request):
     v = {k: _text(p, k, 200) for k in [
         "name", "phone", "email", "emergency", "addr1", "addr2", "landmark", "district", "pincode", "postOffice",
         "police", "fire", "property", "asset", "planKey", "cams", "payType", "payDate", "txn", "utr", "upiRef",
-        "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "referral", "exec", "delDate", "delTime",
+        "assetPayType", "assetPayDate", "chequeNo", "chequeBank", "referral", "exec", "delDate", "delTime", "payOrder",
     ]}
     er = {}
     if len(v["name"]) < 2:
@@ -588,9 +624,29 @@ def api_subscription(request):
             er["kit"] = "Enter a whole number from 0 to %d for %s." % (catalog.KIT_MAX_QTY, row["item"])
             continue
         kit.append({"item": row["item"], "unit": row["unit"], "qty": qty, "rate": row["rate"]})
-    # subscription payment: the UPI QR (paid today), or — while no UPI ID is set — how the client paid
-    upi_ref = ""
-    if site.upi_ready:
+    # subscription payment: online through HDFC (confirmed by the bank), else the UPI QR (paid today), or — while
+    # neither is set up — how the client paid
+    upi_ref, paid_online = "", None
+    if gateway.enabled():
+        pay_type, pay_date, online = GATEWAY_PAY, today, True
+        paid_online = GatewayPayment.objects.filter(order_id=v["payOrder"][:24], kind=GatewayPayment.NEW_CLIENT).first()
+        if paid_online is None or not gateway.owns(request, paid_online.order_id):
+            er["payOrder"] = "Pay the subscription online first (HDFC Bank secure payment)."
+            paid_online = None
+        elif paid_online.status != GatewayPayment.PAID:
+            er["payOrder"] = "Your online payment is not confirmed by the bank. Please pay again."
+            paid_online = None
+        elif paid_online.used:
+            er["payOrder"] = "This payment was already used for a Subscription form."
+            paid_online = None
+        elif amount and paid_online.amount != amount:
+            er["payOrder"] = ("You paid Rs. %s, but the plan and cameras now come to Rs. %s. Choose the plan and "
+                              "cameras you paid for, or call us." % (paid_online.amount, amount))
+            paid_online = None
+        if paid_online is not None:
+            pay_date = timezone.localdate(paid_online.paid_at) if paid_online.paid_at else today
+        v["txn"] = ""
+    elif site.upi_ready:
         pay_type, pay_date, online = "UPI", today, True
         if not _truthy(p, "paidUpi"):
             er["paidUpi"] = "Pay with the UPI QR, then tick 'I have paid via UPI'."
@@ -618,7 +674,9 @@ def api_subscription(request):
             er["utr"] = "Enter the UTR number (12–22 letters or digits)."
     proof = files.get("file")
     file_error = check_upload(proof, allow_pdf=True, allow_images=True)
-    if file_error:
+    if gateway.enabled():
+        proof = None  # paid online: HDFC confirmed it, no screenshot needed
+    elif file_error:
         er["file"] = file_error if proof else "Upload the payment screenshot or receipt."
     # asset (equipment) cost: by cheque or in cash
     if v["assetPayType"] not in ASSET_PAY_TYPES:
@@ -686,9 +744,22 @@ def api_subscription(request):
         referral=referral, distributor=distributor,
         executive=executive, executive_code=v["exec"][:60], delivery_date=del_date, delivery_time=v["delTime"],
     )
-    obj.payment_proof = proof
+    if paid_online is not None:
+        obj.upi_reference = paid_online.order_id
+        obj.transaction_number = paid_online.txn_id[:40]
+        obj.utr_number = paid_online.bank_ref[:22]
+    if proof:
+        obj.payment_proof = proof
     obj.asset_payment_proof = asset_proof
-    obj.save()
+    with transaction.atomic():
+        if paid_online is not None:  # one form per payment, even if sent twice at the same moment
+            locked = GatewayPayment.objects.select_for_update().get(pk=paid_online.pk)
+            if locked.subscription_id:
+                return _bad({"payOrder": "This payment was already used for a Subscription form."})
+        obj.save()
+        if paid_online is not None:
+            locked.subscription = obj
+            locked.save(update_fields=["subscription"])
     if upi_ref:
         upi.used(request, upi_ref)
     return JsonResponse({"ok": True, "id": obj.pk, "amount": obj.amount, "assetAmount": obj.asset_amount})

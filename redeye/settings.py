@@ -88,6 +88,18 @@ ERP_AUTO_ALERTS = os.environ.get("ERP_AUTO_ALERTS", "1") == "1"
 # clients can reset a forgotten portal password with a link sent to their email
 CLIENT_EMAIL_RESET = os.environ.get("CLIENT_EMAIL_RESET", "1") == "1"
 
+# HDFC Bank SmartGateway (website/gateway.py): the subscription amount and renewals are paid online; the asset cost
+# stays cash / cheque. HDFC_SG_MODE: "uat" (HDFC's test system), "live", "off", or "simulator" (a built-in test
+# checkout — works only with DJANGO_DEBUG=1, i.e. on a developer's computer). Empty: the simulator when DEBUG is on,
+# otherwise off (the UPI QR is used). The keys come from HDFC and stay only in the server's .env.
+HDFC_SG_MODE = os.environ.get("HDFC_SG_MODE", "").strip().lower()
+HDFC_SG_MERCHANT_ID = os.environ.get("HDFC_SG_MERCHANT_ID", "")
+HDFC_SG_API_KEY = os.environ.get("HDFC_SG_API_KEY", "")
+HDFC_SG_CLIENT_ID = os.environ.get("HDFC_SG_CLIENT_ID", "")  # payment_page_client_id
+HDFC_SG_BASE_URL = os.environ.get("HDFC_SG_BASE_URL", "").rstrip("/")  # empty: HDFC's address for the mode
+HDFC_SG_WEBHOOK_USER = os.environ.get("HDFC_SG_WEBHOOK_USER", "")
+HDFC_SG_WEBHOOK_PASSWORD = os.environ.get("HDFC_SG_WEBHOOK_PASSWORD", "")
+
 # Live stream (erp/live.py): the free MediaMTX streaming server runs next to the site.
 # The broadcasting browser sends the picture to LIVE_WEBRTC_URL; clients' browsers watch it from LIVE_HLS_URL;
 # the site asks LIVE_API_URL (server side only) whether the picture is arriving. MediaMTX asks the site who may

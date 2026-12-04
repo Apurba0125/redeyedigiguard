@@ -1,0 +1,15 @@
+{% autoescape off %}Dear {{ name }},
+{% for line in lines %}
+{{ line }}{% endfor %}
+
+Pay online now: {{ pay_url }}
+(Subscription form > Renewal > your mobile number > the code we email you > pay securely through HDFC Bank. Your next payment date moves on at once and we email the receipt.)
+{% if days < 0 %}
+Please pay soon so that the overnight monitoring of your cameras continues without a break.
+{% endif %}
+Subscription #{{ sub.pk }} - {{ sub.plan }}. Already paid? Please ignore this email.
+
+Accounts
+{{ cfg.company_name }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }}
+{% endautoescape %}

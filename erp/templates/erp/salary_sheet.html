@@ -14,12 +14,12 @@
 <div class="grid" style="margin-bottom:14px">
   <div class="tile t-blue"><div class="top"><span class="chip"><span class="mi">group</span></span></div><div class="n">{{ t.people }}</div><div class="l">Employees</div></div>
   <div class="tile t-teal"><div class="top"><span class="chip"><span class="mi">work</span></span></div><div class="n">₹{{ t.earned|inr }}</div><div class="l">Salary for days paid</div></div>
-  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">₹{{ t.incentive|inr }}</div><div class="l">Incentive · {{ t.clients }} successful client{{ t.clients|pluralize }} × ₹{{ sheet.incentive_rate }}</div></div>
+  <div class="tile t-violet"><div class="top"><span class="chip"><span class="mi">storefront</span></span></div><div class="n">₹{{ t.incentive|inr }}</div><div class="l">Incentive · {{ t.clients }} successful client{{ t.clients|pluralize }} (₹{{ sheet.incentive_rate }} at the target, ₹{{ sheet.below_rate }} below)</div></div>
   <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">payments</span></span></div><div class="n">₹{{ t.net|inr }}</div><div class="l">Net pay{% if t.deduction %} (after ₹{{ t.deduction|inr }} deductions){% endif %}</div></div>
 </div>
 
 <div class="msg info"><span class="mi">info</span><div><b>Field Marketing pay:</b> a <b>successful client</b> = payment approved by Accounts and the cameras went live (Manager onboarded, given to a CCTV Observer) in {{ sheet.label }}, counted from the Subscription form data with the executive's code (field visits are not counted).
-  <b>{{ sheet.fme_target }} or more</b> successful clients: salary ₹{{ sheet.fme_salary|inr }} (for the days paid) + ₹{{ sheet.incentive_rate }} × clients. <b>Fewer than {{ sheet.fme_target }}</b>: ₹{{ sheet.incentive_rate }} × clients only.
+  <b>{{ sheet.fme_target }} or more</b> successful clients: salary ₹{{ sheet.fme_salary|inr }} (for the days paid) + ₹{{ sheet.incentive_rate }} × clients. <b>Fewer than {{ sheet.fme_target }}</b>: ₹{{ sheet.below_rate }} × clients only — no salary.
   {% if editable %}Set by the Super Admin{% if is_super %} — <a href="{% url 'erp:pay_rules' %}">change the pay rules</a>{% endif %}; the counts update by themselves until the sheet is approved.{% endif %}
   {% if editable and not sheet.fme_salary %}<br><b>The Field Marketing salary is not set yet.</b>{% endif %}</div></div>
 

@@ -29,14 +29,16 @@ def new_reference(kind):
     return "RDG%s%s%s" % ("R" if kind == "renewal" else "S", timezone.localdate().strftime("%y%m%d"), tail)
 
 
-def upi_uri(upi_id, payee, amount, reference, note, merchant=False):
+def upi_uri(upi_id, payee, amount, reference, note, merchant=False, mcc=""):
     """A personal UPI ID gets the plain person-to-person link: the reference goes in the note (tn). "tr" (the
-    transaction reference) is only for merchant UPI IDs — sent to a personal one, banks hold or decline the payment
-    ("the bank is taking longer than expected")."""
+    transaction reference) and "mc" (the merchant category code) are only for merchant UPI IDs — sent to a
+    personal one, banks hold or decline the payment ("the bank is taking longer than expected")."""
     note = re.sub(r"[^A-Za-z0-9 ]+", " ", "%s %s" % (reference, note)).strip()
     note = " ".join(note.split())[:50]
-    params = [("pa", upi_id), ("pn", re.sub(r"[^A-Za-z0-9 .]+", " ", payee).strip()[:50]), ("am", "%d.00" % amount),
-              ("cu", "INR")]
+    params = [("pa", upi_id), ("pn", re.sub(r"[^A-Za-z0-9 .]+", " ", payee).strip()[:50])]
+    if merchant and re.fullmatch(r"\d{4}", mcc or ""):
+        params.append(("mc", mcc))
+    params += [("am", "%d.00" % amount), ("cu", "INR")]
     if merchant:
         params.append(("tr", reference))
     params.append(("tn", note))
@@ -77,7 +79,8 @@ def issue(request, kind, amount, note, extra=None):
     if not site.upi_ready:
         raise ValueError("UPI payment is not set up yet. Please call us to pay.")
     ref = new_reference(kind)
-    uri = upi_uri(site.upi_id, site.upi_name, amount, ref, note, merchant=site.upi_merchant)
+    uri = upi_uri(site.upi_id, site.upi_name, amount, ref, note, merchant=site.upi_merchant,
+                  mcc=site.upi_mcc)
     store = dict(request.session.get(SESSION_KEY) or {})
     store[ref] = dict(extra or {}, kind=kind, amount=amount, at=time.time())
     if len(store) > KEEP:  # keep only the newest

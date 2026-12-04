@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Test payment · {{ gp.order_id }}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f7;color:#1d2b3a;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+.box{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(13,59,140,.15);max-width:430px;width:100%;overflow:hidden}
+.warn{background:#fff4d6;color:#7a5400;font-size:13.5px;padding:10px 18px;border-bottom:1px solid #f3dfa4}
+.head{background:#004c8f;color:#fff;padding:18px}
+.head small{opacity:.8;display:block}
+.head b{font-size:30px;display:block;margin-top:4px}
+dl{margin:0;padding:16px 18px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14.5px}
+dt{color:#64788f}dd{margin:0;font-weight:600;word-break:break-word}
+form{padding:0 18px 18px;display:grid;gap:10px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:13px;cursor:pointer}
+.ok{background:#0f8a3c;color:#fff}.no{background:#fde8e8;color:#b42318}.wait{background:#eef4ff;color:#1558d6}.back{background:#f2f4f7;color:#33475f}
+</style>
+</head>
+<body>
+<main class="box">
+  <div class="warn"><b>Test checkout — no real money.</b> This page stands in for HDFC Bank's payment page on a developer's computer. It never runs on the live website.</div>
+  <div class="head"><small>Pay to {{ site.legal_name|default:site.brand_name }}</small><b>₹{{ gp.amount }}.00</b></div>
+  <dl>
+    <dt>Order</dt><dd>{{ gp.order_id }}</dd>
+    <dt>For</dt><dd>{{ gp.get_kind_display }}</dd>
+    <dt>Name</dt><dd>{{ gp.name }}</dd>
+    <dt>Status</dt><dd>{{ gp.get_status_display }}</dd>
+  </dl>
+  <form method="post">{% csrf_token %}
+    <button class="ok" name="answer" value="success" type="submit">Pay ₹{{ gp.amount }} — payment succeeds</button>
+    <button class="no" name="answer" value="fail" type="submit">Payment fails (declined by the bank)</button>
+    <button class="wait" name="answer" value="pending" type="submit">Bank still processing (pending)</button>
+    <button class="back" name="answer" value="cancel" type="submit">Cancel and go back</button>
+  </form>
+</main>
+</body>
+</html>

@@ -14,6 +14,7 @@
     {% with f=form.fme_salary %}{% include "erp/_simple_field.html" %}{% endwith %}
     {% with f=form.fme_target %}{% include "erp/_simple_field.html" %}{% endwith %}
     {% with f=form.fme_incentive %}{% include "erp/_simple_field.html" %}{% endwith %}
+    {% with f=form.fme_below_rate %}{% include "erp/_simple_field.html" %}{% endwith %}
     <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save the rules</button>
     {% if obj.updated_at %}<p class="help" style="margin-top:10px">Last changed {{ obj.updated_at|date:"d M Y, h:i A" }}{% if obj.updated_by %} by {{ obj.updated_by.get_full_name|default:obj.updated_by.get_username }}{% endif %}.</p>{% endif %}
   </form>
@@ -21,8 +22,8 @@
     <h2 style="margin-top:0">How a month is paid</h2>
     <ul style="line-height:1.7;padding-left:18px">
       <li><b>{{ obj.fme_target }} or more</b> successful clients: salary ₹{{ obj.fme_salary|inr }} + ₹{{ obj.fme_incentive }} × successful clients.</li>
-      <li><b>Fewer than {{ obj.fme_target }}</b>: ₹{{ obj.fme_incentive }} × successful clients only — no salary.</li>
-      <li>Example: 18 clients → ₹{{ obj.fme_salary|inr }} + 18 × ₹{{ obj.fme_incentive }}. 9 clients → 9 × ₹{{ obj.fme_incentive }} only.</li>
+      <li><b>Fewer than {{ obj.fme_target }}</b>: ₹{{ obj.fme_below_rate|inr }} × successful (payment completed) clients only — no salary.</li>
+      <li>Example: 18 clients → ₹{{ obj.fme_salary|inr }} + 18 × ₹{{ obj.fme_incentive }}. 9 clients → 9 × ₹{{ obj.fme_below_rate|inr }} only.</li>
     </ul>
     <p class="help">Saving recalculates the salary sheets that are still drafts. Sheets HR has approved, or Accounts has paid, keep the rules they were made with.</p>
     {% if not obj.fme_salary %}<div class="msg warning" style="margin-top:10px"><span class="mi">warning</span><div>The Field Marketing salary is ₹0 — set it, or executives who reach the target earn only the incentive.</div></div>{% endif %}

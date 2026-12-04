@@ -1,0 +1,46 @@
+{% extends "erp/base.html" %}
+{% load erp_money %}
+{% block title %}Online payments (HDFC){% endblock %}
+{% block heading %}Renewal payments{% endblock %}
+{% block content %}
+{% with rtab="online" %}{% include "erp/_renewal_tabs.html" %}{% endwith %}
+<div class="page-head">
+  <div><h1>Online payments (HDFC)</h1>
+    <p class="sub" style="margin:0">Subscriptions and renewals paid through HDFC SmartGateway. Each one is confirmed with HDFC's own order status (never from the client's browser). Renewals are approved by themselves; a new client's payment goes with their Subscription form. Match these with HDFC's settlement report.</p></div>
+</div>
+{% if mode == "off" %}<div class="msg info"><span class="mi">info</span><div>Online payment is <b>off</b> on this server — the website shows the UPI QR. It switches on when HDFC's keys are added to the server settings.</div></div>
+{% elif mode == "simulator" %}<div class="msg info"><span class="mi">science</span><div><b>Test checkout</b> — this computer uses a stand-in for HDFC's page. No real money moves.</div></div>
+{% elif mode == "uat" %}<div class="msg info"><span class="mi">science</span><div>Connected to <b>HDFC's test system (UAT)</b> — no real money moves.</div></div>{% endif %}
+<div class="grid" style="margin-bottom:14px">
+  <div class="tile t-green"><div class="top"><span class="chip"><span class="mi">account_balance</span></span></div><div class="n">₹{{ month_total|inr }}</div><div class="l">Paid online this month · {{ month_count }}</div></div>
+  <a class="tile t-amber{% if not unlinked %} zero{% endif %}" href="?tab=unlinked"><div class="top"><span class="chip"><span class="mi">assignment_late</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ unlinked }}</div><div class="l">Paid — Subscription form not sent (call the client)</div></a>
+</div>
+<div class="note-filter" role="group" aria-label="Show">
+  {% for k, l in tabs %}<a class="kind{% if tab == k %} on{% endif %}" href="?tab={{ k }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}">{{ l }}</a>{% endfor %}
+</div>
+<form class="card filters" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+  <div><label for="o-q">Search</label><input id="o-q" type="search" name="q" value="{{ q }}" placeholder="Order ID, name, phone or bank reference"></div>
+  <div class="row"><button class="btn" type="submit"><span class="mi">search</span>Search</button>{% if q %}<a class="btn ghost" href="?tab={{ tab }}">Clear</a>{% endif %}</div>
+</form>
+{% if page.object_list %}
+<div class="tablewrap"><table>
+  <tr><th>Order</th><th>Client</th><th>For</th><th>Status</th><th class="num">Amount</th><th>Bank</th>{% if checker %}<th></th>{% endif %}</tr>
+  {% for g in page.object_list %}<tr>
+    <td><b class="mono">{{ g.order_id }}</b><div class="help">{{ g.created_at|date:"d M Y, h:i A" }}{% if g.mode != "live" %} · {{ g.mode|upper }}{% endif %}</div></td>
+    <td>{{ g.name }}<div class="help">{{ g.phone }}</div></td>
+    <td>{{ g.get_kind_display }}<div class="help">{% if g.kind == "renewal" %}{% if g.renewal %}<a href="{% url 'erp:renewal_detail' g.renewal.pk %}">Renewal #{{ g.renewal.pk }}</a>{% endif %} · Subscription #{{ g.subscription_id }}{% elif g.subscription_id %}Subscription #{{ g.subscription_id }}{% else %}<b>Form not sent yet</b>{% endif %}</div></td>
+    <td><span class="kind {% if g.status == 'paid' %}tone-green{% elif g.status == 'failed' %}tone-red{% else %}tone-amber{% endif %}" style="white-space:normal">{{ g.get_status_display }}</span>{% if g.error %}<div class="help">{{ g.error }}</div>{% endif %}</td>
+    <td class="num"><b>₹{{ g.amount|inr }}</b></td>
+    <td>{% if g.paid_at %}{{ g.paid_at|date:"d M Y, h:i A" }}{% endif %}{% if g.method %}<div class="help">{{ g.method }}</div>{% endif %}{% if g.bank_ref %}<div class="help">Ref {{ g.bank_ref }}</div>{% endif %}{% if g.gateway_status %}<div class="help">HDFC: {{ g.gateway_status }}</div>{% endif %}</td>
+    {% if checker %}<td><form method="post">{% csrf_token %}<input type="hidden" name="order" value="{{ g.order_id }}"><button class="btn ghost" type="submit" title="Ask HDFC for the latest status"><span class="mi">sync</span>Check</button></form></td>{% endif %}
+  </tr>{% endfor %}
+</table></div>
+{% if page.has_other_pages %}<div class="pager">
+  {% if page.has_previous %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ Newer</a>{% endif %}
+  <span class="help" style="align-self:center">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn ghost" href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older ›</a>{% endif %}
+</div>{% endif %}
+{% else %}
+<div class="card empty"><span class="mi">account_balance</span>No online payment here{% if q %} for “{{ q }}”{% endif %}.</div>
+{% endif %}
+{% endblock %}

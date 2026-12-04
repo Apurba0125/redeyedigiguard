@@ -186,7 +186,7 @@ def dashboard_tiles(user):
 class PayRulesForm(forms.ModelForm):
     class Meta:
         model = PaySettings
-        fields = ["fme_salary", "fme_target", "fme_incentive"]
+        fields = ["fme_salary", "fme_target", "fme_incentive", "fme_below_rate"]
 
     def clean_fme_target(self):
         n = self.cleaned_data["fme_target"]

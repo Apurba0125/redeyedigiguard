@@ -1091,6 +1091,7 @@ class VendorProposal(models.Model):
 # ---------------------------------------------------------------------------
 
 FME_INCENTIVE_PER_CLIENT = 250
+FME_RATE_BELOW_TARGET = 881  # per client in a month below the target (no salary)
 FME_TARGET_CLIENTS = 15
 
 
@@ -1098,7 +1099,8 @@ class PaySettings(models.Model):
     """Field Marketing pay, set by the Super Admin (one row). A successful client = payment approved by Accounts
     and the cameras live (Manager onboarded, given to a CCTV Observer) in that month.
 
-    Successful clients >= target: monthly salary + incentive × clients.  Fewer: incentive × clients only."""
+    Successful clients >= target: monthly salary + incentive × clients.
+    Fewer: the below-target rate × clients only (no salary)."""
 
     fme_salary = models.PositiveIntegerField(
         "Field Marketing monthly salary (₹)", default=0,
@@ -1106,7 +1108,12 @@ class PaySettings(models.Model):
     fme_target = models.PositiveIntegerField(
         "Target — successful clients per month", default=FME_TARGET_CLIENTS,
         help_text="At this number or more the salary is paid as well as the incentive.")
-    fme_incentive = models.PositiveIntegerField("Incentive per successful client (₹)", default=FME_INCENTIVE_PER_CLIENT)
+    fme_incentive = models.PositiveIntegerField(
+        "Incentive per successful client at the target (₹)", default=FME_INCENTIVE_PER_CLIENT,
+        help_text="In a month the executive reaches the target: salary + this × successful clients.")
+    fme_below_rate = models.PositiveIntegerField(
+        "Per successful client below the target (₹)", default=FME_RATE_BELOW_TARGET,
+        help_text="In a month below the target: this × successful clients only — no salary.")
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+", editable=False)
     updated_at = models.DateTimeField(auto_now=True)
@@ -1142,6 +1149,9 @@ class SalarySheet(models.Model):
         "Field Marketing salary (₹)", default=0,
         help_text="From the Super Admin's pay rules; paid when the executive reaches the target.")
     fme_target = models.PositiveIntegerField("Field Marketing target (clients)", default=FME_TARGET_CLIENTS)
+    below_rate = models.PositiveIntegerField(
+        "Field Marketing per client below the target (₹)", default=FME_RATE_BELOW_TARGET,
+        help_text="A month below the target: this × successful clients only (no salary).")
     note = models.TextField(blank=True)
     prepared_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="+")
@@ -1204,21 +1214,22 @@ class SalaryLine(models.Model):
     def __str__(self):
         return "%s — %s" % (self.code, self.name)
 
-    def compute(self, rate=None, days=None, target=None):
+    def compute(self, rate=None, days=None, target=None, below=None):
         """Salary for the days paid + incentive + allowance − deductions (whole rupees, never below 0).
-        Field Marketing: the salary only when the month's successful clients reach the target."""
+        Field Marketing: at the target, the salary + rate × clients; below it, below-rate × clients only."""
         from decimal import ROUND_HALF_UP, Decimal
 
         days = days or self.sheet.days
         rate = self.sheet.incentive_rate if rate is None else rate
         target = self.sheet.fme_target if target is None else target
+        below = self.sheet.below_rate if below is None else below
         paid = min(Decimal(self.paid_days or 0), Decimal(days))
         earned = Decimal(self.monthly_salary or 0) * paid / Decimal(days)
         self.target_met = bool(self.is_fme and (self.clients_closed or 0) >= target)
         if self.is_fme and not self.target_met:
-            earned = Decimal(0)  # below the target: the incentive only
+            earned = Decimal(0)  # below the target: the below-target rate × clients only
         self.earned = int(earned.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-        self.incentive = (self.clients_closed or 0) * rate if self.is_fme else 0
+        self.incentive = (self.clients_closed or 0) * (rate if self.target_met else below) if self.is_fme else 0
         self.net_pay = max(0, self.earned + self.incentive + (self.other_allowance or 0) - (self.deduction or 0))
         return self.net_pay
 
@@ -1780,6 +1791,9 @@ class RenewalPayment(models.Model):
     note = models.CharField(max_length=300, blank=True)
     due_before = models.DateField("Next payment date before", null=True, blank=True)
     due_after = models.DateField("Next payment date after", null=True, blank=True)
+    # paid online through HDFC SmartGateway: approved automatically when HDFC confirms the payment
+    gateway_payment = models.OneToOneField("website.GatewayPayment", null=True, blank=True, on_delete=models.PROTECT,
+                                           related_name="renewal")
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -1789,6 +1803,20 @@ class RenewalPayment(models.Model):
     def __str__(self):
         return "Renewal #%d — %s (%s)" % (self.pk or 0, self.subscription.name if self.subscription_id else "",
                                           self.get_status_display())
+
+    @property
+    def online(self):
+        """Paid through HDFC SmartGateway (confirmed by the bank)."""
+        return self.gateway_payment_id is not None
+
+
+class RenewalSchedule(ClientJob):
+    """The live clients' next payments (admin › Renewal schedule): the same rows as Client jobs, listed by due date."""
+
+    class Meta:
+        proxy = True
+        verbose_name = "Next renewal payment"
+        verbose_name_plural = "Renewal schedule (next payments)"
 
 
 # ---------------------------------------------------------------------------

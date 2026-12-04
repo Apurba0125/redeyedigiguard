@@ -6,7 +6,7 @@ Field Marketing pay (rules set by the Super Admin: ERP › Salary sheets › Fie
     Observer) — counted in the month the client went live (ClientJob.live_since), from the Subscription form /
     client job data with the executive's code; field visits are never counted;
   * successful clients >= target (15): the monthly salary + Rs. 250 × successful clients;
-  * fewer than the target: Rs. 250 × successful clients only (no salary).
+  * fewer than the target: Rs. 881 × successful clients only (no salary) — PaySettings.fme_below_rate.
 
 Vendor manpower (HR record › Payroll = vendor) is paid by the vendor and is never put on the company's sheet.
 """
@@ -61,7 +61,7 @@ def closed_clients(code, month, staff=None):
 
 def pay_rules():
     p = PaySettings.load()
-    return {"salary": p.fme_salary, "target": p.fme_target, "rate": p.fme_incentive}
+    return {"salary": p.fme_salary, "target": p.fme_target, "rate": p.fme_incentive, "below": p.fme_below_rate}
 
 
 # ---------------------------------------------------------------------------
@@ -150,15 +150,17 @@ def recount(sheet):
     if sheet.status != SalarySheet.DRAFT:
         return
     rules = pay_rules()
-    if (sheet.incentive_rate, sheet.fme_salary, sheet.fme_target) != (rules["rate"], rules["salary"], rules["target"]):
-        sheet.incentive_rate, sheet.fme_salary, sheet.fme_target = rules["rate"], rules["salary"], rules["target"]
-        sheet.save(update_fields=["incentive_rate", "fme_salary", "fme_target", "updated_at"])
-    days, rate, target = sheet.days, sheet.incentive_rate, sheet.fme_target
+    now = (sheet.incentive_rate, sheet.fme_salary, sheet.fme_target, sheet.below_rate)
+    if now != (rules["rate"], rules["salary"], rules["target"], rules["below"]):
+        sheet.incentive_rate, sheet.fme_salary, sheet.fme_target, sheet.below_rate = (
+            rules["rate"], rules["salary"], rules["target"], rules["below"])
+        sheet.save(update_fields=["incentive_rate", "fme_salary", "fme_target", "below_rate", "updated_at"])
+    days, rate, target, below = sheet.days, sheet.incentive_rate, sheet.fme_target, sheet.below_rate
     for ln in sheet.lines.select_related("staff"):
         ln.clients_closed = closed_clients(ln.code, sheet.month, ln.staff).count() if ln.is_fme else 0
         if ln.is_fme:
             ln.monthly_salary = sheet.fme_salary
-        ln.compute(rate=rate, days=days, target=target)
+        ln.compute(rate=rate, days=days, target=target, below=below)
         ln.save(update_fields=["clients_closed", "monthly_salary", "target_met", "incentive", "earned", "net_pay"])
 
 
@@ -278,11 +280,13 @@ def my_incentive(member, month=None):
     the salary is earned (target reached)."""
     month = month_start(month or timezone.localdate())
     sheet = SalarySheet.objects.filter(month=month).exclude(status=SalarySheet.DRAFT).first()
-    rules = ({"rate": sheet.incentive_rate, "salary": sheet.fme_salary, "target": sheet.fme_target} if sheet
-             else pay_rules())
+    rules = ({"rate": sheet.incentive_rate, "salary": sheet.fme_salary, "target": sheet.fme_target,
+              "below": sheet.below_rate} if sheet else pay_rules())
     n = closed_clients(member.code, month, member).count()
     met = n >= rules["target"]
-    return {"month": month, "clients": n, "rate": rules["rate"], "amount": n * rules["rate"], "target": rules["target"],
+    per = rules["rate"] if met else rules["below"]
+    return {"month": month, "clients": n, "rate": per, "at_rate": rules["rate"], "below": rules["below"],
+            "amount": n * per, "target": rules["target"],
             "salary": rules["salary"], "met": met, "left": max(0, rules["target"] - n),
-            "total": n * rules["rate"] + (rules["salary"] if met else 0),
+            "total": n * per + (rules["salary"] if met else 0),
             "pct": min(100, round(100 * n / rules["target"])) if rules["target"] else 100}

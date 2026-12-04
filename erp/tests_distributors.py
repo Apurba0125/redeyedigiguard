@@ -39,9 +39,9 @@ class LiveClientMixin:
 
 
 class PayRulesTests(LiveClientMixin, WorkflowBase):
-    def set_rules(self, salary=12000, target=2, rate=250):
+    def set_rules(self, salary=12000, target=2, rate=250, below=881):
         r = self.boss_client().post(reverse("erp:pay_rules"), {"fme_salary": salary, "fme_target": target,
-                                                                "fme_incentive": rate})
+                                                                "fme_incentive": rate, "fme_below_rate": below})
         self.assertEqual(r.status_code, 302, r.content.decode()[-800:])
 
     def test_only_the_super_admin_sets_the_field_marketing_pay(self):
@@ -49,11 +49,11 @@ class PayRulesTests(LiveClientMixin, WorkflowBase):
             self.assertEqual(self.login(m).get(reverse("erp:pay_rules")).status_code, 403, m)
         self.assertEqual(self.boss_client().get(reverse("erp:pay_rules")).status_code, 200)
         r = self.boss_client().post(reverse("erp:pay_rules"), {"fme_salary": 9000, "fme_target": 0,
-                                                                "fme_incentive": 250})
+                                                                "fme_incentive": 250, "fme_below_rate": 881})
         self.assertContains(r, "at least 1 client")
         self.set_rules(9000, 15, 250)
         p = PaySettings.load()
-        self.assertEqual((p.fme_salary, p.fme_target, p.fme_incentive), (9000, 15, 250))
+        self.assertEqual((p.fme_salary, p.fme_target, p.fme_incentive, p.fme_below_rate), (9000, 15, 250, 881))
 
     def test_salary_only_when_the_target_is_reached(self):
         self.set_rules(salary=12000, target=2, rate=250)
@@ -66,7 +66,8 @@ class PayRulesTests(LiveClientMixin, WorkflowBase):
         sheet, _ = SA.prepare(SA.month_start(timezone.localdate()), self.hr.user)
         a, b = sheet.lines.get(staff=self.fme), sheet.lines.get(staff=self.fme2)
         self.assertEqual((a.clients_closed, a.target_met, a.earned, a.incentive, a.net_pay), (2, True, 12000, 500, 12500))
-        self.assertEqual((b.clients_closed, b.target_met, b.earned, b.incentive, b.net_pay), (1, False, 0, 250, 250))
+        # below the target: Rs. 881 × payment-completed clients only, no salary
+        self.assertEqual((b.clients_closed, b.target_met, b.earned, b.incentive, b.net_pay), (1, False, 0, 881, 881))
         # the rules change: the draft follows, an approved sheet would keep its own
         self.set_rules(salary=15000, target=1, rate=300)
         b.refresh_from_db()

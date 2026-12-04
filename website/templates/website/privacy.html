@@ -39,7 +39,7 @@ ul{margin:0 0 12px;padding-left:22px}
 li{margin:0 0 7px}
 b{color:var(--ink)}
 .foot{text-align:center;color:var(--muted);font-size:14px;margin-top:22px}
-.foot a{margin:0 8px}
+.foot a{margin:0 8px;display:inline-block}
 @media (max-width:560px){body{font-size:15.5px}.top img{height:40px}.top{padding-bottom:62px}}
 </style>
 </head>
@@ -67,6 +67,7 @@ b{color:var(--ink)}
     {% endfor %}
   </article>
   <p class="foot"><a href="{{ pdf }}" target="_blank" rel="noopener">Download this policy (PDF)</a></p>
+  <p class="foot">{% for href, label in links %}<a href="{{ href }}">{{ label }}</a>{% endfor %}</p>
   <p class="foot">{{ policy.values.legal|safe }} ·<a href="mailto:{{ s.email }}">{{ s.email }}</a> · <a href="/">Home</a> <a href="/client/login/" rel="nofollow">Client login</a> <a href="/erp/login/" rel="nofollow">Staff login</a></p>
 </main>
 </body>

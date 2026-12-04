@@ -9,6 +9,7 @@ from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -160,6 +161,67 @@ def renewal_list(request):
     return render(request, "erp/renewal_list.html", _ctx(request, page=page, tabs=tabs, tab=tab, q=q, counts=counts,
                                                          checker=access.can(request.user, "approve_payments"),
                                                          nav_on="erp:renewals"))
+
+
+@never_cache
+@_page
+def renewal_schedule(request):
+    """Every live client's next payment, soonest first (reminders go out by email by themselves)."""
+    tabs = [("soon", "Due in 7 days"), ("overdue", "Overdue"), ("month", "Due in 30 days"), ("all", "All live clients")]
+    tab = request.GET.get("tab") or "soon"
+    if tab not in dict(tabs):
+        tab = "soon"
+    rows = RN.schedule()
+    counts = {"overdue": sum(1 for r in rows if r["days"] < 0), "soon": sum(1 for r in rows if 0 <= r["days"] <= 7),
+              "month": sum(1 for r in rows if 0 <= r["days"] <= 30), "all": len(rows)}
+    keep = {"overdue": lambda r: r["days"] < 0, "soon": lambda r: 0 <= r["days"] <= 7,
+            "month": lambda r: 0 <= r["days"] <= 30, "all": lambda r: True}[tab]
+    q = request.GET.get("q", "").strip().lower()
+    shown = [r for r in rows if keep(r) and (not q or q in r["sub"].name.lower() or q in r["sub"].phone
+                                             or q.lstrip("#") == str(r["sub"].pk))]
+    due_total = sum(r["amount"] for r in rows if r["days"] <= 7)
+    return render(request, "erp/renewal_schedule.html", _ctx(
+        request, rows=shown, tabs=tabs, tab=tab, q=request.GET.get("q", "").strip(), counts=counts,
+        due_total=due_total, remind_days=[d for d in RN.REMIND_DAYS if d > 0], nav_on="erp:renewals"))
+
+
+@never_cache
+@_page
+@require_http_methods(["GET", "POST"])
+def online_payments(request):
+    """Payments made online through HDFC SmartGateway (subscriptions and renewals), to match with HDFC's settlement
+    report. "Paid — form not sent": a new client paid but did not finish the Subscription form — call them."""
+    from website import gateway
+    from website.models import GatewayPayment as GP
+
+    if request.method == "POST":
+        if not access.can(request.user, "approve_payments"):
+            raise PermissionDenied
+        gp = get_object_or_404(GP, order_id=request.POST.get("order", "")[:24])
+        gp = gateway.sync(gp)
+        messages.info(request, "Checked with HDFC: %s is %s%s." % (
+            gp.order_id, gp.get_status_display().lower(), " (%s)" % gp.error if gp.error else ""))
+        return redirect(request.get_full_path())
+    tabs = [("paid", "Paid"), ("unlinked", "Paid — form not sent"), ("open", "Not paid / failed"), ("all", "All")]
+    tab = request.GET.get("tab") or "paid"
+    if tab not in dict(tabs):
+        tab = "paid"
+    base = GP.objects.select_related("subscription")
+    unlinked = base.filter(status=GP.PAID, kind=GP.NEW_CLIENT, subscription__isnull=True)
+    qs = {"paid": base.filter(status=GP.PAID), "unlinked": unlinked, "open": base.exclude(status=GP.PAID),
+          "all": base}[tab]
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(Q(order_id__icontains=q) | Q(name__icontains=q) | Q(phone__icontains=q)
+                       | Q(bank_ref__icontains=q) | Q(txn_id__icontains=q))
+    from django.db.models import Sum
+    today = timezone.localdate()
+    month = base.filter(status=GP.PAID, paid_at__date__gte=today.replace(day=1))
+    page = Paginator(qs, PAGE_SIZE).get_page(request.GET.get("page"))
+    return render(request, "erp/online_payments.html", _ctx(
+        request, page=page, tabs=tabs, tab=tab, q=q, unlinked=unlinked.count(), mode=gateway.mode(),
+        month_count=month.count(), month_total=month.aggregate(t=Sum("amount"))["t"] or 0,
+        checker=access.can(request.user, "approve_payments"), nav_on="erp:renewals"))
 
 
 @never_cache
