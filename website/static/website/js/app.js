@@ -7121,6 +7121,30 @@ function GatewayBox({
     className: "errmsg"
   }, error), !waiting && h(PayTerms), test);
 }
+function GatewaySoon({
+  amount,
+  ready
+}) {
+  const h = React.createElement;
+  const [asked, setAsked] = useState(false);
+  return h("div", {
+    className: "gw-box full"
+  }, h("div", {
+    className: "upi-start"
+  }, h("span", {
+    className: "upi-ic"
+  }, h(Icon, {
+    n: "card"
+  })), h("div", null, h("b", null, "Pay securely online — HDFC Bank"), h("p", null, "Google Pay, PhonePe, Paytm, BHIM or any UPI app, a debit / credit card or net banking, on HDFC Bank's secure payment page.")), h("button", {
+    type: "button",
+    className: "btn",
+    disabled: !ready,
+    onClick: () => setAsked(true)
+  }, ready ? "Pay ₹" + inr(amount) + " now" : "Pay now")), asked && h("p", {
+    className: "fhint gw-test",
+    role: "status"
+  }, "Online payment through HDFC Bank opens very soon. For now, please pay with one of the options below and upload the proof."), h(PayTerms));
+}
 function FilePick({
   id,
   label,
@@ -7686,7 +7710,10 @@ function NewClientForm({
     className: "qsummary full"
   }, h(Icon, {
     n: "card"
-  }), h("span", null, planAmount ? h(React.Fragment, null, h("b", null, "Amount payable: ₹", inr(amount)), GST ? " (₹" + inr(planAmount) + " + " + GST + "% GST ₹" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), GW_ON ? h(GatewayBox, {
+  }), h("span", null, planAmount ? h(React.Fragment, null, h("b", null, "Amount payable: ₹", inr(amount)), GST ? " (₹" + inr(planAmount) + " + " + GST + "% GST ₹" + inr(gstOf(planAmount)) + ")" : null, " \xB7 ", P0.name, " \xB7 ", camN, " camera", camN > 1 ? "s" : "", " \xB7 ", P0.months, " month", P0.months > 1 ? "s" : "", " of monitoring", P0.paid ? " (pay for " + P0.paid + ")" : P0.off ? " (" + P0.off + "% off)" : "") : "Choose a payment plan and camera count to see the amount payable.")), !GW_ON && h(GatewaySoon, {
+    amount,
+    ready: !!planAmount
+  }), GW_ON ? h(GatewayBox, {
     params: {
       ...payParams,
       name: f.name.trim(),

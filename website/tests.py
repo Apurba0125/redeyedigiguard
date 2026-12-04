@@ -1656,6 +1656,7 @@ class SeoTests(Base):
             self.assertIn('"%s"' % url, app)
             self.assertContains(self.client.get("/privacy-policy/"), 'href="%s"' % url)
         self.assertIn("By paying you agree to our", app)
+        self.assertIn("Online payment through HDFC Bank opens very soon", app)  # Pay now shown before the keys
 
     @override_settings(ALLOWED_HOSTS=["www.redeyedigiguard.com", "origin.redeyedigiguard.com"])
     def test_only_the_real_address_is_indexed(self):
