@@ -88,6 +88,71 @@ class PayRulesTests(LiveClientMixin, WorkflowBase):
         line.refresh_from_db()
         self.assertEqual(line.monthly_salary, 12000)
 
+    def set_role_salaries(self, **by_code):
+        """Super Admin's monthly salary by role; roles not named are set to 0."""
+        data = {"rules": "roles"}
+        for r in SA.salary_roles():
+            data["role-%d" % r.pk] = str(by_code.get(r.code, 0))
+        return self.boss_client().post(reverse("erp:pay_rules"), data)
+
+    def hr_saves(self, sheet, salary):
+        post = {"do": "save"}
+        for ln in sheet.lines.all():
+            post.update({"l%d-salary" % ln.pk: str(salary), "l%d-days" % ln.pk: str(sheet.days),
+                         "l%d-allowance" % ln.pk: "0", "l%d-deduction" % ln.pk: "0"})
+        self.login(self.hr).post(reverse("erp:salary_sheet", args=[sheet.pk]), post)
+
+    def test_super_admin_sets_a_monthly_salary_for_each_role(self):
+        acc_code, mgr_code = self.acc.role.code, self.mgr.role.code
+        # only the Super Admin; Field Marketing is not in the list (it has its own rules)
+        self.assertEqual(self.login(self.hr).post(reverse("erp:pay_rules"), {"rules": "roles"}).status_code, 403)
+        self.assertNotIn(self.fme.role, SA.salary_roles())
+        page = self.boss_client().get(reverse("erp:pay_rules")).content.decode()
+        self.assertIn("Monthly salary by role", page)
+        self.assertIn(self.acc.role.name, page)
+        # a wrong number: nothing is saved
+        bad = {"rules": "roles", "role-%d" % self.acc.role.pk: "12,000.50"}
+        self.assertContains(self.boss_client().post(reverse("erp:pay_rules"), bad), "whole number of rupees")
+        self.acc.role.refresh_from_db()
+        self.assertEqual(self.acc.role.monthly_salary, 0)
+        self.assertEqual(self.set_role_salaries(**{acc_code: 20000}).status_code, 302)
+
+        # the sheet uses it, and HR cannot change it; a role without a salary stays HR's
+        sheet, _ = SA.prepare(SA.month_start(timezone.localdate()), self.hr.user)
+        acc, mgr = sheet.lines.get(staff=self.acc), sheet.lines.get(staff=self.mgr)
+        self.assertEqual((acc.monthly_salary, acc.salary_by_role, mgr.salary_by_role), (20000, True, False))
+        self.hr_saves(sheet, 31000)
+        acc.refresh_from_db(), mgr.refresh_from_db()
+        self.assertEqual((acc.monthly_salary, acc.net_pay, mgr.monthly_salary), (20000, 20000, 31000))
+        self.assertIn("set for the role by the Super Admin",
+                      self.login(self.hr).get(reverse("erp:salary_sheet", args=[sheet.pk])).content.decode())
+
+        # a change follows the draft; an approved sheet keeps the salary it was approved with
+        self.set_role_salaries(**{acc_code: 22000, mgr_code: 40000})
+        acc.refresh_from_db(), mgr.refresh_from_db()
+        self.assertEqual((acc.monthly_salary, mgr.monthly_salary, mgr.salary_by_role), (22000, 40000, True))
+        self.hr_saves(sheet, 15000)  # everyone else (no role salary) gets HR's figure
+        SA.approve(sheet.pk, self.hr.user)
+        self.set_role_salaries(**{acc_code: 50000})
+        acc.refresh_from_db()
+        self.assertEqual(acc.monthly_salary, 22000)
+
+        # set back to 0 on a new draft: HR may type the salary again
+        sheet.month = sheet.month.replace(year=sheet.month.year - 1)
+        draft, _ = SA.prepare(sheet.month, self.hr.user)
+        self.assertTrue(draft.lines.get(staff=self.acc).salary_by_role)
+        self.set_role_salaries()
+        self.hr_saves(draft, 18000)
+        line = draft.lines.get(staff=self.acc)
+        self.assertEqual((line.salary_by_role, line.monthly_salary), (False, 18000))
+
+    def test_an_hr_record_without_a_login_gets_the_salary_of_the_role_named_like_its_post(self):
+        self.set_role_salaries(**{self.tech.role.code: 16000})
+        table = SA._role_salaries()
+        self.assertEqual(SA.role_salary(None, self.tech.role.name.upper(), table), 16000)
+        self.assertEqual(SA.role_salary(None, "Some other post", table), 0)
+        self.assertEqual(SA.role_salary(self.tech, "", table), 16000)
+
 
 class VendorManpowerTests(WorkflowBase):
     def test_vendor_manpower_is_not_on_the_company_salary_sheet(self):

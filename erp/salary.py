@@ -8,6 +8,11 @@ Field Marketing pay (rules set by the Super Admin: ERP › Salary sheets › Fie
   * successful clients >= target (15): the monthly salary + Rs. 250 × successful clients;
   * fewer than the target: Rs. 881 × successful clients only (no salary) — PaySettings.fme_below_rate.
 
+Other employees: the Super Admin can set a monthly salary for each role (Pay rules › Monthly salary by role /
+Role.monthly_salary). A draft sheet then uses it for everyone in that role (an HR record without a login: the role
+named like their post) and HR cannot change it there; a role left at 0 keeps the old way — last month's salary, or
+the offer letter, typed in by HR.
+
 Vendor manpower (HR record › Payroll = vendor) is paid by the vendor and is never put on the company's sheet.
 """
 import datetime
@@ -21,7 +26,7 @@ from django.utils import timezone
 from website.models import Employee, Subscription
 
 from . import workflow
-from .models import ClientJob, PaySettings, Recruitment, SalaryLine, SalarySheet, StaffMember
+from .models import ClientJob, PaySettings, Recruitment, Role, SalaryLine, SalarySheet, StaffMember
 from .recruitment import inr
 
 
@@ -65,6 +70,34 @@ def pay_rules():
 
 
 # ---------------------------------------------------------------------------
+# monthly salary by role (Super Admin)
+# ---------------------------------------------------------------------------
+
+def salary_roles():
+    """Roles whose monthly salary the Super Admin sets on Pay rules (Field Marketing has its own rules)."""
+    return [r for r in Role.objects.filter(is_active=True).order_by("order", "name") if not r.has("submit_visit")]
+
+
+def _role_salaries():
+    """{role id: salary} and {lower-case role name: salary} for roles with a salary set."""
+    by_id, by_name = {}, {}
+    for r in salary_roles():
+        if r.monthly_salary:
+            by_id[r.pk] = r.monthly_salary
+            by_name[r.name.strip().lower()] = r.monthly_salary
+    return by_id, by_name
+
+
+def role_salary(staff, designation, table=None):
+    """The Super Admin's salary for this person's role, or 0. A login: its role; an HR record without a login:
+    the role with the same name as their post."""
+    by_id, by_name = table or _role_salaries()
+    if staff is not None:
+        return by_id.get(staff.role_id, 0)
+    return by_name.get((designation or "").strip().lower(), 0)
+
+
+# ---------------------------------------------------------------------------
 # who is on the sheet
 # ---------------------------------------------------------------------------
 
@@ -95,10 +128,13 @@ def _people():
 
 
 def _default_salary(person, before):
-    """Last month's salary for this person, else the salary in their offer letter, else 0. Field Marketing: the
-    Super Admin's salary (paid only when the target is reached)."""
+    """The Super Admin's salary for the role, else last month's salary for this person, else the salary in their
+    offer letter, else 0. Field Marketing: the Super Admin's Field Marketing salary (paid only at the target)."""
     if person["is_fme"]:
         return PaySettings.load().fme_salary
+    fixed = role_salary(person["staff"], person["designation"])
+    if fixed:
+        return fixed
     q = SalaryLine.objects.filter(sheet__month__lt=before)
     if person["staff"] is not None:
         q = q.filter(Q(staff=person["staff"]) | Q(code=person["code"]))
@@ -156,12 +192,20 @@ def recount(sheet):
             rules["rate"], rules["salary"], rules["target"], rules["below"])
         sheet.save(update_fields=["incentive_rate", "fme_salary", "fme_target", "below_rate", "updated_at"])
     days, rate, target, below = sheet.days, sheet.incentive_rate, sheet.fme_target, sheet.below_rate
+    table = _role_salaries()
     for ln in sheet.lines.select_related("staff"):
         ln.clients_closed = closed_clients(ln.code, sheet.month, ln.staff).count() if ln.is_fme else 0
         if ln.is_fme:
-            ln.monthly_salary = sheet.fme_salary
+            ln.monthly_salary, ln.salary_by_role = sheet.fme_salary, False
+        else:
+            fixed = role_salary(ln.staff, ln.designation, table)
+            if fixed:
+                ln.monthly_salary, ln.salary_by_role = fixed, True
+            else:
+                ln.salary_by_role = False  # no role salary: the figure stays and HR can change it
         ln.compute(rate=rate, days=days, target=target, below=below)
-        ln.save(update_fields=["clients_closed", "monthly_salary", "target_met", "incentive", "earned", "net_pay"])
+        ln.save(update_fields=["clients_closed", "monthly_salary", "salary_by_role", "target_met", "incentive",
+                               "earned", "net_pay"])
 
 
 def totals(sheet):
@@ -199,7 +243,7 @@ def save_lines(sheet, post):
             continue
         if p + "days" not in post:
             continue
-        if not ln.is_fme:
+        if not ln.is_fme and not ln.salary_by_role:  # role salaries are the Super Admin's, not edited here
             ln.monthly_salary = _whole(post.get(p + "salary"), "The monthly salary", ln.name)
         ln.other_allowance = _whole(post.get(p + "allowance"), "The allowance", ln.name)
         ln.deduction = _whole(post.get(p + "deduction"), "The deduction", ln.name)

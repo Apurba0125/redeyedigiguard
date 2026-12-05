@@ -180,7 +180,7 @@ def dashboard_tiles(user):
 
 
 # ---------------------------------------------------------------------------
-# Field Marketing pay rules (Super Admin only)
+# Pay rules (Super Admin only): Field Marketing pay and the monthly salary of every other role
 # ---------------------------------------------------------------------------
 
 class PayRulesForm(forms.ModelForm):
@@ -195,22 +195,65 @@ class PayRulesForm(forms.ModelForm):
         return n
 
 
+MAX_ROLE_SALARY = 10_00_000  # Rs. 10 lakh a month: anything above is a typing mistake
+
+
+def _recount_drafts():
+    n = 0
+    for sheet in SalarySheet.objects.filter(status=SalarySheet.DRAFT):
+        SA.recount(sheet)  # drafts follow the rules; approved / paid sheets keep theirs
+        n += 1
+    return " %d draft salary sheet(s) recalculated." % n if n else ""
+
+
+def _role_rows(roles, post=None):
+    """[(role, value shown, error)] for the salary-by-role form; with post, also checks the numbers."""
+    rows, clean = [], {}
+    for r in roles:
+        if post is None:
+            rows.append((r, r.monthly_salary, ""))
+            continue
+        raw = (post.get("role-%d" % r.pk) or "0").strip().replace(",", "")
+        err = ""
+        if not raw.isdigit():
+            err = "Enter a whole number of rupees (0 = not set)."
+        elif int(raw) > MAX_ROLE_SALARY:
+            err = "Too large — enter the salary per month."
+        else:
+            clean[r.pk] = int(raw)
+        rows.append((r, raw, err))
+    return rows, clean
+
+
 @never_cache
 @access.super_admin_only
 @require_http_methods(["GET", "POST"])
 def pay_rules(request):
     obj = PaySettings.load()
-    form = PayRulesForm(request.POST or None, instance=obj)
-    if request.method == "POST" and form.is_valid():
+    roles = SA.salary_roles()
+    from django.db.models import Count, Q
+    from .models import Role
+    people = dict(Role.objects.annotate(n=Count("members", filter=Q(members__user__is_active=True)))
+                  .values_list("pk", "n"))
+    for r in roles:
+        r.people = people.get(r.pk, 0)
+    which = request.POST.get("rules") if request.method == "POST" else None
+    form = PayRulesForm(request.POST if which != "roles" and request.method == "POST" else None, instance=obj)
+    rows, clean = _role_rows(roles, request.POST if which == "roles" else None)
+    if which == "roles":
+        if all(not err for _, _, err in rows):
+            changed = [r for r in roles if r.monthly_salary != clean[r.pk]]
+            for r in changed:
+                r.monthly_salary = clean[r.pk]
+                r.save(update_fields=["monthly_salary"])
+            messages.success(request, "Monthly salary by role saved (%d changed).%s" % (len(changed), _recount_drafts()))
+            return redirect("erp:pay_rules")
+        messages.error(request, "Please correct the salaries marked below.")
+    elif request.method == "POST" and form.is_valid():
         rules = form.save(commit=False)
         rules.updated_by = request.user
         rules.save()
-        n = 0
-        for sheet in SalarySheet.objects.filter(status=SalarySheet.DRAFT):
-            SA.recount(sheet)  # drafts follow the rules; approved / paid sheets keep theirs
-            n += 1
-        messages.success(request, "Field Marketing pay rules saved.%s" % (
-            " %d draft salary sheet(s) recalculated." % n if n else ""))
+        messages.success(request, "Field Marketing pay rules saved.%s" % _recount_drafts())
         return redirect("erp:pay_rules")
     month = SA.month_start(timezone.localdate())
     from .models import StaffMember
@@ -218,4 +261,4 @@ def pay_rules(request):
             if m.role.has("submit_visit")]
     progress = [{"m": m, **SA.my_incentive(m, month)} for m in fmes]
     return render(request, "erp/pay_rules.html", _ctx(request, nav_on="erp:salary_list", form=form, obj=obj,
-                                                      month=month, progress=progress))
+                                                      month=month, progress=progress, role_rows=rows))

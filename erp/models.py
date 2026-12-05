@@ -82,6 +82,10 @@ class Role(models.Model):
     is_active = models.BooleanField(default=True)
     is_system = models.BooleanField(default=False, editable=False)
     order = models.PositiveIntegerField(default=100)
+    monthly_salary = models.PositiveIntegerField(
+        "Monthly salary (₹)", default=0, editable=False,
+        help_text="Set by the Super Admin on Pay rules. Used on the salary sheet for everyone in this role; "
+                  "0 = not set (HR enters each person's salary on the sheet).")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1195,6 +1199,9 @@ class SalaryLine(models.Model):
     designation = models.CharField(max_length=100, blank=True)
     is_fme = models.BooleanField("Field Marketing (gets incentive)", default=False)
     monthly_salary = models.PositiveIntegerField("Monthly salary (₹)", default=0)
+    salary_by_role = models.BooleanField(
+        "Salary set by the Super Admin for the role", default=False,
+        help_text="The monthly salary comes from Pay rules (salary by role); HR cannot change it on the sheet.")
     paid_days = models.DecimalField("Days paid", max_digits=4, decimal_places=1, default=0)
     clients_closed = models.PositiveIntegerField("Successful clients (payment approved + live)", default=0)
     target_met = models.BooleanField("Field Marketing target reached", default=False)

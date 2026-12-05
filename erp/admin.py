@@ -43,8 +43,8 @@ class SuperAdminOnly(admin.ModelAdmin):
 
 @admin.register(Role)
 class RoleAdmin(SuperAdminOnly):
-    list_display = ["name", "code", "capabilities", "hr_can_assign", "is_active", "is_system"]
-    readonly_fields = ["code", "is_system"]
+    list_display = ["name", "code", "monthly_salary", "capabilities", "hr_can_assign", "is_active", "is_system"]
+    readonly_fields = ["code", "is_system", "monthly_salary"]
 
     def changelist_view(self, request, extra_context=None):
         extra_context = {**(extra_context or {}), "title": "Roles (create and edit them in the staff portal: /erp/roles/)"}
@@ -1104,7 +1104,7 @@ class SalaryLineAdmin(SuperAdminOnly):
     search_fields = ["code", "name", "designation"]
     actions = ["export_csv"]
     readonly_fields = ["sheet", "staff", "employee", "code", "name", "designation", "is_fme", "monthly_salary",
-                       "paid_days", "clients_closed", "target_met", "incentive", "other_allowance", "deduction", "deduction_note",
+                       "salary_by_role", "paid_days", "clients_closed", "target_met", "incentive", "other_allowance", "deduction", "deduction_note",
                        "earned", "net_pay"]
     fields = readonly_fields
 

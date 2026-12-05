@@ -29,7 +29,7 @@
   {% for ln in lines %}<tr{% if not ln.monthly_salary and not ln.incentive %} class="missing"{% endif %}>
     <td><b>{{ ln.name }}</b><div class="help">{{ ln.code }} · {{ ln.designation }}</div></td>
     {% if editable %}
-    <td class="num">{% if ln.is_fme %}{{ ln.monthly_salary|inr }}<div class="help">{% if ln.target_met %}target reached{% else %}paid at {{ sheet.fme_target }} clients{% endif %}</div>{% else %}<input type="number" min="0" step="100" name="l{{ ln.pk }}-salary" value="{{ ln.monthly_salary }}" aria-label="Monthly salary of {{ ln.name }}">{% endif %}</td>
+    <td class="num">{% if ln.is_fme %}{{ ln.monthly_salary|inr }}<div class="help">{% if ln.target_met %}target reached{% else %}paid at {{ sheet.fme_target }} clients{% endif %}</div>{% elif ln.salary_by_role %}{{ ln.monthly_salary|inr }}<div class="help">set for the role by the Super Admin</div>{% else %}<input type="number" min="0" step="100" name="l{{ ln.pk }}-salary" value="{{ ln.monthly_salary }}" aria-label="Monthly salary of {{ ln.name }}">{% endif %}</td>
     <td class="num"><input type="number" min="0" max="{{ sheet.days }}" step="0.5" name="l{{ ln.pk }}-days" value="{{ ln.paid_days|floatformat:'-1' }}" aria-label="Days paid for {{ ln.name }}"></td>
     {% else %}
     <td class="num">{{ ln.monthly_salary|inr }}</td><td class="num">{{ ln.paid_days|floatformat:"-1" }} / {{ sheet.days }}</td>
@@ -54,7 +54,7 @@
   <div>
     <div><label for="s-note">Note for Accounts (optional)</label><input id="s-note" type="text" name="note" value="{{ sheet.note }}" maxlength="2000"></div>
   </div>
-  <p class="help">Salary for days paid = monthly salary × days paid ÷ {{ sheet.days }} (Field Marketing: only when the target is reached). Net pay = that + incentive + allowance − deductions. The salary starts from last month's sheet (or the offer letter). Vendor manpower is not on this sheet — the vendor pays them.</p>
+  <p class="help">Salary for days paid = monthly salary × days paid ÷ {{ sheet.days }} (Field Marketing: only when the target is reached). Net pay = that + incentive + allowance − deductions. The monthly salary comes from the Super Admin's salary for the role{% if is_super %} (<a href="{% url 'erp:pay_rules' %}">Pay rules</a>){% endif %}; for a role without one, it starts from last month's sheet (or the offer letter) and you can change it here. Vendor manpower is not on this sheet — the vendor pays them.</p>
   <div class="row" style="margin-top:10px">
     <button class="btn ghost" type="submit" name="do" value="save"><span class="mi">save</span>Save &amp; recalculate</button>
     <button class="btn ghost" type="submit" name="do" value="refresh"><span class="mi">person_add</span>Add new employees</button>

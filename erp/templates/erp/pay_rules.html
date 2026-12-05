@@ -1,12 +1,29 @@
 {% extends "erp/base.html" %}
 {% load erp_money %}
-{% block title %}Field Marketing pay rules{% endblock %}
-{% block heading %}Field Marketing pay rules{% endblock %}
+{% block title %}Pay rules{% endblock %}
+{% block heading %}Pay rules{% endblock %}
 {% block content %}
-<nav class="crumbs"><a href="{% url 'erp:salary_list' %}">Salary sheets</a><span class="mi">chevron_right</span>Field Marketing pay rules</nav>
-<h1>Field Marketing pay rules</h1>
-<p class="sub">Only the Super Admin can change these. A <b>successful client</b> is one whose payment Accounts approved and whose cameras went live (the Manager's last permission — the client is then given to an Observer) in that month.</p>
+<nav class="crumbs"><a href="{% url 'erp:salary_list' %}">Salary sheets</a><span class="mi">chevron_right</span>Pay rules</nav>
+<h1>Pay rules</h1>
+<p class="sub">Only the Super Admin can change these: the monthly salary of each role, and the Field Marketing pay. Saving recalculates the salary sheets that are still drafts; sheets HR has approved, or Accounts has paid, keep what they were made with.</p>
 
+<form class="card" method="post" novalidate id="role-salaries">{% csrf_token %}<input type="hidden" name="rules" value="roles">
+  <h2 style="margin-top:0">Monthly salary by role</h2>
+  <p class="help" style="margin-top:0">The salary sheet uses this for everyone in the role (an HR record without a login: the role with the same name as their post), and HR cannot change it on the sheet. Leave <b>0</b> to let HR enter each person's salary (from last month or the offer letter). Days paid, allowance and deductions are still entered by HR. Field Marketing Executives are paid by the rules below.</p>
+  <div class="tablewrap" style="border:0"><table>
+    <tr><th>Role</th><th class="num">People with a login</th><th class="num" style="width:220px">Monthly salary (₹)</th></tr>
+    {% for r, val, err in role_rows %}<tr>
+      <td><b>{{ r.name }}</b><div class="help">{{ r.code }}</div></td>
+      <td class="num">{{ r.people }}</td>
+      <td class="num"><input type="number" min="0" step="100" name="role-{{ r.pk }}" value="{{ val }}" aria-label="Monthly salary for {{ r.name }}"{% if err %} aria-invalid="true" aria-describedby="role-err-{{ r.pk }}"{% endif %}>
+        {% if err %}<div class="err" id="role-err-{{ r.pk }}">{{ err }}</div>{% elif not val or val == "0" %}<div class="help">not set — HR enters it</div>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="3" class="help">No roles yet.</td></tr>{% endfor %}
+  </table></div>
+  <button class="btn" type="submit" style="margin-top:12px"><span class="mi">save</span>Save the salaries</button>
+</form>
+
+<h2>Field Marketing pay</h2>
+<p class="sub">A <b>successful client</b> is one whose payment Accounts approved and whose cameras went live (the Manager's last permission — the client is then given to an Observer) in that month.</p>
 <div class="two-col">
   <form class="card" method="post" novalidate>{% csrf_token %}
     <h2 style="margin-top:0">Rules</h2>

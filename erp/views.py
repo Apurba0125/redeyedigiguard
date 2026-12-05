@@ -138,7 +138,7 @@ def _ctx(request, **extra):
          + ([("erp:distributor_applications", "Distributors", "handshake")] if "manage_distributors" in caps else
             [("erp:commission_list", "Distributor commission", "request_quote")] if "manage_salary" in caps else [])),
         ("Administration", [("erp:roles", "Roles", "admin_panel_settings"),
-                            ("erp:pay_rules", "Field Marketing pay", "price_change"),
+                            ("erp:pay_rules", "Pay rules (salaries)", "price_change"),
                             ("erp:logins", "Logins & passwords", "manage_accounts"),
                             ("admin:index", "Admin panel", "settings")]
          if is_super else []),
