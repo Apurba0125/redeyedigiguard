@@ -60,12 +60,22 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       return Promise.reject(new Error("This browser cannot use the camera on this page. Use Chrome, Edge or Safari (the site must open with https://)."));
     }
-    return navigator.mediaDevices.getUserMedia(constraints()).then(function (s) {
+    return navigator.mediaDevices.getUserMedia(constraints()).catch(function (e) {
+      /* the chosen camera is gone (unplugged since): try the best one still there */
+      if (selCam.value && e && (e.name === "NotFoundError" || e.name === "OverconstrainedError" || e.name === "NotReadableError")) {
+        selCam.value = "";
+        return listCameras().then(function () { return navigator.mediaDevices.getUserMedia(constraints()); });
+      }
+      throw e;
+    }).then(function (s) {
       stream = s;
       if (player) { player.stop(true); }
       video.srcObject = s; video.muted = true;
       var p = video.play(); if (p && p.catch) p.catch(function () {});
-      listCameras();
+      s.getVideoTracks().forEach(function (t) { t.onended = cameraGone; });
+      listCameras().then(function () {
+        try { if (usingId()) localStorage.setItem(CAM_KEY, usingId()); } catch (e) {}
+      });
       return s;
     }, function (e) {
       var name = e && e.name;
@@ -76,23 +86,126 @@
     });
   }
   function closeCamera() {
-    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    testing = false;
+    if (stream) {
+      stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+      stream = null;
+    }
     if (video.srcObject) video.srcObject = null;
   }
+
+  /* Which cameras this device has: found by themselves (built-in laptop / desktop camera, USB webcam, a phone's
+     front and back camera, virtual cameras), listed with their kind, the best one picked, the choice remembered on
+     this device, and the list kept up to date when a camera is plugged in or out. */
+  var CAM_KEY = "rdg-live-camera", testing = false, cams = [], camWait = false, noteAtStart = note.textContent;
+  var camHint = $("live-cam-hint"), btnTest = $("live-test");
+  var KINDS = {
+    back: ["back camera", 1], usb: ["USB / external webcam", 2], builtin: ["built-in camera", 3], front: ["front camera", 4],
+    other: ["camera", 5], virtual: ["virtual camera — not a real camera", 8], ir: ["infrared (face login) — no picture", 9]
+  };
+  function kindOf(lbl) {
+    var l = (lbl || "").toLowerCase();
+    if (/\bir\b|infrared|depth/.test(l)) return "ir";
+    if (/virtual|\bobs\b|manycam|snap camera|xsplit|droidcam|iriun|epoccam|broadcast|camo\b/.test(l)) return "virtual";
+    if (/back|rear|environment/.test(l)) return "back";
+    if (/front|facing user|selfie/.test(l)) return "front";
+    if (/integrated|built-?in|internal|truevision|facetime|easycamera|hp hd camera|hp wide vision|lenovo|chicony|realtek|bison|sonix|azurewave|quanta|usb2\.0 (hd|vga) uvc webcam/.test(l)) return "builtin";
+    if (/usb|logitech|lifecam|brio|c9\d\d|c[2-6]\d\d|razer|aukey|elgato|webcam|\([0-9a-f]{4}:[0-9a-f]{4}\)/.test(l)) return "usb";
+    return "other";
+  }
+  function camName(c, i) {
+    if (!c.label) return "Camera " + (i + 1);
+    var name = c.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").trim();
+    return name + " — " + KINDS[kindOf(c.label)][0];
+  }
+  function remembered() { try { return localStorage.getItem(CAM_KEY) || ""; } catch (e) { return ""; } }
+  function best(list) {
+    /* a phone: the back camera points at the room; a computer: a USB webcam, else the built-in one */
+    return list.slice().sort(function (a, b) { return KINDS[kindOf(a.label)][1] - KINDS[kindOf(b.label)][1]; })[0];
+  }
+  function usingId() {
+    var t = stream && stream.getVideoTracks()[0];
+    return t && t.getSettings ? t.getSettings().deviceId || "" : "";
+  }
   function listCameras() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-    navigator.mediaDevices.enumerateDevices().then(function (list) {
-      var cams = list.filter(function (d) { return d.kind === "videoinput"; });
-      var keep = selCam.value || (stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId) || "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+    return navigator.mediaDevices.enumerateDevices().then(function (list) {
+      cams = list.filter(function (d) { return d.kind === "videoinput"; });
+      var ids = cams.map(function (c) { return c.deviceId; });
+      var keep = [usingId(), selCam.value, remembered()].filter(function (id) { return id && ids.indexOf(id) >= 0; })[0];
+      if (!keep && cams.length && cams[0].deviceId) keep = best(cams).deviceId;
       selCam.innerHTML = "";
       cams.forEach(function (c, i) {
         var o = document.createElement("option");
-        o.value = c.deviceId; o.textContent = c.label || ("Camera " + (i + 1));
-        if (c.deviceId === keep) o.selected = true;
+        o.value = c.deviceId; o.textContent = camName(c, i);
+        if (c.deviceId && c.deviceId === keep) o.selected = true;
         selCam.appendChild(o);
       });
-      if (!cams.length) { var o = document.createElement("option"); o.value = ""; o.textContent = "No camera found"; selCam.appendChild(o); }
-    }).catch(function () {});
+      if (!cams.length) {
+        var o = document.createElement("option"); o.value = ""; o.textContent = "No camera found"; selCam.appendChild(o);
+      }
+      var named = cams.some(function (c) { return c.label; });
+      var real = cams.filter(function (c) { var k = kindOf(c.label); return k !== "virtual" && k !== "ir"; }).length;
+      camHint.textContent = !cams.length ? "No camera found on this device. Plug in a webcam — the list updates by itself." :
+        !named ? "The camera names show once the camera is allowed for this site — press “Test the camera”." :
+        real > 1 ? real + " cameras found on this device. The best one is chosen; pick another if it points the wrong way." :
+        real === 1 ? "1 camera found on this device." :
+        "Only a virtual or infrared camera was found — plug in a real webcam.";
+      return cams;
+    }).catch(function () { return []; });
+  }
+  /* the camera in use was unplugged or turned off: carry on with another one by itself */
+  function cameraGone() {
+    if (!stream) return;
+    var t = stream.getVideoTracks()[0];
+    var id = usingId();
+    var there = cams.some(function (c) { return c.deviceId && c.deviceId === id; });
+    if (t && t.readyState === "live" && (there || !id)) return;
+    var wasTesting = testing;
+    closeCamera();
+    selCam.value = "";
+    listCameras().then(function () {
+      if (!cams.length) {
+        show("videocam_off", "The camera was unplugged and no other camera was found. Plug in a camera — sending starts again by itself.");
+        say("The camera was unplugged.", true);
+        camWait = wantSend;   // the next plugged-in camera carries on (see devicechange)
+        return;
+      }
+      say("The camera was unplugged — now using " + selCam.options[selCam.selectedIndex].textContent + ".", true);
+      if (wantSend) send(); else if (wasTesting) startTest();
+    });
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener("devicechange", function () {
+      listCameras().then(function () {
+        if (camWait && wantSend && !stream && cams.length) {
+          camWait = false;
+          say("A camera was plugged in — sending again.");
+          send();
+        } else cameraGone();
+      });
+    });
+  }
+
+  /* look at the camera before sending (nothing is sent) */
+  function startTest() {
+    if (wantSend || busy) return;
+    if (player && player.active) player.stop(true);
+    say("Turning on the camera…");
+    openCamera().then(function () {
+      testing = true;
+      label("Camera test — not sent");
+      show("", "");
+      say("Camera test: only you see this. Point the camera at the room, then press “Send from this device”.");
+      render();
+    }, function (e) { show("videocam_off", e.message); say(e.message, true); render(); });
+  }
+  function stopTest() {
+    closeCamera();
+    label("");
+    show("videocam", "Camera test ended.");
+    say(noteAtStart);
+    render();
   }
 
   /* ---------------- sending (WHIP) ---------------- */
@@ -187,7 +300,7 @@
     retryDelay = Math.min(retryDelay * 2, 30000);
   }
   function stopSending() {
-    wantSend = false; sending = false; clearTimeout(retryTimer); remember(false);
+    wantSend = false; sending = false; camWait = false; clearTimeout(retryTimer); remember(false);
     if (whipAt && mine) {
       fetch(whipAt + (whipAt.indexOf("?") < 0 ? "?" : "&") + "pass=" + encodeURIComponent(mine.key),
             {method: "DELETE", headers: {"Authorization": auth()}}).catch(function () {});
@@ -202,6 +315,7 @@
   function sendRoom(roomId) {
     if (busy || !roomId) return Promise.resolve();
     busy = true; btnSend.disabled = true;
+    testing = false;   // a camera test carries on as the real picture
     if (player) player.stop(true);
     say("Turning on the camera…");
     return openCamera().then(function () {
@@ -334,7 +448,10 @@
     }
     if (stopForm) stopForm.hidden = !on;
     settings.classList.toggle("locked", wantSend);
-    if (!(player && player.active) && !wantSend) label("");
+    btnTest.hidden = wantSend;
+    btnTest.innerHTML = testing ? '<span class="mi">videocam_off</span>End the camera test'
+      : '<span class="mi">videocam</span>Test the camera (only you see it)';
+    if (!(player && player.active) && !wantSend && !testing) label("");
     renderRooms();
   }
   function refresh() {
@@ -425,11 +542,18 @@
   });
 
   $("live-full").addEventListener("click", function () { L.fullscreen(stage, video); });
+  btnTest.addEventListener("click", function () { if (testing) stopTest(); else startTest(); });
+  selCam.addEventListener("change", function () {
+    try { if (selCam.value) localStorage.setItem(CAM_KEY, selCam.value); } catch (e) {}  // this device's choice
+  });
   [selQ, selCam, chkMic].forEach(function (x) {
     x.addEventListener("change", function () {
       if (!stream) return;
+      var wasTesting = testing;
       closeCamera();
-      if (wantSend) send(); else openCamera().catch(function (err) { say(err.message, true); });
+      if (wantSend) send();
+      else if (wasTesting) startTest();
+      else openCamera().catch(function (err) { say(err.message, true); });
     });
   });
 

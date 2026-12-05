@@ -43,11 +43,13 @@
     <div class="live-settings" id="live-settings">
       <div class="wide"><label for="live-room">This device is in</label>
         <select id="live-room">{% for r in my_rooms %}<option value="{{ r.pk }}">{{ r.name }}</option>{% empty %}<option value="">No room</option>{% endfor %}</select></div>
-      <div><label for="live-camera">Camera</label>
-        <select id="live-camera"><option value="">Default camera</option></select></div>
-      <div><label for="live-quality">Picture</label>
+      <div class="wide"><label for="live-camera">Camera</label>
+        <select id="live-camera" aria-describedby="live-cam-hint"><option value="">Default camera</option></select>
+        <p class="help live-cam-hint" id="live-cam-hint" aria-live="polite"></p></div>
+      <div class="wide"><label for="live-quality">Picture</label>
         <select id="live-quality">{% for k, label in qualities %}<option value="{{ k }}"{% if sess and sess.quality == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
       <label class="live-check"><input type="checkbox" id="live-mic"> Send sound from the microphone</label>
+      <button class="btn ghost sm wide" id="live-test" type="button"><span class="mi">videocam</span>Test the camera (only you see it)</button>
     </div>
 
     <div class="live-actions">
