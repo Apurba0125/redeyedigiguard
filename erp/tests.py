@@ -250,6 +250,14 @@ class LoginTests(Base):
         self.assertRedirects(c.get("/admin/"), reverse("erp:password"), fetch_redirect_response=False)
 
 
+class PasswordEyeTests(TestCase):
+    def test_every_login_page_has_the_show_password_button(self):
+        for url in (reverse("erp:login"), reverse("client_login"), "/admin/login/"):
+            page = self.client.get(url)
+            self.assertContains(page, 'type="password"', msg_prefix=url)
+            self.assertContains(page, "erp/password_eye.js", msg_prefix=url)
+
+
 class VisitTests(Base):
     def test_fme_submits_visit_with_server_time(self):
         c = self.login(self.fme)

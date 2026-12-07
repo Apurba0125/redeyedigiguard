@@ -17,7 +17,7 @@
   {% block content %}{% endblock %}
   <p class="help" style="text-align:center;margin:28px 0 10px">Need help? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>. · <a href="/privacy-policy/">Privacy Policy</a></p>
 </main>
-<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script><script src="{% vstatic 'erp/password_eye.js' %}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
