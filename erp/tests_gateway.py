@@ -3,9 +3,11 @@ themselves when HDFC confirms them, the renewal schedule and the payment reminde
 import base64
 import datetime
 import re
+from io import StringIO
 from unittest import mock
 
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -227,6 +229,36 @@ class HdfcApiTests(LiveClientMixin, WorkflowBase):
             self.assertEqual((st["status"], st["ref"], st["method"]), ("paid", "412345678901", "UPI GOOGLEPAY"))
             self.assertEqual(calls[-1][:2], ("GET", "/orders/%s" % res["order"]))
 
+    def test_request_follows_hdfc_guide(self):
+        """The headers and fields HDFC's API guide asks for."""
+        keys = dict(self.KEYS, HDFC_SG_CLIENT_ID="")
+        with override_settings(**keys):
+            h = gateway._headers("rdg1")
+            self.assertEqual(h["Authorization"], "Basic " + base64.b64encode(b"key1").decode())
+            self.assertEqual((h["x-merchantid"], h["x-resellerid"], h["x-customerid"]), ("m1", "hdfc_reseller", "rdg1"))
+            self.assertEqual(gateway.client_id(), "hdfcmaster")
+        with override_settings(**dict(keys, HDFC_SG_MODE="live")):
+            self.assertEqual((gateway.mode(), gateway.client_id()), ("live", "m1"))
+        self.assertEqual(gateway._plain_name("M/s Roy & Sons, (Kolkata)"), "M s Roy Sons (Kolkata)")
+        self.assertEqual(gateway._plain_name("অমিত"), "Customer")
+
+    def test_hdfc_check_command(self):
+        def run(answer, *args):
+            out = StringIO()
+            with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", side_effect=answer) as call:
+                call_command("hdfc_check", *args, stdout=out)
+            self.assertNotIn("key1", out.getvalue())  # the key is never shown
+            return out.getvalue(), call
+
+        out, call = run([{"payment_links": {"web": "https://smartgateway.hdfcuat.bank.in/p/x"}}], "--pay")
+        self.assertIn("https://smartgateway.hdfcuat.bank.in/p/x", out)
+        self.assertEqual(call.call_args[0][2]["amount"], "1.00")
+        self.assertFalse(GatewayPayment.objects.exists())  # never becomes a client's payment
+        out, call = run([{"order_id": "RDGT1", "status": "CHARGED", "amount": 1}], "--order", "RDGT1")
+        self.assertIn("CHARGED", out)
+        with self.assertRaises(CommandError):
+            run(gateway.GatewayError("access_denied"))
+
     def test_amount_mismatch_is_not_paid(self):
         gp = GatewayPayment.objects.create(order_id="RDGS261203TEST01", kind="new", mode="uat", amount=5310)
         with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", return_value={
@@ -234,6 +266,16 @@ class HdfcApiTests(LiveClientMixin, WorkflowBase):
             gp = gateway.sync(gp)
         self.assertEqual(gp.status, GatewayPayment.FAILED)
         self.assertIn("Amount", gp.error)
+
+    def test_failed_payment_is_told_in_plain_words(self):
+        gp = GatewayPayment.objects.create(order_id="RDGS261203TEST03", kind="new", mode="uat", amount=5310)
+        for said, shown in (("AUTHORIZATION_FAILED", "The bank did not accept"), ("Insufficient funds", "Insufficient")):
+            with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", return_value={
+                    "order_id": gp.order_id, "status": "AUTHORIZATION_FAILED", "amount": 5310,
+                    "txn_detail": {"error_message": said}}):
+                gp = gateway.sync(gp)
+            self.assertEqual(gp.status, GatewayPayment.FAILED)
+            self.assertTrue(gp.error.startswith(shown), gp.error)
 
     def test_bank_down_keeps_the_status(self):
         gp = GatewayPayment.objects.create(order_id="RDGS261203TEST02", kind="new", mode="uat", amount=5310)

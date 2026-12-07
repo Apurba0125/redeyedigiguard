@@ -57,7 +57,7 @@ def mode():
         m = "simulator" if settings.DEBUG else "off"
     if m == "simulator":
         return m if settings.DEBUG else "off"  # the test checkout never runs on the server
-    if m in HOSTS and settings.HDFC_SG_MERCHANT_ID and settings.HDFC_SG_API_KEY and settings.HDFC_SG_CLIENT_ID:
+    if m in HOSTS and settings.HDFC_SG_MERCHANT_ID and settings.HDFC_SG_API_KEY:
         return m
     return "off"
 
@@ -70,6 +70,11 @@ def base_url():
     return getattr(settings, "HDFC_SG_BASE_URL", "") or HOSTS.get(mode(), "")
 
 
+def client_id():
+    """payment_page_client_id: HDFC's guide says "hdfcmaster" on the test system and the Merchant ID when live."""
+    return settings.HDFC_SG_CLIENT_ID or ("hdfcmaster" if mode() == "uat" else settings.HDFC_SG_MERCHANT_ID)
+
+
 def _digits(v):
     return re.sub(r"\D", "", v or "")
 
@@ -78,13 +83,19 @@ def customer_id(phone):
     return "rdg" + _digits(phone)[-10:]
 
 
+def _plain_name(v):
+    """HDFC takes only plain letters, digits and ().-_ in a name."""
+    return " ".join(re.sub(r"[^A-Za-z0-9().\-_ ]+", " ", v or "").split())[:40] or "Customer"
+
+
 # ---------------------------------------------------------------------------
 # HDFC API (server to server)
 # ---------------------------------------------------------------------------
 
 def _headers(cust=""):
-    token = base64.b64encode((settings.HDFC_SG_API_KEY + ":").encode()).decode()
+    token = base64.b64encode(settings.HDFC_SG_API_KEY.encode()).decode()  # the key alone, as in HDFC's guide
     h = {"Authorization": "Basic " + token, "x-merchantid": settings.HDFC_SG_MERCHANT_ID,
+         "x-resellerid": "hdfc_reseller",
          "Content-Type": "application/json", "Accept": "application/json", "version": "2023-06-30",
          "User-Agent": "RedEye-Website/1.0"}
     if cust:
@@ -106,7 +117,8 @@ def _call(method, path, body=None, cust=""):
             info = json.loads(e.read().decode("utf-8") or "{}")
         except ValueError:
             info = {}
-        msg = info.get("user_message") or info.get("error_message") or "HDFC answered %s." % e.code
+        msg = (info.get("user_message") or info.get("error_message") or info.get("error_code")
+               or "HDFC answered %s." % e.code)
         raise GatewayError(str(msg)[:200])
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise GatewayError("Could not reach HDFC (%s)." % e.__class__.__name__)
@@ -148,9 +160,9 @@ def start(request, kind, amount, *, name, phone, email, details, description, su
         body = {
             "order_id": gp.order_id, "amount": "%d.00" % amount, "customer_id": cust,
             "customer_email": gp.email, "customer_phone": _digits(phone)[-10:],
-            "payment_page_client_id": settings.HDFC_SG_CLIENT_ID, "action": "paymentPage",
+            "payment_page_client_id": client_id(), "action": "paymentPage",
             "return_url": request.build_absolute_uri(reverse("pay-return")),
-            "description": description[:100], "first_name": gp.name[:40],
+            "description": description[:100], "first_name": _plain_name(gp.name),
         }
         try:
             res = _call("POST", "/session", body, cust)
@@ -221,8 +233,10 @@ def _apply(gp, res, now):
         return False  # never un-pay a confirmed payment because of a later odd answer
     if st in FAILED_STATES:
         gp.status = GatewayPayment.FAILED
-        gp.error = str((res.get("txn_detail") or {}).get("error_message") or res.get("bank_error_message")
-                       or "The payment did not go through.")[:300]
+        why = str((res.get("txn_detail") or {}).get("error_message") or res.get("bank_error_message") or "").strip()
+        if re.fullmatch(r"[A-Z0-9_]*", why):  # nothing, or only a code such as AUTHORIZATION_FAILED
+            why = "The bank did not accept the payment. Please try again or use another way to pay."
+        gp.error = why[:300]
     elif st in ("", "NEW") and now - gp.created_at > LEFT_AFTER:
         gp.status, gp.error = GatewayPayment.FAILED, "Not paid — the payment page was closed."
     elif st and st != "NEW":

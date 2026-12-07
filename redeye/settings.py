@@ -6,6 +6,7 @@ manage.py). See `.env.example` for every option.
 """
 import hashlib
 import os
+import sys
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -95,10 +96,12 @@ CLIENT_EMAIL_RESET = os.environ.get("CLIENT_EMAIL_RESET", "1") == "1"
 HDFC_SG_MODE = os.environ.get("HDFC_SG_MODE", "").strip().lower()
 HDFC_SG_MERCHANT_ID = os.environ.get("HDFC_SG_MERCHANT_ID", "")
 HDFC_SG_API_KEY = os.environ.get("HDFC_SG_API_KEY", "")
-HDFC_SG_CLIENT_ID = os.environ.get("HDFC_SG_CLIENT_ID", "")  # payment_page_client_id
+HDFC_SG_CLIENT_ID = os.environ.get("HDFC_SG_CLIENT_ID", "")  # payment_page_client_id; empty: HDFC's usual one
 HDFC_SG_BASE_URL = os.environ.get("HDFC_SG_BASE_URL", "").rstrip("/")  # empty: HDFC's address for the mode
 HDFC_SG_WEBHOOK_USER = os.environ.get("HDFC_SG_WEBHOOK_USER", "")
 HDFC_SG_WEBHOOK_PASSWORD = os.environ.get("HDFC_SG_WEBHOOK_PASSWORD", "")
+if "test" in sys.argv[1:2]:  # the automatic tests never call HDFC, even with a key in .env
+    HDFC_SG_MODE, HDFC_SG_MERCHANT_ID, HDFC_SG_API_KEY = "", "", ""
 
 # Live stream (erp/live.py): the free MediaMTX streaming server runs next to the site.
 # The broadcasting browser sends the picture to LIVE_WEBRTC_URL; clients' browsers watch it from LIVE_HLS_URL;
