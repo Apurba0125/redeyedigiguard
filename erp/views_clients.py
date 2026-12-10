@@ -325,6 +325,7 @@ def vendors(request):
               "no_tax": all_v.filter(no_tax, is_active=True).count()}
     return render(request, "erp/vendor_list.html", _ctx(
         request, vendors=qs, q=q, district=district, kind=kind, status=status, totals=totals, email=email, tax=tax,
+        n_districts=District.objects.filter(is_active=True).count(),
         districts=District.objects.filter(erp_vendors__isnull=False).distinct().order_by("name")))
 
 

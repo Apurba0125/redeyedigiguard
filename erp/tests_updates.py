@@ -98,6 +98,31 @@ class VendorTaxTests(WorkflowBase):
         labels = [label for _, label in MovementForm().fields["vendor"].choices]
         self.assertIn("Barasat Electricals — Loudspeaker kit", labels)
 
+    def test_long_area_lists_are_short_with_read_more(self):
+        from website.models import District, PoliceStation
+
+        ds = [District.objects.create(name="Test District %02d" % i) for i in range(30)]
+        self.vendor.districts.set(District.objects.filter(is_active=True))
+        for i in range(12):
+            ps = PoliceStation.objects.create(name="Test PS %02d" % i, unit="Test Police")
+            ps.districts.add(ds[0])
+            self.vendor.police_stations.add(ps)
+        n = District.objects.filter(is_active=True).count()
+        page = self.login(self.hr).get(reverse("erp:vendors")).content.decode()
+        self.assertIn("All West Bengal", page)
+        self.assertIn("%d districts" % n, page)
+        self.assertIn('class="more-link"', page)  # "Read more" opens the full list
+        self.assertIn("12 police stations", page)
+        self.assertIn("Test PS 11", page)  # still there, inside the Read more list
+        # a few districts: short line with "+N more"
+        self.vendor.districts.set(ds[:5])
+        page = self.login(self.hr).get(reverse("erp:vendors")).content.decode()
+        self.assertIn("+2 more", page)
+        # admin: the same buttons and short columns
+        boss = self.boss_client()
+        self.assertContains(boss.get(reverse("admin:erp_vendor_add")), "erp/admin_vendor.js")
+        self.assertContains(boss.get(reverse("admin:erp_vendor_changelist")), "12 police stations")
+
     def test_admin_shows_and_requires_pan_and_gst(self):
         boss = self.boss_client()
         self.assertContains(boss.get(reverse("admin:erp_vendor_add")), "PAN &amp; GST (required)")

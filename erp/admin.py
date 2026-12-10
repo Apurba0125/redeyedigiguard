@@ -267,6 +267,9 @@ class VendorAdmin(SuperAdminOnly):
                      "police_stations__name", "address", "pan_number", "gst_number", "other_supplies"]
     filter_horizontal = ["districts", "police_stations"]
     readonly_fields = ["created_by", "created_at", "portal_link", "pan_link", "gst_link"]
+
+    class Media:
+        js = ["erp/admin_vendor.js"]
     fieldsets = [
         ("Firm & contact", {"fields": ["name", "contact_person", "mobile", "email", "address"]}),
         ("PAN & GST (required)", {"fields": ["pan_number", "pan_document", "pan_link", "gst_number", "gst_document",
@@ -325,10 +328,18 @@ class VendorAdmin(SuperAdminOnly):
 
     @admin.display(description="Districts")
     def district_list(self, obj):
-        return ", ".join(d.name for d in obj.districts.all()) or "—"
+        names = [d.name for d in obj.districts.all()]
+        if len(names) > 3:
+            from website.models import District
+            if len(names) >= District.objects.filter(is_active=True).count():
+                return "All West Bengal (%d districts)" % len(names)
+            return "%s +%d more" % (", ".join(names[:3]), len(names) - 3)
+        return ", ".join(names) or "—"
 
     @admin.display(description="Areas served")
     def areas_col(self, obj):
+        if len(obj.area_list) > 8:
+            return ", ".join(text for _icon, text in obj.area_summary)
         return "; ".join("%s: %s" % (label, ", ".join(values)) for label, _icon, values in obj.area_groups) or "—"
 
     @admin.display(description="Jobs", ordering="n_jobs")

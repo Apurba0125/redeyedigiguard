@@ -491,6 +491,19 @@ class Vendor(models.Model):
         return [g for g in groups if g[2]]
 
     @property
+    def area_summary(self):
+        """[(icon, '540 police stations')] - a short count of each kind of area, for long lists."""
+        words = {"local_police": "police station", "location_city": "town", "holiday_village": "locality",
+                 "pin_drop": "PIN code"}
+        out = []
+        for _label, icon, values in self.area_groups:
+            word = words[icon]
+            if len(values) != 1:
+                word = "localities" if word == "locality" else word + "s"
+            out.append((icon, "%d %s" % (len(values), word)))
+        return out
+
+    @property
     def area_list(self):
         """Every area served, as one list (police stations, towns, localities, PIN codes)."""
         return self.station_list + self.town_list + self.locality_list + self.pin_list

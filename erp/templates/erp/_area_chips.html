@@ -1,0 +1,1 @@
+<span class="area-chips grouped">{% for label, icon, values in groups %}<span class="grp" title="{{ label }}"><span class="mi" aria-label="{{ label }}">{{ icon }}</span>{% for a in values %}<span class="{% if icon == 'pin_drop' %}pin{% elif icon == 'local_police' %}ps{% endif %}">{{ a }}</span>{% endfor %}</span>{% endfor %}</span>

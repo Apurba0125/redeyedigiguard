@@ -366,7 +366,19 @@ label.switch input{margin-top:2px}label.switch small{display:block;color:var(--m
 .area-chips.grouped{display:grid;gap:6px}
 .area-chips .grp{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .area-chips .grp .mi{font-size:16px;color:var(--muted)}
+.area-chips span.grp,.area-chips .grp>span.mi{background:none;padding:0;border-radius:0}
 .area-chips span.pin{background:#eaf1ff;color:#1d4ed8}.area-chips span.ps{background:#f1ecff;color:#6d28d9}
+/* long district / area lists on vendor cards: short line + Read more */
+details.more>summary{list-style:none;cursor:pointer;display:block}
+details.more>summary::-webkit-details-marker{display:none}
+details.more .more-link::after{content:"Read more";margin-left:6px;color:var(--primary-ink);font-size:12px;font-weight:700;white-space:nowrap;text-decoration:underline}
+details.more[open]>summary .short{display:none}
+details.more[open]>summary .more-link::after{content:"Show less";margin-left:0}
+details.more[open]>summary{margin-bottom:6px}
+details.more .more-n{color:var(--muted);font-weight:600}
+details.more .full{max-height:300px;overflow:auto;padding-right:4px}
+.area-count{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;background:#e3f6f5;color:#0f766e;margin:0 4px 4px 0}
+.area-count .mi{font-size:15px}.area-count.ps{background:#f1ecff;color:#6d28d9}.area-count.pin{background:#eaf1ff;color:#1d4ed8}
 @media (max-width:900px){.area-grid{grid-template-columns:1fr}}
 /* recruitment card */
 .recruit{border-color:#c9d8fb}
