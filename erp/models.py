@@ -380,6 +380,8 @@ class Vendor(models.Model):
     supplies_material = models.BooleanField("Supplies CCTV material", default=True)
     does_installation = models.BooleanField("Does installation (fitter team)", default=True)
     supplies_manpower = models.BooleanField("Supplies manpower", default=False)
+    supplies_speaker_kit = models.BooleanField("Supplies loudspeaker kit", default=False,
+                                               help_text="Speakers, amplifier, microphone and wire.")
     supplies_other = models.BooleanField("Supplies something else", default=False)
     other_supplies = models.CharField("Other — what they supply", max_length=200, blank=True,
                                       help_text="e.g. Electrical work, networking, signboards")
@@ -418,7 +420,8 @@ class Vendor(models.Model):
         if not mobile:
             raise ValidationError({"mobile": "Enter a valid 10-digit Indian mobile number."})
         self.mobile = mobile
-        if not (self.supplies_material or self.does_installation or self.supplies_manpower or self.supplies_other):
+        if not (self.supplies_material or self.does_installation or self.supplies_manpower
+                or self.supplies_speaker_kit or self.supplies_other):
             raise ValidationError("Tick at least one thing this vendor supplies.")
         self.other_supplies = " ".join((self.other_supplies or "").split())
         if self.supplies_other and not self.other_supplies:
@@ -444,7 +447,8 @@ class Vendor(models.Model):
     @property
     def kinds(self):
         parts = [("CCTV material", self.supplies_material), ("Installation", self.does_installation),
-                 ("Manpower", self.supplies_manpower), (self.other_supplies or "Other", self.supplies_other)]
+                 ("Manpower", self.supplies_manpower), ("Loudspeaker kit", self.supplies_speaker_kit),
+                 (self.other_supplies or "Other", self.supplies_other)]
         return ", ".join(k for k, on in parts if on)
 
     @property

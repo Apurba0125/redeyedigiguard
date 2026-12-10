@@ -121,6 +121,36 @@
       }
       stations.classList.toggle("all-districts", !chosen.length);
     }
+    /* District-wise: ticking a district ticks all its police stations (untick the ones not served);
+       unticking it removes them, unless another ticked district holds them too. "All West Bengal" ticks
+       every district and police station in one click. */
+    function chosenDistricts() {
+      return Array.prototype.filter.call(districtBoxes, function (d) { return d.checked; }).map(function (d) { return d.value; });
+    }
+    Array.prototype.forEach.call(districtBoxes, function (d) {
+      d.addEventListener("change", function () {
+        var still = chosenDistricts();
+        items.forEach(function (it) {
+          if (it.ds.indexOf(d.value) < 0) return;
+          if (d.checked) it.cb.checked = true;
+          else if (!it.ds.some(function (x) { return still.indexOf(x) >= 0; })) it.cb.checked = false;
+        });
+      });
+    });
+    var quick = document.getElementById("area-quick"), allBtn = document.getElementById("area-all"),
+        clearBtn = document.getElementById("area-clear");
+    if (quick) quick.hidden = false;
+    if (allBtn) allBtn.addEventListener("click", function () {
+      Array.prototype.forEach.call(districtBoxes, function (d) { d.checked = true; });
+      items.forEach(function (it) { it.cb.checked = true; });
+      if (search) search.value = "";
+      filter();
+    });
+    if (clearBtn) clearBtn.addEventListener("click", function () {
+      Array.prototype.forEach.call(districtBoxes, function (d) { d.checked = false; });
+      items.forEach(function (it) { it.cb.checked = false; });
+      filter();
+    });
     Array.prototype.forEach.call(districtBoxes, function (d) { d.addEventListener("change", filter); });
     stations.addEventListener("change", filter);
     if (search) search.addEventListener("input", filter);

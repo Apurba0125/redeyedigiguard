@@ -13,6 +13,7 @@
   <a class="tile t-teal" href="?kind=supplies_material"><div class="top"><span class="chip"><span class="mi">inventory_2</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.material }}</div><div class="l">Supply CCTV material</div></a>
   <a class="tile t-amber" href="?kind=does_installation"><div class="top"><span class="chip"><span class="mi">construction</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.install }}</div><div class="l">Do installation</div></a>
   <a class="tile t-violet" href="?kind=supplies_manpower"><div class="top"><span class="chip"><span class="mi">group</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.manpower }}</div><div class="l">Supply manpower</div></a>
+  <a class="tile t-slate" href="?kind=supplies_speaker_kit"><div class="top"><span class="chip"><span class="mi">campaign</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.speaker }}</div><div class="l">Supply loudspeaker kit</div></a>
   <a class="tile {% if totals.no_email %}t-red{% else %}t-green zero{% endif %}" href="?email=missing"><div class="top"><span class="chip"><span class="mi">{% if totals.no_email %}mail_off{% else %}mark_email_read{% endif %}</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.no_email }}</div><div class="l">{% if totals.no_email %}Need an email (no proposals){% else %}All have an email{% endif %}</div></a>
   <a class="tile {% if totals.no_tax %}t-red{% else %}t-green zero{% endif %}" href="?tax=missing"><div class="top"><span class="chip"><span class="mi">{% if totals.no_tax %}assignment_late{% else %}verified{% endif %}</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ totals.no_tax }}</div><div class="l">{% if totals.no_tax %}Need PAN / GST details{% else %}All have PAN &amp; GST{% endif %}</div></a>
 </div>
@@ -28,6 +29,7 @@
     <option value="supplies_material"{% if kind == "supplies_material" %} selected{% endif %}>CCTV material</option>
     <option value="does_installation"{% if kind == "does_installation" %} selected{% endif %}>Installation</option>
     <option value="supplies_manpower"{% if kind == "supplies_manpower" %} selected{% endif %}>Manpower</option>
+    <option value="supplies_speaker_kit"{% if kind == "supplies_speaker_kit" %} selected{% endif %}>Loudspeaker kit</option>
     <option value="supplies_other"{% if kind == "supplies_other" %} selected{% endif %}>Other</option></select></div>
   <div><label for="v-s">Status</label><select id="v-s" name="status">
     <option value="active"{% if status == "active" %} selected{% endif %}>Active ({{ totals.active }})</option>
@@ -49,6 +51,7 @@
       {% if v.supplies_material %}<span class="kind tone-teal">CCTV material</span>{% endif %}
       {% if v.does_installation %}<span class="kind tone-amber">Installation</span>{% endif %}
       {% if v.supplies_manpower %}<span class="kind tone-violet">Manpower</span>{% endif %}
+      {% if v.supplies_speaker_kit %}<span class="kind tone-blue">Loudspeaker kit</span>{% endif %}
       {% if v.supplies_other %}<span class="kind tone-slate" title="Other">{{ v.other_supplies|default:"Other" }}</span>{% endif %}
     </div>
     <dl class="job-meta">

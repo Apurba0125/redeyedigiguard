@@ -79,6 +79,25 @@ class VendorTaxTests(WorkflowBase):
         self.assertEqual((v.supplies_other, v.other_supplies, v.kinds), (True, "Electrical work", "Electrical work"))
         self.assertIn("Electrical work", hr.get(reverse("erp:vendors") + "?kind=supplies_other").content.decode())
 
+    def test_loudspeaker_kit_vendor_is_easy_to_find(self):
+        from .views_stock import MovementForm
+
+        hr = self.login(self.hr)
+        page = hr.get(reverse("erp:vendor_new")).content.decode()
+        self.assertIn("Loudspeaker kit", page)
+        self.assertIn("All West Bengal", page)  # one click: every district and police station
+        r = hr.post(reverse("erp:vendor_new"), self.data(supplies_material=None, supplies_speaker_kit="on"))
+        self.assertEqual(r.status_code, 302)
+        v = Vendor.objects.get(name="Barasat Electricals")
+        self.assertEqual((v.supplies_speaker_kit, v.kinds), (True, "Loudspeaker kit"))
+        listing = hr.get(reverse("erp:vendors") + "?kind=supplies_speaker_kit").content.decode()
+        self.assertIn("Barasat Electricals", listing)
+        self.assertNotIn(self.vendor.name, listing)  # supplies CCTV material, not the loudspeaker kit
+        self.assertIn("Supply loudspeaker kit", listing)
+        # stock in: offered as "Bought from", with what it supplies
+        labels = [label for _, label in MovementForm().fields["vendor"].choices]
+        self.assertIn("Barasat Electricals — Loudspeaker kit", labels)
+
     def test_admin_shows_and_requires_pan_and_gst(self):
         boss = self.boss_client()
         self.assertContains(boss.get(reverse("admin:erp_vendor_add")), "PAN &amp; GST (required)")

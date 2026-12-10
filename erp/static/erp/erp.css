@@ -339,6 +339,7 @@ label.switch input{margin-top:2px}label.switch small{display:block;color:var(--m
 .checks.supply label:has(input:checked){border-color:var(--primary);background:#f3f7ff}
 .checks.supply small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
 .checks.supply input{margin-top:2px}
+.area-quick{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}.area-quick[hidden]{display:none}
 .district-checks>div,.district-checks ul{columns:2;column-gap:14px}
 .district-checks label{break-inside:avoid;margin:4px 0}
 @media (max-width:560px){.district-checks>div,.district-checks ul{columns:1}}

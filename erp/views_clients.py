@@ -297,7 +297,7 @@ def vendors(request):
                        | Q(pan_number__icontains=q) | Q(gst_number__icontains=q)).distinct()
     if district.isdigit():
         qs = qs.filter(districts__pk=int(district))
-    if kind in ("supplies_material", "does_installation", "supplies_manpower", "supplies_other"):
+    if kind in ("supplies_material", "does_installation", "supplies_manpower", "supplies_speaker_kit", "supplies_other"):
         qs = qs.filter(**{kind: True})
     no_email = Q(email="") & (Q(supplies_material=True) | Q(does_installation=True))
     no_tax = Q(pan_number="") | Q(pan_document="") | Q(gst_number="") | Q(gst_document="")
@@ -320,6 +320,7 @@ def vendors(request):
               "material": all_v.filter(is_active=True, supplies_material=True).count(),
               "install": all_v.filter(is_active=True, does_installation=True).count(),
               "manpower": all_v.filter(is_active=True, supplies_manpower=True).count(),
+              "speaker": all_v.filter(is_active=True, supplies_speaker_kit=True).count(),
               "no_email": all_v.filter(no_email, is_active=True).count(),
               "no_tax": all_v.filter(no_tax, is_active=True).count()}
     return render(request, "erp/vendor_list.html", _ctx(

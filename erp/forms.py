@@ -131,7 +131,7 @@ class VendorForm(forms.ModelForm):
         model = Vendor
         fields = ["name", "contact_person", "mobile", "email", "address", "pan_number", "pan_document",
                   "gst_number", "gst_document", "supplies_material", "does_installation",
-                  "supplies_manpower", "supplies_other", "other_supplies", "districts", "police_stations", "towns",
+                  "supplies_manpower", "supplies_speaker_kit", "supplies_other", "other_supplies", "districts", "police_stations", "towns",
                   "localities", "pin_codes", "notes", "is_active"]
         widgets = {
             "pan_number": forms.TextInput(attrs={"placeholder": "ABCDE1234F", "autocapitalize": "characters",

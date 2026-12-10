@@ -285,7 +285,7 @@ role(
             "%s → %s (or %s on an existing vendor)." % (M("Vendors"), B("Add vendor"), B("Edit")),
             "%s: firm name, mobile and %s. The email is needed: proposals, work orders and payment advice are "
             "emailed there." % (H("Firm & contact"), F("Email ID")),
-            "%s: tick CCTV material, Installation and/or Manpower." % H("What they supply"),
+            "%s: tick CCTV material, Installation, Manpower and/or Loudspeaker kit." % H("What they supply"),
             "%s: add at least one police station, town, locality or PIN code (the Manager sees vendors near the "
             "client)." % H("Areas served *"),
             "Keep %s ticked and press %s." % ("<b>Active</b>", B("Save vendor")),

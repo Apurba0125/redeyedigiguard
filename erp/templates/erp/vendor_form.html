@@ -49,6 +49,7 @@
         <label>{{ form.supplies_material }}<span><b>CCTV material</b><small>Cameras, NVR, wire, hard disk…</small></span></label>
         <label>{{ form.does_installation }}<span><b>Installation</b><small>Their own fitter team installs</small></span></label>
         <label>{{ form.supplies_manpower }}<span><b>Manpower</b><small>Staff on contract</small></span></label>
+        <label>{{ form.supplies_speaker_kit }}<span><b>Loudspeaker kit</b><small>Speakers, amplifier, microphone, wire</small></span></label>
         <label>{{ form.supplies_other }}<span><b>Other</b><small>Type what they supply</small></span></label>
       </div>
       <div class="hf other-supplies{% if form.other_supplies.errors %} has-err{% endif %}" id="other-supplies"{% if not form.supplies_other.value %} hidden{% endif %}>
@@ -65,7 +66,11 @@
       <p class="help" style="margin:0 0 4px">Add at least one. When the Manager orders for a client, vendors whose police station, town, locality or PIN code match the client's address are shown first.</p>
       <div class="area-grid">
         <div>
-          <span class="lbl"><span class="mi">map</span>Districts (zone)</span>
+          <span class="lbl"><span class="mi">map</span>Districts (zone) <small class="help" style="margin:0;font-weight:400">— ticking a district ticks all its police stations</small></span>
+          <div class="area-quick" id="area-quick" hidden>
+            <button type="button" class="btn ghost sm" id="area-all"><span class="mi">public</span>All West Bengal</button>
+            <button type="button" class="btn ghost sm" id="area-clear"><span class="mi">close</span>Clear</button>
+          </div>
           <div class="checks district-checks">{{ form.districts }}</div>
           {{ form.districts.errors }}
 

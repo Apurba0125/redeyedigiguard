@@ -260,7 +260,8 @@ class VendorAdmin(SuperAdminOnly):
     form = VendorAdminForm
     list_display = ["name", "contact_person", "mobile", "email_col", "kinds", "tax_col", "district_list", "areas_col",
                     "jobs_count", "is_active"]
-    list_filter = ["is_active", "supplies_material", "does_installation", "supplies_manpower", "supplies_other",
+    list_filter = ["is_active", "supplies_material", "does_installation", "supplies_manpower", "supplies_speaker_kit",
+                   "supplies_other",
                    "districts", "police_stations"]
     search_fields = ["name", "contact_person", "mobile", "email", "towns", "localities", "pin_codes",
                      "police_stations__name", "address", "pan_number", "gst_number", "other_supplies"]
@@ -272,8 +273,8 @@ class VendorAdmin(SuperAdminOnly):
                                              "gst_link"],
                                   "description": "The GST number must contain the vendor's PAN. Documents: PDF, "
                                                  "JPG or PNG, up to 5 MB."}),
-        ("Supplies", {"fields": ["supplies_material", "does_installation", "supplies_manpower", "supplies_other",
-                                 "other_supplies"]}),
+        ("Supplies", {"fields": ["supplies_material", "does_installation", "supplies_manpower", "supplies_speaker_kit",
+                                 "supplies_other", "other_supplies"]}),
         ("Areas served (at least one)", {"fields": ["districts", "police_stations", "towns", "localities", "pin_codes"],
                                           "description": "Towns, localities and PIN codes: separate them with commas."}),
         ("Other", {"fields": ["notes", "is_active", "created_by", "created_at", "portal_link"]}),

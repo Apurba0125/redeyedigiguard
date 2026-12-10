@@ -3,6 +3,7 @@ history, the kit recipes and the stock items."""
 import csv
 
 from django import forms
+from django.db.models import Q
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
@@ -24,14 +25,22 @@ from website.security import csv_writer
 MANUAL_KINDS = [(k, l) for k, l in StockMovement.KINDS if k not in (StockMovement.OPENING, StockMovement.USED)]
 
 
+class SupplierChoiceField(forms.ModelChoiceField):
+    """Each vendor with what it supplies, e.g. "Kolkata CCTV Supply — CCTV material, Loudspeaker kit"."""
+
+    def label_from_instance(self, obj):
+        return "%s — %s" % (obj.name, obj.kinds)
+
+
 class MovementForm(forms.Form):
     item = forms.ModelChoiceField(queryset=StockItem.objects.all(), label="Item", empty_label="Choose the item…")
     kind = forms.ChoiceField(choices=MANUAL_KINDS, label="What happened", widget=forms.RadioSelect,
                              initial=StockMovement.RECEIVED)
     quantity = forms.IntegerField(label="Quantity", min_value=0, max_value=100000,
                                   help_text="For a physical count, enter the total you counted.")
-    vendor = forms.ModelChoiceField(queryset=Vendor.objects.filter(is_active=True, supplies_material=True),
-                                    required=False, label="Bought from (vendor)", empty_label="— not from a listed vendor —")
+    vendor = SupplierChoiceField(queryset=Vendor.objects.filter(Q(supplies_material=True) | Q(supplies_speaker_kit=True),
+                                                                is_active=True),
+                                 required=False, label="Bought from (vendor)", empty_label="— not from a listed vendor —")
     reference = forms.CharField(label="Bill / challan no.", max_length=60, required=False)
     note = forms.CharField(label="Note", max_length=300, required=False,
                            widget=forms.TextInput(attrs={"placeholder": "e.g. 2 cameras broken in transit"}))
