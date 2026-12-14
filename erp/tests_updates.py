@@ -135,6 +135,42 @@ class VendorTaxTests(WorkflowBase):
         self.assertEqual(r.status_code, 302, r.content.decode()[-1500:])
 
 
+class FormKeepTests(WorkflowBase):
+    """erp/form_keep.js keeps what is typed until it is sent; it needs to know who is signed in and what happened."""
+
+    def tag(self, response):
+        page = response.content.decode()
+        self.assertEqual(page.count("erp/form_keep.js"), 1)
+        return page[page.index("erp/form_keep.js"):].split(">")[0], page
+
+    def test_every_page_carries_it(self):
+        hr = self.login(self.hr)
+        tag, page = self.tag(hr.get(reverse("erp:vendor_new")))
+        self.assertIn('data-user="%d"' % self.hr.user.pk, tag)  # another person on the same tab never sees it
+        self.assertNotIn("data-post", tag)
+        self.assertNotIn("data-hold", tag)
+        self.assertLess(page.index("erp/form_keep.js"), page.index("erp/tags.js"))  # before the page's own scripts
+        # a refused form: the answer to the POST says so, and the typed data stays
+        tag, _ = self.tag(hr.post(reverse("erp:vendor_new"), {"name": "X"}))
+        self.assertIn("data-post", tag)
+        tag, _ = self.tag(self.boss_client().get(reverse("admin:erp_vendor_add")))
+        self.assertNotIn("data-hold", tag)
+
+    def test_login_pages_hold_the_typed_data(self):
+        for url in (reverse("erp:login"), reverse("client_login"), reverse("admin:login")):
+            tag, _ = self.tag(self.client.get(url))
+            self.assertIn("data-hold", tag, url)
+            self.assertIn('data-user=""', tag, url)
+
+    def test_private_numbers_are_never_kept(self):
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("erp/form_keep.js"), encoding="utf-8") as f:
+            secret = next(line for line in f if "var SECRET" in line)
+        for name in ("pass", "otp", "csrf", "aadhaar", "voter_number", "passport_number", "account_number"):
+            self.assertIn(name, secret)
+
+
 class RenewalTests(WorkflowBase):
     def live_job(self, plan="quarterly"):
         job = self.quick_job(2)

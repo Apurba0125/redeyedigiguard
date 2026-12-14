@@ -25,6 +25,6 @@
     <p class="help" style="text-align:center;margin-top:18px"><a href="{% url 'client_login' %}">‹ Back to login</a></p>
   </form>
 </main>
-<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>{% include "erp/_form_keep.html" %}
 </body>
 </html>

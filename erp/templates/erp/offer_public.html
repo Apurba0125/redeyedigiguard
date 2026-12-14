@@ -49,6 +49,6 @@
     <p class="help" style="text-align:center;margin-top:18px">Questions? Call {{ cfg.contact_phone }} or write to <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>.</p>
   </div>
 </main>
-<script src="{% vstatic 'erp/csrf.js' %}" defer></script>
+<script src="{% vstatic 'erp/csrf.js' %}" defer></script>{% include "erp/_form_keep.html" %}
 </body>
 </html>

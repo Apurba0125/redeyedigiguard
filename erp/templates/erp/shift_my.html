@@ -15,7 +15,7 @@
       <p class="help" style="margin:4px 0 0">Sent at {{ due.check.submitted_at|date:"h:i A" }}{% if due.check.on_time %} — on time{% else %} — late{% endif %}. The next check opens at <b>{{ due.end|date:"h:i A" }}</b>.</p></div>
   </div>
   {% else %}
-  <form class="card shift-due now" method="post" enctype="multipart/form-data" id="shift-form" novalidate>{% csrf_token %}
+  <form class="card shift-due now" method="post" enctype="multipart/form-data" id="shift-form" data-keep="{{ due.deadline|date:'U' }}" novalidate>{% csrf_token %}
     <div class="shift-head">
       <span class="mi big">photo_camera</span>
       <div><h2 style="margin:0">Check due now: {{ due.label }}</h2>
@@ -268,7 +268,7 @@
       var fd = new FormData(form);
       Object.keys(taken).forEach(function (n) { fd.set(n, taken[n], taken[n].name); });
       fetch(form.action || location.href, {method: "POST", body: fd, credentials: "same-origin"})
-        .then(function (r) { location.href = r.url || location.href; })
+        .then(function (r) { if (r.ok && window.RDGKeep) RDGKeep.sent(form); location.href = r.url || location.href; })
         .catch(function () { b.disabled = false; b.textContent = "Send check"; alert("Could not send. Check the internet and try again."); });
     });
   }

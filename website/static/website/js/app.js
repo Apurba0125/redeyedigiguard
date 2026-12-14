@@ -4166,14 +4166,15 @@ function QuoteForm({
   setPlan,
   px = ""
 }) {
-  const [f, setF] = useState({
+  const blank = {
     name: "",
     phone: "",
     email: "",
     location: "",
     source: "",
     agree: false
-  });
+  };
+  const [f, setF, kept] = useKept("rdg-keep-" + px + "quote", blank);
   const [errors, setErrors] = useState({});
   const [state, setState] = useState("idle");
   const [failMsg, setFailMsg] = useState("");
@@ -4209,14 +4210,8 @@ function QuoteForm({
       agree: f.agree ? "1" : ""
     }).then(() => {
       setState("done");
-      setF({
-        name: "",
-        phone: "",
-        email: "",
-        location: "",
-        source: "",
-        agree: false
-      });
+      setF(blank);
+      dropDraft("rdg-keep-plan");
     }).catch(err => {
       setErrors(err.errors || {});
       setFailMsg(err.message);
@@ -4226,7 +4221,9 @@ function QuoteForm({
   return /*#__PURE__*/React.createElement("form", {
     onSubmit: submit,
     noValidate: true
-  }, /*#__PURE__*/React.createElement(Field, {
+  }, kept && state !== "done" && /*#__PURE__*/React.createElement(KeptNote, {
+    onClear: () => setF(blank)
+  }), /*#__PURE__*/React.createElement(Field, {
     id: px + "name",
     label: "Name *",
     icon: "user",
@@ -4421,7 +4418,7 @@ function Careers() {
   const [q, setQ] = useState("");
   const [job, setJob] = useState(null);
   const [share, setShare] = useState(null); // null = closed, "all" = Careers page, or a job
-  const [role, setRole] = useState("");
+  const [role, setRole] = useKeptText("rdg-keep-apply-role", "");
   // a shared link (/careers/<job>/) opens that job's details
   useEffect(() => {
     const open = ev => {
@@ -4637,7 +4634,7 @@ function ApplyForm({
     refPhone: "",
     clean: false
   };
-  const [f, setF] = useState(blank);
+  const [f, setF, kept] = useKept("rdg-keep-apply", blank);
   const [cv, setCv] = useState(null);
   const [errors, setErrors] = useState({});
   const [sent, setSent] = useState(null);
@@ -4759,7 +4756,13 @@ function ApplyForm({
     ref: formRef,
     onSubmit: submit,
     noValidate: true
-  }, input("name", "Full name *", "user", {
+  }, kept && !sent && h(KeptNote, {
+    files: true,
+    onClear: () => {
+      setF(blank);
+      setRole("");
+    }
+  }), input("name", "Full name *", "user", {
     type: "text",
     autoComplete: "name",
     autoCapitalize: "words",
@@ -5244,7 +5247,7 @@ function Distributor() {
   const h = React.createElement;
   const [perMonth, setPerMonth] = useState(String(DIST.target));
   const [lang, setLang] = useState("en");
-  const [applying, setApplying] = useState(false);
+  const [applying, setApplying] = useKeptOpen("rdg-keep-dist-open");
   const [sharing, setSharing] = useState(false);
   const shareBtn = (cls = "btn ghost") => h("button", {
     type: "button",
@@ -5565,7 +5568,7 @@ function DistributorForm({
     consentInterview: false,
     consentTarget: false
   };
-  const [f, setF] = useState(blank);
+  const [f, setF, kept] = useKept("rdg-keep-dist", blank);
   const [cv, setCv] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [photoUrl, setPhotoUrl] = useState("");
@@ -5662,10 +5665,14 @@ function DistributorForm({
       consentTarget: "1",
       cv: cv,
       photo: photo
-    }).then(res => setDone({
-      id: res.id,
-      name: f.name.trim()
-    })).catch(err => {
+    }).then(res => {
+      dropDraft("rdg-keep-dist");
+      dropDraft("rdg-keep-dist-open");
+      setDone({
+        id: res.id,
+        name: f.name.trim()
+      });
+    }).catch(err => {
       setErrors(err.errors || {});
       setFailMsg(err.message);
     }).then(() => setBusy(false));
@@ -5733,7 +5740,10 @@ function DistributorForm({
     ref: formRef,
     onSubmit: submit,
     noValidate: true
-  }, sec("Personal details"), input("name", "Full name *", "user", {
+  }, kept && h(KeptNote, {
+    files: true,
+    onClear: () => setF(blank)
+  }), sec("Personal details"), input("name", "Full name *", "user", {
     type: "text",
     autoComplete: "name",
     autoCapitalize: "words",
@@ -6286,13 +6296,15 @@ function RefundDialog({
   onClose
 }) {
   const h = React.createElement;
-  const [step, setStep] = useState("phone"); // phone → code → form → done
-  const [phone, setPhone] = useState("");
+  const [k0] = useState(() => keptSteps("rdg-keep-refund"));
+  const stepAt = useRef(k0.stepAt || 0);
+  const [step, setStep] = useState(k0.step || "phone"); // phone → code → form → done
+  const [phone, setPhone] = useState(k0.phone || "");
   const [code, setCode] = useState("");
-  const [masked, setMasked] = useState("");
-  const [subs, setSubs] = useState([]);
-  const [subId, setSubId] = useState(null);
-  const [b, setB] = useState({
+  const [masked, setMasked] = useState(k0.masked || "");
+  const [subs, setSubs] = useState(k0.subs || []);
+  const [subId, setSubId] = useState(k0.subId || null);
+  const [b, setB] = useState(() => keptFields({
     holder: "",
     account: "",
     account2: "",
@@ -6301,8 +6313,8 @@ function RefundDialog({
     branch: "",
     branchCode: "",
     reason: ""
-  });
-  const [agree, setAgree] = useState(false);
+  }, k0.b));
+  const [agree, setAgree] = useState(!!k0.agree);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -6316,6 +6328,29 @@ function RefundDialog({
       document.body.style.overflow = "";
     };
   }, []);
+  useEffect(() => {
+    // kept until sent — but never the bank account number
+    if (step === "done") {
+      dropDraft("rdg-keep-refund");
+      dropDraft("rdg-keep-refund-open");
+    } else if (phone) {
+      const {
+        account,
+        account2,
+        ...rest
+      } = b;
+      saveDraft("rdg-keep-refund", {
+        step,
+        stepAt: stepAt.current,
+        phone,
+        masked,
+        subs,
+        subId,
+        b: rest,
+        agree
+      });
+    } else dropDraft("rdg-keep-refund");
+  }, [step, phone, masked, subs, subId, b, agree, busy]);
   const sub = subs.find(s => s.id === subId) || null;
   const call = (url, data, ok) => {
     setBusy(true);
@@ -6341,6 +6376,7 @@ function RefundDialog({
     call(SITE.api.refundCode, {
       phone
     }, res => {
+      stepAt.current = Date.now();
       setMasked(res.email);
       setCode("");
       setStep("code");
@@ -6352,6 +6388,7 @@ function RefundDialog({
       phone,
       code
     }, res => {
+      stepAt.current = Date.now();
       setSubs(res.subs || []);
       const first = (res.subs || []).find(s => s.canRequest) || (res.subs || [])[0];
       setSubId(first ? first.id : null);
@@ -6616,7 +6653,7 @@ function RefundDialog({
   }), " ", msg)))), document.body);
 }
 function Footer() {
-  const [refund, setRefund] = useState(false);
+  const [refund, setRefund] = useKeptOpen("rdg-keep-refund-open");
   useEffect(() => {
     const o = () => setRefund(true);
     window.addEventListener("rdg-refund", o);
@@ -6993,10 +7030,10 @@ const saveDraft = (key, data) => {
     }));
   } catch (e) {}
 };
-const loadDraft = key => {
+const loadDraft = (key, hours = DRAFT_HOURS) => {
   try {
     const d = JSON.parse(sessionStorage.getItem(key) || "null");
-    return d && Date.now() - d.at < DRAFT_HOURS * 3600 * 1000 ? d.data : null;
+    return d && Date.now() - d.at < hours * 3600 * 1000 ? d.data : null;
   } catch (e) {
     return null;
   }
@@ -7006,6 +7043,86 @@ const dropDraft = key => {
     sessionStorage.removeItem(key);
   } catch (e) {}
 };
+
+/* Every form keeps what was typed in this tab until it is sent, so a reload does not empty it. Never kept: files
+   (a browser cannot), email codes and bank account numbers. Gone when the tab is closed, or after 12 hours. */
+const KEEP_HOURS = 12;
+const RELOADED = (() => {
+  try {
+    return performance.getEntriesByType("navigation")[0].type === "reload";
+  } catch (e) {
+    return false;
+  }
+})();
+/* the kept values of the fields this form still has */
+const keptFields = (start, d) => {
+  const n = {
+    ...start
+  };
+  Object.keys(start).forEach(k => {
+    if (d && typeof d[k] === typeof start[k]) n[k] = d[k];
+  });
+  return n;
+};
+const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/* useState for a form's fields, kept under this key; the third value says that something was brought back */
+function useKept(key, start) {
+  const first = useRef(start);
+  const [v, setV] = useState(() => keptFields(start, loadDraft(key, KEEP_HOURS)));
+  const [back] = useState(() => !sameData(v, start));
+  useEffect(() => {
+    if (sameData(v, first.current)) dropDraft(key);else saveDraft(key, v);
+  }, [v]);
+  return [v, setV, back];
+}
+/* useState for one text (a chosen job, plan or client type) */
+function useKeptText(key, start) {
+  const [v, setV] = useState(() => start || String(loadDraft(key, KEEP_HOURS) || ""));
+  useEffect(() => {
+    if (v) saveDraft(key, v);else dropDraft(key);
+  }, [v]);
+  return [v, setV];
+}
+/* a form in a window: open again after a reload, not after coming back to the site */
+function useKeptOpen(key) {
+  const [on, setOn] = useState(() => RELOADED && loadDraft(key, KEEP_HOURS) === true);
+  useEffect(() => {
+    if (on) saveDraft(key, true);else dropDraft(key);
+  }, [on]);
+  return [on, setOn];
+}
+/* Renewal and refund: after a reload go on at the same step while the server still accepts it (the emailed code
+   works for 10 minutes, a confirmed mobile number for 30), else start again with the mobile number filled in. */
+const keptSteps = key => {
+  const d = loadDraft(key, KEEP_HOURS);
+  if (!d || typeof d !== "object") return {};
+  const mins = (Date.now() - (d.stepAt || 0)) / 60000;
+  const on = d.step === "code" ? mins < 9 : (d.step === "pay" || d.step === "form") && mins < 25 && (d.subs || []).length > 0;
+  return on ? d : {
+    ...d,
+    step: "phone",
+    subs: [],
+    subId: null
+  };
+};
+function KeptNote({
+  files,
+  onClear
+}) {
+  const h = React.createElement;
+  const [on, setOn] = useState(true);
+  return on ? h("div", {
+    className: "kept-note",
+    role: "status"
+  }, h("span", null, "What you typed before is back.", files ? " Please choose your files again." : ""), h("button", {
+    type: "button",
+    className: "linkbtn",
+    onClick: () => {
+      setOn(false);
+      onClear();
+    }
+  }, "Clear and start again")) : null;
+}
 
 /* the payment's status, asked again every 3 s while the bank has not settled it (about 2 minutes) */
 function usePayStatus(order) {
@@ -7202,7 +7319,7 @@ function SubscribeForm({
   plan
 }) {
   const h = React.createElement;
-  const [kind, setKind] = useState(PAY_BACK ? PAY_BACK.kind : /[?&]renew=1\b/.test(location.search) ? "renewal" : "");
+  const [kind, setKind] = useKeptText("rdg-keep-sub-kind", PAY_BACK ? PAY_BACK.kind : /[?&]renew=1\b/.test(location.search) ? "renewal" : "");
   useEffect(() => {
     // back from the bank: keep the address clean (a reload must not reuse the payment answer)
     if (PAY_BACK && window.history && history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
@@ -7245,10 +7362,12 @@ function NewClientForm({
   const h = React.createElement;
   const today = isoDay(new Date());
   const back0 = PAY_BACK && PAY_BACK.kind === "new" ? loadDraft("rdg-sub-draft") : null;
-  const [f, setF] = useState(() => back0 && back0.f ? {
-    ...back0.f,
-    payOrder: PAY_BACK.order
-  } : {
+  // typed before a reload; a plan chosen on the Plans page since then wins, unless this form is already paid for
+  const [kept0] = useState(() => {
+    const d = back0 ? null : loadDraft("rdg-keep-sub", KEEP_HOURS);
+    return d && d.f ? d : null;
+  });
+  const start = {
     payOrder: "",
     name: "",
     phone: "",
@@ -7280,11 +7399,30 @@ function NewClientForm({
     delTime: "",
     planKey: (PLANS.find(x => plan && plan.startsWith(x.name)) || {}).key || "",
     cams: String(plan && (plan.match(/\((\d+) camera/) || [])[1] || 1)
+  };
+  const start0 = useRef(start);
+  const [f, setF] = useState(() => {
+    if (back0 && back0.f) return {
+      ...back0.f,
+      payOrder: PAY_BACK.order
+    };
+    if (!kept0) return start;
+    const newPlan = plan && plan !== kept0.plan && !kept0.f.payOrder;
+    return {
+      ...keptFields(start, kept0.f),
+      // the UPI QR itself is not kept: show it and tick "I have paid" again
+      upiRef: "",
+      paidUpi: false,
+      ...(newPlan ? {
+        planKey: start.planKey,
+        cams: start.cams
+      } : {})
+    };
   });
-  const [step, setStep] = useState(back0 ? 1 : 0);
+  const [step, setStep] = useState(back0 ? 1 : kept0 ? Math.min(Math.max(0, kept0.step || 0), SUB_STEPS.length - 1) : 0);
   const [file, setFile] = useState(null);
   const [assetFile, setAssetFile] = useState(null);
-  const [kitQty, setKitQty] = useState(back0 && back0.kitQty || {});
+  const [kitQty, setKitQty] = useState(back0 && back0.kitQty || kept0 && kept0.kitQty || {});
   const [payStatus, payChecking, payRecheck] = usePayStatus(GW_ON ? f.payOrder : "");
   const paidOnline = GW_ON && !!payStatus && payStatus.status === "paid" && payStatus.order === f.payOrder;
   const [errors, setErrors] = useState({});
@@ -7292,6 +7430,15 @@ function NewClientForm({
   const [failMsg, setFailMsg] = useState("");
   const [done, setDone] = useState(null);
   const formRef = useRef(null);
+  useEffect(() => {
+    if (state === "done") return;
+    if (step === 0 && sameData(f, start0.current) && !Object.keys(kitQty).length) dropDraft("rdg-keep-sub");else saveDraft("rdg-keep-sub", {
+      f,
+      kitQty,
+      step,
+      plan
+    });
+  }, [f, kitQty, step, state]);
   const set = (k, v) => setF(prev => ({
     ...prev,
     [k]: v
@@ -7477,7 +7624,7 @@ function NewClientForm({
       delDate: f.delDate,
       delTime: f.delTime
     }).then(res => {
-      dropDraft("rdg-sub-draft");
+      ["rdg-sub-draft", "rdg-keep-sub", "rdg-keep-sub-kind", "rdg-keep-plan"].forEach(dropDraft);
       setDone(res);
       setState("done");
       top();
@@ -7596,7 +7743,24 @@ function NewClientForm({
     onClick: onBack
   }, h(Icon, {
     n: "chevL"
-  }), " New client \xB7 change"), h("span", null, "Step ", step + 1, " of ", SUB_STEPS.length)), h(WizSteps, {
+  }), " New client \xB7 change"), h("span", null, "Step ", step + 1, " of ", SUB_STEPS.length)), kept0 && h(KeptNote, {
+    files: true,
+    onClear: () => {
+      // an online payment that is made, or still being checked by the bank, stays with the form
+      const paying = f.payOrder && !(payStatus && payStatus.status === "failed");
+      setF({
+        ...start0.current,
+        ...(paying ? {
+          payOrder: f.payOrder,
+          planKey: f.planKey,
+          cams: f.cams
+        } : {})
+      });
+      setKitQty({});
+      setErrors({});
+      setStep(0);
+    }
+  }), h(WizSteps, {
     step
   }),
   /* 1 — customer details */
@@ -7906,25 +8070,43 @@ function RenewalForm({
 }) {
   const h = React.createElement;
   const back0 = PAY_BACK && PAY_BACK.kind === "renewal" ? loadDraft("rdg-rn-draft") || {} : null;
-  const [step, setStep] = useState(back0 ? "return" : "phone"); // phone → code → pay → done (return: back from the bank)
-  const [phone, setPhone] = useState(back0 && back0.phone || "");
+  const [k0] = useState(() => back0 || keptSteps("rdg-keep-rn"));
+  const stepAt = useRef(k0.stepAt || 0);
+  const [step, setStep] = useState(back0 ? "return" : k0.step || "phone"); // phone → code → pay → done (return: back from the bank)
+  const [phone, setPhone] = useState(k0.phone || "");
   const [code, setCode] = useState("");
-  const [masked, setMasked] = useState("");
-  const [subs, setSubs] = useState(back0 && back0.subs || []);
-  const [subId, setSubId] = useState(back0 && back0.subId || null);
+  const [masked, setMasked] = useState(k0.masked || "");
+  const [subs, setSubs] = useState(k0.subs || []);
+  const [subId, setSubId] = useState(k0.subId || null);
   const [payOrder] = useState(back0 ? PAY_BACK.order : "");
   const [payStatus, payChecking, payRecheck] = usePayStatus(GW_ON ? payOrder : "");
   const [pay, setPay] = useState({
     ref: "",
     paid: false
   });
-  const [utr, setUtr] = useState("");
+  const [utr, setUtr] = useState(k0.utr || "");
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
   const sub = subs.find(s => s.id === subId) || null;
+  useEffect(() => {
+    if (step === "return") return;
+    if (step === "done") ["rdg-keep-rn", "rdg-keep-sub-kind"].forEach(dropDraft);else if (phone) saveDraft("rdg-keep-rn", {
+      step,
+      stepAt: stepAt.current,
+      phone,
+      masked,
+      subs,
+      subId,
+      utr
+    });else dropDraft("rdg-keep-rn");
+  }, [step, phone, masked, subs, subId, utr, busy]);
+  const leave = () => {
+    dropDraft("rdg-keep-rn");
+    onBack();
+  };
   useEffect(() => {
     // back from the bank: paid → done (the renewal is approved by itself); failed → pay again
     if (step !== "return" || !payStatus) return;
@@ -7968,6 +8150,7 @@ function RenewalForm({
     call(SITE.api.renewalCode, {
       phone
     }, res => {
+      stepAt.current = Date.now();
       setMasked(res.email);
       setCode("");
       setStep("code");
@@ -7980,6 +8163,7 @@ function RenewalForm({
       code
     }, res => {
       const list = res.subs || [];
+      stepAt.current = Date.now();
       setSubs(list);
       const first = list.find(s => s.canPay) || list[0];
       setSubId(first ? first.id : null);
@@ -8013,7 +8197,7 @@ function RenewalForm({
   }, h("button", {
     type: "button",
     className: "linkbtn",
-    onClick: onBack
+    onClick: leave
   }, h(Icon, {
     n: "chevL"
   }), " Renewal \xB7 change"), h("span", null, step === "phone" ? "Step 1 of 3" : step === "code" ? "Step 2 of 3" : step === "pay" ? "Step 3 of 3" : ""));
@@ -8251,7 +8435,7 @@ function QuotePage({
   })))));
 }
 function App() {
-  const [plan, setPlan] = useState("");
+  const [plan, setPlan] = useKeptText("rdg-keep-plan", "");
   const [video, setVideo] = useState(null);
   // Brand film pops up by itself each time the home page opens, in place of the enquiry form.
   useEffect(() => {

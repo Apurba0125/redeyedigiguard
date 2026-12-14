@@ -1,0 +1,1 @@
+{% load erp_static %}<script src="{% vstatic 'erp/form_keep.js' %}" data-user="{{ request.user.pk|default:'' }}"{% if request.method == "POST" %} data-post{% endif %}{% if hold %} data-hold{% endif %} defer></script>

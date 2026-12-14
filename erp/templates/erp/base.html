@@ -71,6 +71,7 @@
 </div>
 <script src="{% vstatic 'erp/csrf.js' %}" defer></script><script src="{% vstatic 'erp/password_eye.js' %}" defer></script>
 <script src="{% vstatic 'erp/shell.js' %}" defer></script>
+{% include "erp/_form_keep.html" %}
 {% if request.erp_view_only %}<script>
 // view only (not checked in): grey out every form that would change data; check-in, logout and notifications stay
 document.addEventListener("DOMContentLoaded", function () {
