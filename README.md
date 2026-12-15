@@ -354,10 +354,12 @@ visitor ──HTTPS──> CloudFront (www.redeyedigiguard.com)
 * `deploy/cloudfront-viewer-request.js` redirects `redeyedigiguard.com` → `www` and passes the visitor's domain
   to Django (`X-Forwarded-Host`).
 * **Update the code** on the server: build a bundle of the project (without `.env`, `db.sqlite3`, `media/`,
-  `private_media/`) and run `sudo bash deploy/server-setup.sh bundle.tgz -`. It replaces the code only and keeps
+  `private_media/`), take the script out of it (`tar -xzf bundle.tgz deploy/server-setup.sh`, so the new version
+  runs and not the older copy on the server) and run `sudo bash deploy/server-setup.sh bundle.tgz -`. It replaces the code only and keeps
   the server's database, media, private files and `.env`; it applies the migrations, collects the static files,
   sets up the live stream (MediaMTX) and the timers (nightly database backup, ERP alerts every 5 minutes).
-  **Back up the database first.**
+  **Back up the database first.** The site keeps answering during an update: the new code is loaded without
+  closing the port, and gunicorn, nginx and the live stream are restarted only when their own settings changed.
 * After a code update that changes images in `media/` under the same file name, run a CloudFront invalidation
   for `/media/*` (CSS/JS are versioned automatically with `?v=`).
 * The server's own details (addresses, IDs, keys) are kept privately — not in this repository.
