@@ -287,10 +287,16 @@ def hr_detail(request, pk):
             continue
         ext = f.name.rsplit(".", 1)[-1].upper() if f and "." in f.name else ""
         docs.append({"name": name, "label": label, "icon": icon, "file": f, "ext": ext, "number": numbers.get(name, "")})
+    from .models import Recruitment
     from .views_jobs import hr_tabs
 
+    same = Q(application__email__iexact=e.email) if e.email else Q(pk=None)
+    if e.mobile:
+        same |= Q(application__phone=e.mobile)
+    offer = (Recruitment.objects.filter(same, offer_sent_at__isnull=False).select_related("application")
+             .order_by("-offer_sent_at").first())
     return render(request, "erp/hr_detail.html", _ctx(
-        request, tabs=hr_tabs("employees"), e=e, have=have, need=need, pct=int(100 * have / need) if need else 100, pv=pv_badge(e), docs=docs))
+        request, tabs=hr_tabs("employees"), e=e, offer=offer, have=have, need=need, pct=int(100 * have / need) if need else 100, pv=pv_badge(e), docs=docs))
 
 
 @hr_only

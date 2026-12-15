@@ -165,18 +165,19 @@ class SectorAdmin(OrderedAdmin):
 
 @admin.register(BrandFilm)
 class BrandFilmAdmin(OrderedAdmin):
-    list_display = ["thumb", "title", "has_video", "order", "is_active"]
+    list_display = ["thumb", "title", "has_video", "home_popup", "order", "is_active"]
     list_display_links = ["thumb", "title"]
     readonly_fields = ["poster_preview", "video_link"]
     fieldsets = [
         (None, {"fields": ["tag", "title", "text", "length"]}),
-        ("Streaming video (S3 + CloudFront) — for long videos", {
+        ("Streaming video — for long videos", {
             "fields": ["stream_url", "preview_url"],
-            "description": "Long videos are converted to streaming format and stored in S3 under /video/. "
+            "description": "Long videos are converted to streaming format and stored in S3 under /video/ or on the "
+                           "server under /media/films/. "
                            "Enter the links here; the video file below is then only a backup.",
         }),
         ("Video file or YouTube", {"fields": ["video", "video_link", "youtube_url"]}),
-        (None, {"fields": ["poster", "poster_preview", "order", "is_active"]}),
+        (None, {"fields": ["poster", "poster_preview", "home_popup", "order", "is_active"]}),
     ]
 
     @admin.display(description="Poster")

@@ -4,7 +4,7 @@ from django.contrib import admin, messages
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.urls import reverse
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
 from website.models import Employee
 
@@ -12,7 +12,7 @@ from . import services
 from .forms import VendorForm
 from .models import (
     AlertLog, Attendance, AttendanceRule, ClientAccount, ClientJob, ClientMessage, EmailLog, FieldExecutiveSales, FieldVisit, InstallationPhoto, JobEvent, KitPart, LetterSettings,
-    CommissionLine, CommissionSheet, DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment,
+    CommissionLine, CommissionSheet, DutyCover, LiveFeed, LiveRoom, LiveSession, LiveView, Notification, ObserverAssignment, OfferRevision,
     PaySettings, Recruitment, RenewalPayment, RenewalSchedule, Role, SalaryLine, SalarySheet,
     RefundRequest, ShiftCheck, StaffMember,
     StockItem,
@@ -663,6 +663,22 @@ class EmailLogInline(ReadOnlyInline):
     readonly_fields = fields
 
 
+class OfferRevisionInline(ReadOnlyInline):
+    model = OfferRevision
+    fields = ["at", "by", "what", "note", "ref", "old_letters"]
+    readonly_fields = fields
+
+    @admin.display(description="What changed")
+    def what(self, obj):
+        return "; ".join("%s: %s → %s" % (w, b or "—", a or "—") for w, b, a in obj.changes)
+
+    @admin.display(description="Replaced letters")
+    def old_letters(self, obj):
+        links = [(reverse("erp:recruit_old_letter", args=[obj.pk, k]), label) for k, label, f in (
+            ("offer", "Offer PDF", obj.old_offer_pdf), ("joining", "Joining PDF", obj.old_joining_pdf)) if f]
+        return format_html_join(" · ", '<a href="{}" target="_blank" rel="noopener">{}</a>', links) or "—"
+
+
 @admin.register(Recruitment)
 class RecruitmentAdmin(SuperAdminOnly):
     list_display = ["applicant", "position", "stage", "interview_date", "designation", "monthly_salary",
@@ -670,7 +686,7 @@ class RecruitmentAdmin(SuperAdminOnly):
     list_filter = ["stage", "interview_mode"]
     search_fields = ["application__name", "application__phone", "application__email", "designation", "offer_ref",
                      "joining_ref"]
-    inlines = [EmailLogInline]
+    inlines = [OfferRevisionInline, EmailLogInline]
     readonly_fields = ["application_link", "stage", "interview_date", "interview_time", "interview_mode",
                        "meeting_link", "interview_address", "interview_documents", "interview_note",
                        "interview_sent_at", "designation", "monthly_salary", "joining_date", "work_location",
@@ -702,7 +718,7 @@ class RecruitmentAdmin(SuperAdminOnly):
 
     @admin.display(description="Job application")
     def application_link(self, obj):
-        return format_html('{} · <a href="{}">Open in the staff portal (send the next email there)</a>',
+        return format_html('{} · <a href="{}">Open in the staff portal (send the next email or change the offer there)</a>',
                            obj.application.name, reverse("erp:job_application", args=[obj.application_id]))
 
     @admin.display(description="Offer letter")

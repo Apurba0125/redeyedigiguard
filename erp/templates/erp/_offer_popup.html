@@ -1,0 +1,10 @@
+{% load erp_static %}{% if notes %}<link rel="stylesheet" href="{% vstatic 'erp/offer_popup.css' %}">
+<div class="op-card" role="alert" data-ids="{% for n in notes %}{{ n.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">
+  <div class="op-head"><span class="op-ic" aria-hidden="true">✓</span><b>Offer accepted</b>
+    <form method="post" action="{% url 'erp:offer_popup' %}" data-nokeep data-op-close>{% csrf_token %}{% for n in notes %}<input type="hidden" name="id" value="{{ n.pk }}">{% endfor %}<button type="submit" class="op-x" aria-label="Close">×</button></form>
+  </div>
+  {% for n in notes %}<div class="op-row">
+    <div>{{ n.text }}<small>{{ n.created_at|date:"j M Y, g:i A" }}</small></div>
+    <form method="post" action="{% url 'erp:notification_open' n.pk %}" data-nokeep>{% csrf_token %}<button type="submit" class="op-open">Open</button></form>
+  </div>{% endfor %}
+</div>{% endif %}

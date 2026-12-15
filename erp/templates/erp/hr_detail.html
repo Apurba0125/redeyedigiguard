@@ -64,6 +64,18 @@
         <dt>Salary sheet</dt><dd>Not on the company sheet — the vendor pays</dd>{% endif %}
       </dl>
     </section>
+    {% if offer %}<section class="card">
+      <h2 class="sec-h"><span class="mi">description</span>Offer letter</h2>
+      <dl class="kvg">
+        <dt>Letter</dt><dd>{{ offer.offer_ref }} · {{ offer.get_stage_display }}</dd>
+        <dt>Position</dt><dd>{{ offer.designation }}</dd>
+        <dt>Monthly salary</dt><dd>₹{{ offer.monthly_salary }}</dd>
+        <dt>Date of joining</dt><dd>{{ offer.joining_date|date:"d M Y"|default:"—" }}</dd>
+        <dt>Place of work</dt><dd>{{ offer.work_location|default:"—" }}</dd>
+      </dl>
+      <div class="rc-actions">{% if offer.offer_pdf %}<a class="btn ghost sm" href="{% url 'erp:recruit_letter' offer.application_id 'offer' %}" target="_blank" rel="noopener"><span class="mi">picture_as_pdf</span>Offer PDF</a>{% endif %}
+        {% if is_super %}<a class="btn sm" href="{% url 'erp:job_application' offer.application_id %}?change=offer#recruitment"><span class="mi">edit</span>Change the offer</a>{% endif %}</div>
+    </section>{% endif %}
     <section class="card">
       <h2 class="sec-h"><span class="mi">school</span>Education &amp; experience</h2>
       <dl class="kvg">

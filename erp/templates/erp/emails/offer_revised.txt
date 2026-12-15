@@ -1,0 +1,17 @@
+{% autoescape off %}Dear {{ a.name }},
+
+We have revised the terms of your offer for the position of {{ rec.designation }} at {{ cfg.company_name }}. Your revised offer letter{% if joining_letter %} and your updated joining letter are{% else %} is{% endif %} attached (PDF).
+
+What changed:
+{% for what, before, after in changes %}- {{ what }}: {{ after|default:"Removed" }}{% if before %} (before: {{ before }}){% endif %}
+{% endfor %}{% if note %}
+{{ note }}
+{% endif %}
+This replaces your earlier offer letter; everything else stays the same. For any question, call {{ cfg.contact_phone }} or reply to this email.
+
+Warm regards,
+HR Team
+{{ cfg.company_name }}
+{{ cfg.office_address }}
+Phone {{ cfg.contact_phone }} | {{ cfg.contact_email }} | www.redeyedigiguard.com
+{% endautoescape %}

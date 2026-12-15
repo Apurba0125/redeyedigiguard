@@ -6,6 +6,7 @@ import datetime
 
 from django import forms
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import UploadedFile
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,7 +18,7 @@ from website.models import JobApplication
 from website.validators import check_upload
 
 from . import access, recruitment as R
-from .models import EmailLog, LetterSettings, Recruitment
+from .models import EmailLog, LetterSettings, Notification, OfferRevision, Recruitment
 from .views_hr import _ctx, hr_only
 
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -72,6 +73,28 @@ class OfferForm(forms.Form):
             self.add_error("joining_date", "Choose today or a later date.")
         if data.get("offer_valid_until") and data["offer_valid_until"] < today:
             self.add_error("offer_valid_until", "Choose today or a later date.")
+        return data
+
+
+class ReviseForm(OfferForm):
+    """The Super Admin changes an offer that was already accepted (the person may already be working)."""
+    offer_valid_until = None
+    reporting_time = forms.TimeField(label="Reporting time", widget=TIME)
+    reporting_address = forms.CharField(label="Report at (address in the joining letter)", max_length=300)
+    note = forms.CharField(label="Message to the employee (optional, added to the letter)", max_length=300,
+                           required=False, widget=forms.TextInput(attrs={
+                               "placeholder": "e.g. Your joining is moved because the site opens later"}))
+
+    def __init__(self, *args, joining_sent=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not joining_sent:
+            del self.fields["reporting_time"], self.fields["reporting_address"]
+
+    def clean(self):
+        data = forms.Form.clean(self)  # not OfferForm's: a joining date in the past is right for someone who joined
+        d = data.get("joining_date")
+        if d and abs((d - timezone.localdate()).days) > 2 * 366 and "joining_date" in self.changed_data:
+            self.add_error("joining_date", "Check the year of this date.")
         return data
 
 
@@ -133,6 +156,12 @@ def joining_initial(rec, cfg):
             "joining_documents": rec.joining_documents or cfg.joining_documents}
 
 
+def revise_form(rec, data=None):
+    names = [n for n, _ in R.REVISE_FIELDS + R.REVISE_JOINING_FIELDS]
+    return ReviseForm(data, initial={n: getattr(rec, n) for n in names}, prefix="rv",
+                      joining_sent=rec.stage == Recruitment.JOINING)
+
+
 def recruit_context(request, a):
     """The recruitment card on the job application page."""
     rec = R.recruitment_for(a)
@@ -141,6 +170,9 @@ def recruit_context(request, a):
             "interview_form": InterviewForm(initial=interview_initial(rec, cfg), prefix="iv"),
             "offer_form": OfferForm(initial=offer_initial(rec, cfg), prefix="of"),
             "joining_form": JoiningForm(initial=joining_initial(rec, cfg), prefix="jn"),
+            "revise_form": revise_form(rec) if access.is_super_admin(request.user)
+            and rec.stage in (Recruitment.ACCEPTED, Recruitment.JOINING) else None,
+            "revisions": rec.revisions.select_related("by"),
             "emails": rec.emails.all()[:20], "steps": steps(rec)}
 
 
@@ -206,6 +238,15 @@ def recruit_step(request, pk, step):
                 R.apply_joining(rec, form.cleaned_data)
                 return _pdf_response(R.joining_pdf(rec, "DRAFT — not sent"), "Joining-letter-preview.pdf")
             _report(request, R.send_joining(rec, form.cleaned_data, request.user), "Joining letter")
+        elif step == "revise":
+            if not access.is_super_admin(request.user):
+                raise PermissionDenied("Only the Super Admin can change an accepted offer.")
+            form = revise_form(rec, request.POST)
+            if not form.is_valid():
+                return _invalid(request, a, "revise_form", form)
+            if preview:
+                return _pdf_response(R.revision_preview(rec, form.cleaned_data), "Revised-offer-preview.pdf")
+            _report(request, R.revise_offer(rec.pk, form.cleaned_data, request.user), "Revised offer letter")
         elif step == "accepted":
             R.respond_offer(rec, True, request.POST.get("note", ""), by_hr=request.user)
             messages.success(request, "Marked as accepted. You can now send the joining letter.")
@@ -234,13 +275,26 @@ def _invalid(request, a, name, form):
 def recruit_letter(request, pk, which):
     rec = get_object_or_404(Recruitment, application_id=pk)
     f = {"offer": rec.offer_pdf, "joining": rec.joining_pdf}.get(which)
+    return _letter(request, f, R._file_name("Offer-Letter" if which == "offer" else "Joining-Letter", rec))
+
+
+@never_cache
+@hr_only
+def recruit_old_letter(request, pk, which):
+    """A letter that was replaced when the Super Admin changed the offer."""
+    rev = get_object_or_404(OfferRevision.objects.select_related("recruitment__application"), pk=pk)
+    f = {"offer": rev.old_offer_pdf, "joining": rev.old_joining_pdf}.get(which)
+    return _letter(request, f, R._file_name("Old-Offer-Letter" if which == "offer" else "Old-Joining-Letter",
+                                            rev.recruitment))
+
+
+def _letter(request, f, name):
     if not f:
         raise Http404
     try:
         fh = f.open("rb")
     except (FileNotFoundError, ValueError, OSError):
         raise Http404
-    name = R._file_name("Offer-Letter" if which == "offer" else "Joining-Letter", rec)
     resp = FileResponse(fh, as_attachment=request.GET.get("download") == "1", filename=name,
                         content_type="application/pdf")
     resp["Cache-Control"] = "private, no-store"
@@ -302,6 +356,28 @@ def signature_image(request):
     resp["Cache-Control"] = "private, no-store"
     resp["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+# ---------------------------------------------------------------------------
+# Pop-up on the screen of HR and the Super Admin when an offer is accepted (static/erp/offer_popup.js asks
+# for it every 30 seconds). It stays until that person opens the application, closes it or reads it in the bell.
+# ---------------------------------------------------------------------------
+
+POPUP_DAYS = 7
+
+
+@never_cache
+@hr_only
+@require_http_methods(["GET", "POST"])
+def offer_popup(request):
+    """The pop-up as HTML, empty when there is nothing new. POST: close it (marks those notifications read)."""
+    notes = Notification.objects.filter(
+        user=request.user, is_read=False, message__startswith="Offer accepted",
+        created_at__gte=timezone.now() - datetime.timedelta(days=POPUP_DAYS))
+    if request.method == "POST":
+        notes.filter(pk__in=[n for n in request.POST.getlist("id") if n.isdigit()]).update(is_read=True)
+        return HttpResponse(status=204)
+    return render(request, "erp/_offer_popup.html", {"notes": list(notes[:4])})
 
 
 # ---------------------------------------------------------------------------

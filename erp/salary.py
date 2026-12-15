@@ -128,8 +128,8 @@ def _people():
 
 
 def _default_salary(person, before):
-    """The Super Admin's salary for the role, else last month's salary for this person, else the salary in their
-    offer letter, else 0. Field Marketing: the Super Admin's Field Marketing salary (paid only at the target)."""
+    """The Super Admin's salary for the role, else last month's salary for this person (or the offer letter's, when
+    the Super Admin changed it after that sheet was made), else the salary in their offer letter, else 0. Field Marketing: the Super Admin's Field Marketing salary (paid only at the target)."""
     if person["is_fme"]:
         return PaySettings.load().fme_salary
     fixed = role_salary(person["staff"], person["designation"])
@@ -140,15 +140,13 @@ def _default_salary(person, before):
         q = q.filter(Q(staff=person["staff"]) | Q(code=person["code"]))
     else:
         q = q.filter(Q(employee=person["employee"]) | Q(code=person["code"]))
-    last = q.order_by("-sheet__month").first()
+    last = q.select_related("sheet").order_by("-sheet__month").first()
+    rec = (Recruitment.objects.filter(application__email__iexact=person["email"], monthly_salary__isnull=False)
+           .order_by("-updated_at").first()) if person["email"] else None
     if last and last.monthly_salary:
-        return last.monthly_salary
-    if person["email"]:
-        rec = (Recruitment.objects.filter(application__email__iexact=person["email"], monthly_salary__isnull=False)
-               .order_by("-updated_at").first())
-        if rec:
-            return rec.monthly_salary
-    return 0
+        changed = rec and rec.revisions.filter(salary_changed=True, at__gt=last.sheet.created_at).exists()
+        return rec.monthly_salary if changed else last.monthly_salary
+    return rec.monthly_salary if rec else 0
 
 
 def _has(sheet, person):

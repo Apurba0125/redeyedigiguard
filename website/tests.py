@@ -215,6 +215,10 @@ class SeedAndPageTests(Base):
         data = build_site_data()["films"][0]
         self.assertEqual(data["stream"], "/video/brand-film-v7/master.m3u8")
         self.assertEqual(data["preview"], "/video/brand-film-v7/preview.mp4")
+        self.assertFalse(data["popup"])  # the film that opens on the home page is ticked in the admin
+        film.home_popup = True
+        film.save()
+        self.assertTrue(build_site_data()["films"][0]["popup"])
         self.assertEqual(data["length"], "2:48")
         # a streaming link alone is enough; bad links and times are refused
         only_stream = BrandFilm(title="Long film", text="x", stream_url="https://cdn.example.com/f/master.m3u8")

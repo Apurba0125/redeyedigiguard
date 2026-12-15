@@ -4,6 +4,8 @@ Recruitment for a job application, step by step:
 1. Interview invitation email (date, time, online link or office address, documents to bring).
 2. Offer letter: a PDF on the company letterhead, emailed with an "Accept / decline" link.
 3. The applicant accepts (or HR marks it accepted) -> joining letter PDF with the e-signature, emailed.
+4. The Super Admin can still change an accepted offer (salary, joining date, place of work …): the offer stays
+   accepted, a revised letter is emailed, and the letters it replaced are kept (OfferRevision).
 
 Emails go out from info@redeyedigiguard.com (settings.DEFAULT_FROM_EMAIL). Every email is kept in EmailLog.
 """
@@ -19,7 +21,7 @@ from django.utils import timezone
 
 from website.models import Counter
 
-from .models import LetterSettings, Recruitment
+from .models import LetterSettings, OfferRevision, Recruitment
 
 LETTERHEAD = Path(__file__).resolve().parent / "letters" / "letterhead.jpg"
 
@@ -246,7 +248,8 @@ def _common_terms(rec, joining=False):
     return rows
 
 
-def offer_pdf(rec, ref):
+def offer_pdf(rec, ref, revised=None):
+    """revised: {"old_ref", "old_date", "changes", "note"} for an accepted offer the Super Admin changed."""
     from reportlab.platypus import Paragraph, Spacer
 
     cfg = LetterSettings.load()
@@ -255,19 +258,25 @@ def offer_pdf(rec, ref):
 
     def story(width):
         s = _head(rec, ref, st, width)
-        s.append(Paragraph("Subject: Offer of Employment — %s" % _esc(rec.designation), st["subject"]))
+        s.append(Paragraph("Subject: %s of Employment — %s" % ("Revised Offer" if revised else "Offer",
+                                                               _esc(rec.designation)), st["subject"]))
         s.append(Paragraph("Dear %s," % _esc(a.name), st["plain"]))
         s.append(Spacer(1, 6))
         held = (" and the interview held on %s" % short_date(rec.interview_date)) if rec.interview_date else ""
-        s.append(Paragraph(
-            "With reference to your application%s, we are pleased to offer you the position of <b>%s</b> at "
-            "<b>%s</b> on the following terms and conditions:" % (held, _esc(rec.designation), _esc(cfg.company_name)),
-            st["body"]))
+        if revised:
+            s += _what_changed(st, revised)
+        else:
+            s.append(Paragraph(
+                "With reference to your application%s, we are pleased to offer you the position of <b>%s</b> at "
+                "<b>%s</b> on the following terms and conditions:" % (
+                    held, _esc(rec.designation), _esc(cfg.company_name)), st["body"]))
         s.append(_terms_table(_common_terms(rec), st, width))
         s.append(Spacer(1, 6))
         for ln in lines(rec.other_terms):
             s.append(Paragraph(_esc(ln), st["bullet"], bulletText="•"))
         s.append(Paragraph(
+            "This letter replaces your earlier offer letter. Its other conditions (verification, company rules and "
+            "confidentiality) stay the same." if revised else
             "This appointment is subject to verification of your documents and, where the post requires it, "
             "police verification. You will be governed by the company's rules and policies in force from time to "
             "time, and you will keep all client and company information strictly confidential.", st["body"]))
@@ -275,14 +284,41 @@ def offer_pdf(rec, ref):
                  "in the email we sent you, or by replying to %s. " % (short_date(rec.offer_valid_until),
                                                                        _esc(cfg.contact_email))
                  if rec.offer_valid_until else "")
-        closing = Paragraph(valid + "We look forward to welcoming you to the RedEye Digi Guard team.", st["body"])
+        end = "We look forward to welcoming you to the RedEye Digi Guard team."
+        if revised:
+            valid, end = "", "For any question, call %s or write to %s." % (
+                _esc(cfg.contact_phone), _esc(cfg.contact_email))
+        closing = Paragraph(valid + end, st["body"])
         s.append(_signature(cfg, st, lead=[closing]))
         return s
 
     return _build_pdf(story, "Offer letter — %s" % a.name)
 
 
-def joining_pdf(rec, ref):
+def _what_changed(st, revised):
+    from reportlab.platypus import Paragraph
+
+    old = ""
+    if revised["old_ref"]:
+        dated = " dated %s" % short_date(revised["old_date"]) if revised["old_date"] else ""
+        old = " (Ref. %s%s)" % (_esc(revised["old_ref"]), dated)
+    out = [Paragraph("The offer you accepted%s is revised as follows:" % old, st["body"])]
+    joining_only = [label for _, label in REVISE_JOINING_FIELDS]  # these are in the joining letter
+    for what, before, after in revised["changes"]:
+        if what in joining_only and len(revised["changes"]) > 1:
+            continue
+        text = ("as listed below" if what == OTHER_TERMS else
+                "from %s to <b>%s</b>" % (_esc(before or "not given"), _esc(after or "not given")))
+        # the letter's font has no rupee sign
+        out.append(Paragraph("<b>%s:</b> %s" % (_esc(what), text.replace("₹", "Rs. ")), st["bullet"], bulletText="•"))
+    if revised["note"]:
+        out.append(Paragraph(_esc(revised["note"]), st["body"]))
+    out.append(Paragraph("From the date of this letter, your terms and conditions are:", st["body"]))
+    return out
+
+
+def joining_pdf(rec, ref, offer=None):
+    """offer: (reference, date) of the offer letter it follows; by default the one in force."""
     from reportlab.platypus import Paragraph, Spacer
 
     cfg = LetterSettings.load()
@@ -294,11 +330,12 @@ def joining_pdf(rec, ref):
         s.append(Paragraph("Subject: Joining Letter — %s" % _esc(rec.designation), st["subject"]))
         s.append(Paragraph("Dear %s," % _esc(a.name), st["plain"]))
         s.append(Spacer(1, 6))
-        when = short_date(rec.offer_sent_at.date()) if rec.offer_sent_at else ""
+        offer_ref, when = offer or (rec.offer_ref, offer_date(rec))
+        when = short_date(when)
         s.append(Paragraph(
             "Thank you for accepting our offer%s. We are pleased to confirm your appointment as <b>%s</b> at <b>%s</b>. "
             "Please report on <b>%s</b> at <b>%s</b> at the address below." % (
-                (" (Ref. %s dated %s)" % (_esc(rec.offer_ref), when)) if rec.offer_ref else "", _esc(rec.designation),
+                (" (Ref. %s dated %s)" % (_esc(offer_ref), when)) if offer_ref else "", _esc(rec.designation),
                 _esc(cfg.company_name), long_date(rec.joining_date), clock(rec.reporting_time)), st["body"]))
         s.append(Paragraph("<b>Reporting address:</b> %s" % _esc(rec.reporting_address), st["body"]))
         s.append(_terms_table(_common_terms(rec, joining=True), st, width))
@@ -336,13 +373,13 @@ def joining_pdf(rec, ref):
 from .mailer import email_ready  # noqa: E402  (kept here: views import it from this module)
 
 
-def deliver(rec, kind, subject, template, ctx, user, attachment=None):
-    """Send one email to the applicant (HTML + plain text, optional PDF) and keep a copy in EmailLog."""
+def deliver(rec, kind, subject, template, ctx, user, attachment=None, attachments=()):
+    """Send one email to the applicant (HTML + plain text, optional PDFs) and keep a copy in EmailLog."""
     from .mailer import send_logged
 
     return send_logged(rec.application.email, kind, subject, template,
                        {"a": rec.application, "rec": rec, **ctx}, user,
-                       attachments=[attachment] if attachment else (), recruitment=rec)
+                       attachments=[attachment] if attachment else attachments, recruitment=rec)
 
 
 def _sync_application(rec, status, note):
@@ -424,8 +461,6 @@ def respond_offer(rec, accept, note="", by_hr=None):
         raise StepError("This offer has already been answered.")
     if rec.offer_expired and by_hr is None:
         raise StepError("This offer expired on %s." % short_date(rec.offer_valid_until))
-    from .workflow import notify, users_with
-
     rec.stage = Recruitment.ACCEPTED if accept else Recruitment.DECLINED
     rec.offer_response_at = timezone.now()
     rec.offer_response_note = (note or "")[:300]
@@ -434,10 +469,110 @@ def respond_offer(rec, accept, note="", by_hr=None):
     _sync_application(rec, "in_progress", "Offer %s %s%s." % ("accepted" if accept else "declined", who,
                                                                (": " + note) if note else ""))
     a = rec.application
-    notify(users_with("manage_hr_records"),
-           "%s: %s — %s%s" % ("Offer accepted" if accept else "Offer declined", a.name, rec.designation,
-                              (" · " + note[:80]) if note else ""),
-           reverse("erp:job_application", args=[a.pk]))
+    # an accepted offer also pops up on their screen (views_recruit.offer_popup)
+    _tell_hr(by_hr, "%s: %s — %s%s" % ("Offer accepted" if accept else "Offer declined", a.name, rec.designation,
+                                       (" · " + note[:80]) if note else ""), a)
+
+
+def _tell_hr(actor, message, application):
+    """The bell of every HR login and the Super Admin, except the person who did it."""
+    from django.contrib.auth import get_user_model
+
+    from .workflow import notify, users_with
+
+    users = users_with("manage_hr_records") + list(get_user_model().objects.filter(is_superuser=True, is_active=True))
+    notify([u for u in users if u != actor], message, reverse("erp:job_application", args=[application.pk]))
+
+
+# ---------------------------------------------------------------------------
+# The Super Admin changes an accepted offer
+# ---------------------------------------------------------------------------
+
+OTHER_TERMS = "Other terms"
+REVISE_FIELDS = [("designation", "Position"), ("monthly_salary", "Monthly salary"), ("joining_date", "Date of joining"),
+                 ("work_location", "Place of work"), ("duty_timing", "Working hours"),
+                 ("probation_months", "Probation"), ("reporting_to", "Reports to"), ("other_terms", OTHER_TERMS)]
+REVISE_JOINING_FIELDS = [("reporting_time", "Reporting time"), ("reporting_address", "Report at")]
+NOT_TEXT = ("monthly_salary", "joining_date", "probation_months", "reporting_time")
+
+
+def offer_date(rec):
+    """The date on the offer letter in force (the revised one, if it was changed)."""
+    last = rec.revisions.first()
+    at = last.at if last else rec.offer_sent_at
+    return timezone.localtime(at).date() if at else None
+
+
+def _shown(name, value):
+    if value in (None, ""):
+        return ""
+    if name == "monthly_salary":
+        return "₹" + inr(value)
+    if name == "joining_date":
+        return short_date(value)
+    if name == "reporting_time":
+        return clock(value)
+    if name == "probation_months":
+        return "%d month%s" % (value, "" if value == 1 else "s")
+    return "; ".join(lines(value)) if name == "other_terms" else str(value)
+
+
+def apply_revision(rec, data):
+    """Put the new terms on rec (not saved) and return what changed: [[what, before, after], …]."""
+    changes = []
+    for name, label in REVISE_FIELDS + (REVISE_JOINING_FIELDS if rec.stage == Recruitment.JOINING else []):
+        new = data.get(name)
+        if new is None and name not in NOT_TEXT:
+            new = ""
+        before, after = _shown(name, getattr(rec, name)), _shown(name, new)
+        if before != after:
+            changes.append([label, before, after])
+            setattr(rec, name, new)
+    if not changes:
+        raise StepError("Nothing is different from the letter already sent, so nothing was changed.")
+    return changes
+
+
+def _revised(rec, changes, note):
+    return {"old_ref": rec.offer_ref, "old_date": offer_date(rec), "changes": changes, "note": note}
+
+
+def revision_preview(rec, data):
+    changes = apply_revision(rec, data)
+    return offer_pdf(rec, "DRAFT — not sent", _revised(rec, changes, data.get("note") or ""))
+
+
+@transaction.atomic
+def revise_offer(pk, data, user):
+    """Change an accepted offer. It stays accepted; the employee is emailed the revised letter (and the joining
+    letter again, if it was already sent). Nothing changes if the email fails."""
+    rec = Recruitment.objects.select_for_update().get(pk=pk)
+    if rec.stage not in (Recruitment.ACCEPTED, Recruitment.JOINING):
+        raise StepError("This offer is not accepted yet: use “Change and send the offer again”.")
+    old_salary, note = rec.monthly_salary, (data.get("note") or "").strip()[:300]
+    changes = apply_revision(rec, data)
+    ref, joining = next_ref("OL"), rec.stage == Recruitment.JOINING
+    files = [(_file_name("Revised-Offer-Letter", rec), offer_pdf(rec, ref, _revised(rec, changes, note)))]
+    if joining:
+        files.append((_file_name("Joining-Letter", rec),
+                      joining_pdf(rec, rec.joining_ref, (ref, timezone.localdate()))))
+    log = deliver(rec, "offer", "Revised offer letter: %s — RedEye Digi Guard" % rec.designation, "offer_revised", {
+        "changes": changes, "note": note, "joining_letter": joining}, user, attachments=files)
+    if log.status == "failed":
+        return log
+    OfferRevision.objects.create(
+        recruitment=rec, ref=ref, changes=changes, salary_changed=rec.monthly_salary != old_salary, note=note,
+        old_ref=rec.offer_ref, old_offer_pdf=rec.offer_pdf.name or "",
+        old_joining_pdf=(rec.joining_pdf.name or "") if joining else "", by=user)
+    rec.offer_ref = ref
+    rec.offer_pdf.save(files[0][0], ContentFile(files[0][1]), save=False)  # the old file stays, see OfferRevision
+    if joining:
+        rec.joining_pdf.save(files[1][0], ContentFile(files[1][1]), save=False)
+    rec.save()
+    what = "; ".join("%s %s → %s" % (w, b or "—", a or "—") for w, b, a in changes)
+    _sync_application(rec, rec.application.status, "Offer changed by the Super Admin (%s): %s." % (ref, what))
+    _tell_hr(user, "Offer changed: %s — %s" % (rec.application.name, what), rec.application)
+    return log
 
 
 def apply_joining(rec, data):

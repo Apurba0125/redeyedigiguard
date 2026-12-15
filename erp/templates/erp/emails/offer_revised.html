@@ -1,0 +1,16 @@
+{% extends "erp/emails/_base.html" %}
+{% block title %}Revised offer letter{% endblock %}
+{% block body %}
+<p style="margin:0 0 14px">Dear <b>{{ a.name }}</b>,</p>
+<p style="margin:0 0 14px">We have revised the terms of your offer for the position of <b>{{ rec.designation }}</b> at {{ cfg.company_name }}. Your revised offer letter{% if joining_letter %} and your updated joining letter are{% else %} is{% endif %} attached (PDF).</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dbe3ef;border-radius:10px;background:#f6f9ff;margin:6px 0 18px;font-size:14.5px;line-height:1.6">
+  <tr><td colspan="2" style="padding:14px 18px 4px"><b>What changed</b></td></tr>
+  {% for what, before, after in changes %}<tr>
+    <td style="padding:6px 10px 6px 18px;width:130px;color:#475569;vertical-align:top"><b>{{ what }}</b></td>
+    <td style="padding:6px 18px 6px 0;vertical-align:top"><b>{{ after|default:"Removed" }}</b>{% if before %}<br><span style="color:#64748b;font-size:13px">Before: {{ before }}</span>{% endif %}</td>
+  </tr>{% endfor %}
+  <tr><td colspan="2" style="padding:4px 0"></td></tr>
+</table>
+{% if note %}<p style="margin:0 0 14px">{{ note }}</p>{% endif %}
+<p style="margin:0">This replaces your earlier offer letter; everything else stays the same. For any question, call <b>{{ cfg.contact_phone }}</b> or reply to this email.</p>
+{% endblock %}

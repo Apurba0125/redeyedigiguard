@@ -199,6 +199,10 @@ class BrandFilm(OrderedContent):
         validators=[FileExtensionValidator(["jpg", "jpeg", "png", "webp"])],
         help_text="Preview image shown before the video plays (16:9).",
     )
+    home_popup = models.BooleanField(
+        "Opens by itself on the home page", default=False,
+        help_text="Tick one film. If none is ticked, the first streaming film opens.",
+    )
 
     class Meta(OrderedContent.Meta):
         verbose_name = "Brand film / video"

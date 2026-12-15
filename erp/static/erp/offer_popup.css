@@ -1,0 +1,17 @@
+/* Pop-up "Offer accepted" (ERP and admin pages, so it carries its own colours). */
+#offer-popup{position:fixed;right:20px;bottom:20px;z-index:1000;width:min(380px,calc(100vw - 32px))}
+.op-card{background:#fff;color:#0f172a;border:1px solid #bfe6cf;border-left:5px solid #15803d;border-radius:14px;box-shadow:0 16px 48px rgba(15,23,42,.28);padding:14px 16px;font:14px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;animation:op-in .25s ease-out}
+.op-card form{margin:0}
+.op-head{display:flex;align-items:center;gap:10px;font-size:15.5px}
+.op-head form{margin-left:auto}
+.op-ic{width:28px;height:28px;border-radius:50%;background:#15803d;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.op-card .op-x{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;color:#475569;font-size:22px;line-height:1;cursor:pointer}
+.op-card .op-x:hover{background:#f1f5f9;color:#0f172a}
+.op-row{display:flex;align-items:center;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid #e6eaf2}
+.op-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.op-row small{display:block;color:#64748b;font-size:12.5px}
+.op-card .op-open{border:0;border-radius:10px;background:#15803d;color:#fff;font-family:inherit;font-size:14px;font-weight:600;line-height:1;padding:10px 16px;margin:0;cursor:pointer}
+.op-card .op-open:hover{background:#166534}
+@keyframes op-in{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.op-card{animation:none}}
+@media print{#offer-popup{display:none}}

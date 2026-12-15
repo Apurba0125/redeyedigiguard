@@ -623,6 +623,7 @@ const PROMO = SITE.films.map(v => ({
   text: v.text,
   file: v.file || undefined,
   stream: v.stream || undefined,
+  popup: !!v.popup, // opens by itself on the home page (Admin › Brand films)
   // silent loop in the card: the preview clip, else the (short) video file
   loop: v.preview || v.file || undefined,
   length: v.length || "",
@@ -8442,7 +8443,7 @@ function App() {
     if (!FILM_POPUP || QUIET_VISIT || PROMO.length === 0 || readHash()) return;
     const t = setTimeout(() => {
       if (readHash()) return; // visitor already went to another page
-      setVideo(v => v || PROMO.find(s => s.stream) || PROMO[0]);
+      setVideo(v => v || PROMO.find(s => s.popup) || PROMO.find(s => s.stream) || PROMO[0]);
     }, 1800);
     return () => clearTimeout(t);
   }, []);

@@ -270,6 +270,7 @@ NOTE_KINDS = [
     ("New job application", "application", "Job application", "work", "violet"),
     ("Offer accepted", "offer_accepted", "Offer accepted", "thumb_up", "green"),
     ("Offer declined", "offer_declined", "Offer declined", "thumb_down", "red"),
+    ("Offer changed", "offer_changed", "Offer changed", "edit_document", "amber"),
     ("Vendor accepted", "vendor_ok", "Vendor accepted", "handshake", "green"),
     ("Vendor sent new prices", "vendor_counter", "New prices", "price_change", "amber"),
     ("Vendor declined", "vendor_no", "Vendor declined", "block", "red"),
@@ -349,7 +350,7 @@ NOTE_TEXT_TRIM = [
     "Hire a CCTV Observer — ", "Urgent: ", "New client: ", "New customer added today: ",
     "Payment granted for ", "Payment approved for your client ", "Payment rejected for ",
     "Payment to check again: ", "Installation job: ", "Please check the details and onboard the client: ",
-    "Redo for ", "Low stock: ", "New job application: ", "Offer accepted: ", "Offer declined: ",
+    "Redo for ", "Low stock: ", "New job application: ", "Offer accepted: ", "Offer declined: ", "Offer changed: ",
     "Vendor accepted: ", "Vendor sent new prices: ", "Vendor declined: ", "Approve vendor proposal: ",
     "Proposal approved: ", "Proposal not approved: ", "Vendor payment to make: ", "Vendor paid: ",
     "Salary sheet approved: ", "Salary paid: ", "Shift alert: ", "Duty cover: ", "Check in: ", "Late check-in: ", "Check out: ",
@@ -896,6 +897,32 @@ class Recruitment(models.Model):
     @property
     def offer_expired(self):
         return bool(self.offer_valid_until and self.offer_valid_until < timezone.localdate())
+
+
+class OfferRevision(models.Model):
+    """The Super Admin changed an offer that was already accepted: what changed, and the letters it replaced."""
+
+    recruitment = models.ForeignKey(Recruitment, on_delete=models.CASCADE, related_name="revisions")
+    ref = models.CharField("New letter", max_length=40)
+    changes = models.JSONField("What changed", default=list, help_text="[[what, before, after], …]")
+    salary_changed = models.BooleanField(default=False)
+    note = models.CharField("Message to the employee", max_length=300, blank=True)
+    old_ref = models.CharField("Replaced letter", max_length=40, blank=True)
+    old_offer_pdf = models.FileField("Replaced offer letter", upload_to=letter_file_path, storage=private_storage,
+                                     max_length=200, blank=True)
+    old_joining_pdf = models.FileField("Replaced joining letter", upload_to=letter_file_path, storage=private_storage,
+                                       max_length=200, blank=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                           related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        verbose_name = "Offer change"
+        verbose_name_plural = "Offer changes (after acceptance)"
+
+    def __str__(self):
+        return "%s — %s" % (self.ref, "; ".join("%s: %s → %s" % tuple(c) for c in self.changes))
 
 
 class EmailLog(models.Model):

@@ -208,6 +208,11 @@ only the charts for its own work; every chart has hover details and a "Show as t
      also mark it accepted / declined after a phone call.
   3. *Joining letter* — after acceptance, same details + reporting date, time, address and documents; PDF
      `RDG/HR/JL/<year>/<no>`. Then *Create HR record* fills the employee form from the application.
+  4. *Changing an accepted offer* (Super Admin only) — “Change the accepted offer” on the job application or
+     “Change the offer” on the HR record: salary, joining date, place of work and the rest. The offer stays
+     accepted, the employee is emailed a revised letter (and the joining letter again, if it was sent), the old
+     letters are kept, and the new salary is used from the next salary sheet prepared.
+  When a candidate accepts an offer, a pop-up appears for HR and the Super Admin on any ERP or admin page.
   Every email is kept (HR Section → *Letters & email*, and in the admin under *Emails sent*).
 * **Letters & email settings** (`/erp/hr/letters/`): signatory name and designation, **e-signature image**,
   company address, interview address, documents lists, default probation / offer validity / reporting time.
@@ -298,6 +303,9 @@ aws s3 sync . $DST --exclude "*" --include "*.mp4"  --content-type video/mp4 --c
 ```
 3. Admin › Brand films / videos: **Streaming link** `/video/<name>/master.m3u8`, **Preview clip link**
    `/video/<name>/preview.mp4`, **Running time** (e.g. 2:48), and a poster image.
+
+The same files can also be kept on the server, in `media/films/<name>/` (links `/media/films/<name>/master.m3u8`),
+as for `jewellery-shop-v1` and `college-v1`. Tick **Opens by itself on the home page** on one film.
 
 Current film: `/video/brand-film-v7/` (from Red_Eye_Digi_Guard_V7.mp4, 2:48; also `brand-film-720p.mp4`, a 32 MB
 single-file copy, and `poster.jpg`).

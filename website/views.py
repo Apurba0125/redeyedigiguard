@@ -144,7 +144,7 @@ def build_site_data():
         "films": [
             {"tag": f.tag, "title": f.title, "text": f.text, "file": _url(f.video),
              "youtube": f.youtube_url, "poster": _url(f.poster),
-             "stream": f.stream_url, "preview": f.preview_url, "length": f.length}
+             "stream": f.stream_url, "preview": f.preview_url, "length": f.length, "popup": f.home_popup}
             for f in BrandFilm.objects.filter(is_active=True)
         ],
         "rules": [[r.icon, r.title, r.text] for r in ServiceRule.objects.filter(is_active=True)],
