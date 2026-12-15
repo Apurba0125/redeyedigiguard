@@ -12,7 +12,7 @@
 <div class="msg success"><span class="mi">handshake</span><div>Approved — distributor code <b>{{ distributor.code }}</b>. <a href="{% url 'erp:distributor_detail' distributor.pk %}">Open the distributor</a> to add the bank account for commission.</div></div>
 {% endif %}
 {% if app.status == "interview" and app.interview_at %}
-<div class="msg info"><span class="mi">event</span><div>Interview on <b>{{ app.interview_at|date:"l, d M Y, h:i A" }}</b>.</div></div>
+<div class="msg info"><span class="mi">event</span><div>Meeting on <b>{{ app.interview_at|date:"l, d M Y, h:i A" }}</b>.</div></div>
 {% endif %}
 {% if app.decision_note %}<div class="card"><b>Note:</b> {{ app.decision_note }}</div>{% endif %}
 
@@ -29,9 +29,9 @@
       </form>
       {% endif %}
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="interview">
-        <label for="d-at">Interview date and time</label><input id="d-at" type="datetime-local" name="at" min="{{ min_at }}"{% if app.interview_at %} value="{{ app.interview_at|date:'Y-m-d\TH:i' }}"{% endif %} required>
+        <label for="d-at">Meeting date and time</label><input id="d-at" type="datetime-local" name="at" min="{{ min_at }}"{% if app.interview_at %} value="{{ app.interview_at|date:'Y-m-d\TH:i' }}"{% endif %} required>
         <label for="d-iv-note" style="margin-top:8px">Message to the applicant (optional — added to the email)</label><input id="d-iv-note" type="text" name="note" maxlength="300">
-        <button class="btn ghost" type="submit" style="margin-top:8px"><span class="mi">event</span>{% if app.status == "interview" %}Change the interview{% else %}Set the interview — email the applicant{% endif %}</button>
+        <button class="btn ghost" type="submit" style="margin-top:8px"><span class="mi">event</span>{% if app.status == "interview" %}Change the meeting{% else %}Set the meeting — email the applicant{% endif %}</button>
       </form>
     </div>
     <div>
@@ -41,7 +41,7 @@
       </form>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="reject">
         <label for="d-rj-note">Reason * (emailed to the applicant)</label><input id="d-rj-note" type="text" name="note" maxlength="300" required placeholder="e.g. The territory already has a distributor">
-        <button class="btn ghost" type="submit" style="margin-top:8px;color:var(--bad)" onclick="return confirm('Mark this application as not selected? The applicant is emailed.')"><span class="mi">block</span>Not selected</button>
+        <button class="btn ghost" type="submit" style="margin-top:8px;color:var(--bad)" onclick="return confirm('Mark this application as not moving forward? The applicant is emailed.')"><span class="mi">block</span>Not moving forward</button>
       </form>
     </div>
   </div>
@@ -61,7 +61,7 @@
       <tr><th>Occupation</th><td>{{ app.occupation }}</td></tr>
       <tr><th>Experience</th><td>{% if app.has_experience %}{{ app.experience|linebreaksbr|default:"Yes" }}{% else %}No previous sales experience{% endif %}</td></tr>
       {% if app.intro %}<tr><th>About</th><td>{{ app.intro|linebreaksbr }}</td></tr>{% endif %}
-      <tr><th>Agrees to</th><td>{% if app.consent_interview %}Interview &amp; training{% endif %}{% if app.consent_interview and app.consent_target %} · {% endif %}{% if app.consent_target %}Monthly target{% endif %}</td></tr>
+      <tr><th>Agrees to</th><td>{% if app.consent_interview %}Meeting &amp; training{% endif %}{% if app.consent_interview and app.consent_target %} · {% endif %}{% if app.consent_target %}Monthly target{% endif %}</td></tr>
     </table></div>
   </section>
   <section class="card">

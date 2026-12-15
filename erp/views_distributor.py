@@ -64,8 +64,8 @@ STATUS_TONE = {"new": "violet", "shortlisted": "blue", "interview": "amber", "ap
 @never_cache
 @_page("manage")
 def applications(request):
-    tabs = [("open", "To handle"), ("new", "New"), ("shortlisted", "Shortlisted"), ("interview", "Interview"),
-            ("approved", "Approved"), ("rejected", "Not selected"), ("all", "All")]
+    tabs = [("open", "To handle"), ("new", "New"), ("shortlisted", "Shortlisted"), ("interview", "Meeting"),
+            ("approved", "Approved"), ("rejected", "Not moving forward"), ("all", "All")]
     tab = request.GET.get("tab") or "open"
     if tab not in dict(tabs):
         tab = "open"
@@ -102,7 +102,7 @@ def application(request, pk):
                 except ValueError:
                     at = None
                 DS.interview(app.pk, request.user, at, note)
-                messages.success(request, "Interview set. The applicant has been emailed the time.")
+                messages.success(request, "Meeting set. The applicant has been emailed the time.")
             elif action == "approve":
                 d = DS.approve(app.pk, request.user, note)
                 messages.success(request, "Approved: distributor code %s. It is in the Subscription form now; the "
@@ -110,7 +110,7 @@ def application(request, pk):
                 return redirect("erp:distributor_detail", pk=d.pk)
             elif action == "reject":
                 DS.reject(app.pk, request.user, note)
-                messages.success(request, "Marked as not selected. The applicant has been emailed.")
+                messages.success(request, "Marked as not moving forward. The applicant has been emailed.")
             else:
                 raise PermissionDenied
         except DS.DistributorError as e:

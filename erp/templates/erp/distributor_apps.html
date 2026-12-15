@@ -6,12 +6,12 @@
 {% include "erp/_dist_tabs.html" %}
 <div class="page-head">
   <div><h1>Distributor applications</h1>
-    <p class="sub" style="margin:0">From the website's "Apply to become a distributor" form. HR, the Manager and the Super Admin handle them: shortlist, set an interview (the applicant is emailed the time), then approve — the distributor gets a code (emailed) that clients choose in the Subscription form — or mark as not selected.</p></div>
+    <p class="sub" style="margin:0">From the website's "Apply to become a distributor" form. HR, the Manager and the Super Admin handle them: shortlist, set a meeting (the applicant is emailed the time), then approve — the distributor gets a code (emailed) that clients choose in the Subscription form — or mark as not moving forward.</p></div>
 </div>
 <div class="grid" style="margin-bottom:14px">
   <a class="tile t-violet{% if not counts.new %} zero{% endif %}" href="?tab=new"><div class="top"><span class="chip"><span class="mi">inbox</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.new }}</div><div class="l">New</div></a>
   <a class="tile t-blue{% if not counts.shortlisted %} zero{% endif %}" href="?tab=shortlisted"><div class="top"><span class="chip"><span class="mi">playlist_add_check</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.shortlisted }}</div><div class="l">Shortlisted</div></a>
-  <a class="tile t-amber{% if not counts.interview %} zero{% endif %}" href="?tab=interview"><div class="top"><span class="chip"><span class="mi">event</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.interview }}</div><div class="l">Interview set</div></a>
+  <a class="tile t-amber{% if not counts.interview %} zero{% endif %}" href="?tab=interview"><div class="top"><span class="chip"><span class="mi">event</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.interview }}</div><div class="l">Meeting set</div></a>
   <a class="tile t-green{% if not counts.approved %} zero{% endif %}" href="?tab=approved"><div class="top"><span class="chip"><span class="mi">handshake</span></span><span class="mi go">arrow_forward</span></div><div class="n">{{ counts.approved }}</div><div class="l">Approved</div></a>
 </div>
 <div class="note-filter" role="group" aria-label="Show">

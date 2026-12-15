@@ -17,7 +17,7 @@ the Django admin. Every form on the site is saved to the database.
 | **HR Section** (Super Admin + ERP HR logins; also in the ERP at `/erp/hr/`) | Employee records: personal & contact details, address (district → police station, PIN), post, PAN / voter / Aadhaar / passport numbers + documents, police verification (mandatory or within 1 month for CCTV Monitoring Executive), education document, photo, blood group, experience, skills. Creates the executive code shown in the Subscription form |
 | **Distributor programme settings** | Distributor page: applications open/closed, commissions, target, dates, contact hours, English + Bengali brochure PDFs |
 | **Districts (West Bengal) / Police stations** | Distributor form dropdowns: 23 districts → 540 police stations grouped by police unit. Add, rename, hide or move stations here. Loaded from `website/seed/wb_police_stations.json` (official West Bengal Police and Kolkata Police directories, Nov 2026) |
-| **Distributor applications** | Applications with photo, CV, district, police station, PIN code; status New → Shortlisted → Interview → Approved / Not selected |
+| **Distributor applications** | Applications with photo, CV, district, police station, PIN code; status New → Shortlisted → Meeting → Approved / Not moving forward |
 | **Enquiries / Subscriptions / Job applications** | Everything visitors submit, with payment proofs and CVs |
 
 ### Demo logins — every user type (LOCAL TEST DATABASE ONLY)

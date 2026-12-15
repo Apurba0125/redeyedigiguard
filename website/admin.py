@@ -632,13 +632,13 @@ class DistributorApplicationAdmin(SubmissionAdmin):
     list_filter = ["status", "district", "education", "has_experience", "police_station_listed"]
     search_fields = ["name", "mobile", "whatsapp", "email", "district", "territory", "pin_code", "area", "occupation"]
     actions = [export_as_csv, mark_status("shortlisted", "Shortlisted"),
-               mark_status("interview", "Interview scheduled"), "approve_distributor",
-               mark_status("rejected", "Not selected")]
+               mark_status("interview", "Meeting scheduled"), "approve_distributor",
+               mark_status("rejected", "Not moving forward")]
     extra_readonly = ["photo_preview", "cv_link", "distributor_link"]
     fieldsets = [
         ("Status", {"fields": ["status", "admin_notes", "created_at", "interview_at", "decision_note", "handled_by",
                                "handled_at", "distributor_link"],
-                    "description": "Interviews, approval (which makes the distributor code) and 'not selected' "
+                    "description": "Meetings, approval (which makes the distributor code) and 'not moving forward' "
                                    "are emailed to the applicant from the staff portal: Distributors › Applications."}),
         ("Applicant", {"fields": ["photo_preview", "name", "age", "mobile", "whatsapp", "email", "address"]}),
         ("Preferred territory", {"fields": ["district", "territory", "police_station_listed", "pin_code", "area"]}),

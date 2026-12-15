@@ -291,7 +291,15 @@ class DistributorFlowTests(LiveClientMixin, WorkflowBase):
         hr.post(reverse("erp:distributor_application", args=[app.pk]), {"action": "interview", "at": at})
         app.refresh_from_db()
         self.assertEqual(app.status, "interview")
-        self.assertIn("interview", mail.outbox[-1].subject.lower())
+        # a distributor is a partner: "meeting", never "interview" or "not selected"
+        sent = mail.outbox[-1]
+        self.assertIn("Distributor meeting", sent.subject)
+        self.assertNotIn("interview", (sent.subject + sent.body + str(sent.alternatives)).lower())
+        for url in (reverse("erp:distributor_applications"), reverse("erp:distributor_application", args=[app.pk])):
+            page = re.sub(r"<[^>]*>", " ", hr.get(url).content.decode()).lower()
+            self.assertIn("meeting", page)
+            self.assertNotIn("interview", page)
+            self.assertNotIn("not selected", page)
         hr.post(reverse("erp:distributor_application", args=[app.pk]), {"action": "approve"})
         app.refresh_from_db()
         self.assertEqual(app.status, "approved")

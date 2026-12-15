@@ -5195,8 +5195,8 @@ const DIST = SITE.distributor;
 const DIST_FACTS = [["user", "Position", "Authorized Area Distributor"], ["map", "Working area", "Assigned territory"], ["chart", "Business model", "Commission-based distributorship"], ["eye", "Services", "Remote CCTV monitoring and digital security surveillance services"]];
 const DIST_ROLES = [["send", "Promote & sell", "Promote and sell Red Eye Digi Guard’s subscription services within the assigned territory."], ["chart", "Monthly target", "Collect a minimum of " + DIST.target + " new subscriptions every month."], ["user", "Build relationships", "Build good relationships with local business establishments and potential customers."], ["bell", "Explain the service", "Explain the benefits of remote CCTV monitoring and instant incident-related alerts to customers."], ["star", "Grow the business", "Play an active role in the company’s business development and customer retention."], ["file", "Report regularly", "Submit regular sales and work progress reports."]];
 const DIST_REQUIREMENTS = [["zap", "Enthusiastic & self-motivated", "Enthusiastic, responsible, hardworking and self-motivated."], ["msg", "Good communicator", "Good communication and marketing skills, and the ability to explain things to customers."], ["map", "Knows the territory", "A good understanding of the assigned territory."], ["check", "Committed to targets", "Sincerely committed to achieving monthly sales targets and contributing to the company’s growth."], ["school", "Minimum qualification", "At least " + DIST.minEducation + " pass."]];
-const DIST_STEPS = [["send", "Submit your application", "Send the required information below for preliminary selection."], ["search", "Profile review", "The company reviews each applicant’s personal profile, skills and suitability."], ["user", "Personal interview", "Shortlisted applicants are invited for a personal interview."], ["shield", "Final approval", "Distributorship is granted after final approval by the company’s authorized personnel."], ["school", "Training", "Distributor recruitment and training begin from " + DIST.trainingStart + "."]];
-const DIST_CHECKLIST = ["Full name", "Age (18 years or above)", "Mobile and WhatsApp number", "Email address", "Current residential address", "Preferred territory (police station area)", "Preferred distributor area", "Educational qualification (minimum " + DIST.minEducation + ")", "Details of current occupation or business", "Previous sales or marketing experience (if any)", "Updated CV or brief personal introduction", "Recent passport-size photograph", "Consent to attend personal interview and training", "Consent regarding fulfilment of monthly sales targets"];
+const DIST_STEPS = [["send", "Submit your application", "Send the required information below for preliminary selection."], ["search", "Profile review", "The company reviews each applicant’s personal profile, skills and suitability."], ["user", "Personal meeting", "Shortlisted applicants are invited for a personal meeting and discussion."], ["shield", "Final approval", "Distributorship is granted after final approval by the company’s authorized personnel."], ["school", "Training", "Distributor recruitment and training begin from " + DIST.trainingStart + "."]];
+const DIST_CHECKLIST = ["Full name", "Age (18 years or above)", "Mobile and WhatsApp number", "Email address", "Current residential address", "Preferred territory (police station area)", "Preferred distributor area", "Educational qualification (minimum " + DIST.minEducation + ")", "Details of current occupation or business", "Previous sales or marketing experience (if any)", "Updated CV or brief personal introduction", "Recent passport-size photograph", "Consent to attend personal meeting and training", "Consent regarding fulfilment of monthly sales targets"];
 const DIST_CUSTOMERS = [["gem", "Jewellery shops"], ["smartphone", "Mobile & electronics shops"], ["cart", "Supermarkets"], ["store", "Other shops"], ["home", "Residential complexes"], ["school", "Schools & colleges"], ["health", "Hospitals"], ["hardhat", "Construction sites"], ["factory", "Factories"], ["building", "Warehouses"], ["bank", "Banks & financial institutions"], ["utensils", "Restaurants"], ["car", "Car & bike showrooms"], ["parking", "Parking areas"], ["temple", "Religious institutions"]];
 const distEarnings = perMonth => {
   const rows = [];
@@ -5623,7 +5623,7 @@ function DistributorForm({
     if (!f.hasExp) er.hasExperience = "Choose Yes or No.";else if (f.hasExp === "yes" && f.experience.trim().length < 5) er.experience = "Describe your sales or marketing experience.";
     if (!cv && f.intro.trim().length < 20) er.intro = "Upload your CV, or write a brief introduction about yourself (at least 20 characters).";
     if (!photo) er.photo = errors.photo || "Upload a recent passport-size photo.";
-    if (!f.consentInterview) er.consentInterview = "Please agree to attend the interview and training.";
+    if (!f.consentInterview) er.consentInterview = "Please agree to attend the meeting and training.";
     if (!f.consentTarget) er.consentTarget = "Please agree to the monthly sales target.";
     setErrors(er);
     setFailMsg("");
@@ -5684,7 +5684,7 @@ function DistributorForm({
     className: "dp-done-ic"
   }, h(Icon, {
     n: "check"
-  })), h("h3", null, "Thank you, ", done.name, "!"), h("p", null, "Your distributor application has been received (reference #", done.id, "). Our team will review your profile and contact you for the personal interview."), h("p", null, "Recruitment and training begin from ", h("b", null, DIST.trainingStart), ". Questions? Call ", h("a", {
+  })), h("h3", null, "Thank you, ", done.name, "!"), h("p", null, "Your distributor application has been received (reference #", done.id, "). Our team will review your profile and contact you for a personal meeting."), h("p", null, "Recruitment and training begin from ", h("b", null, DIST.trainingStart), ". Questions? Call ", h("a", {
     href: BIZ.tel
   }, BIZ.phone), " (", DIST.contactHours, ")."), h("button", {
     type: "button",
@@ -5964,7 +5964,7 @@ function DistributorForm({
   }, h("img", {
     src: photoUrl,
     alt: "Selected photo"
-  }), h("span", null, photo && photo.name)), sec("Consent"), consent("consentInterview", "I agree to attend the personal interview and training."), consent("consentTarget", "I agree to fulfil the monthly sales target of at least " + DIST.target + " new subscriptions."), h("p", {
+  }), h("span", null, photo && photo.name)), sec("Consent"), consent("consentInterview", "I agree to attend the personal meeting and training."), consent("consentTarget", "I agree to fulfil the monthly sales target of at least " + DIST.target + " new subscriptions."), h("p", {
     className: "dp-small full"
   }, "The company may request identity and address proof during final verification. Submitting an application does not guarantee distributorship."), h("div", {
     className: "field full"

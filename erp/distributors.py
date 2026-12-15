@@ -2,7 +2,7 @@
 Distributors.
 
 Applications (website Distributor page → "Apply now") are handled in the ERP by HR, the Manager and the Super Admin
-(capability manage_distributors): shortlist → interview → approve (a distributor code like REDG-DST-RAHUL-101 is
+(capability manage_distributors): shortlist → meeting → approve (a distributor code like REDG-DST-RAHUL-101 is
 made and the applicant is emailed it) or reject. At most DistributorProgram.max_per_territory active distributors per
 police station.
 
@@ -90,15 +90,15 @@ def shortlist(pk, user, note=""):
 def interview(pk, user, at, note=""):
     app = _locked(pk, {"new", "shortlisted", "interview"})
     if at is None:
-        raise DistributorError("Choose the interview date and time.")
+        raise DistributorError("Choose the meeting date and time.")
     if at < timezone.now():
-        raise DistributorError("The interview time must be in the future.")
+        raise DistributorError("The meeting time must be in the future.")
     app.interview_at = at
     _done(app, user, "interview", note)
     when = timezone.localtime(at).strftime("%d %b %Y, %I:%M %p")
-    _email(app.email, "Distributor interview — %s" % when, app.name,
+    _email(app.email, "Distributor meeting — %s" % when, app.name,
            ["Thank you for applying to become a RedEye Digi Guard distributor (%s, %s)." % (app.territory, app.district),
-            "Your interview is on %s at our office." % when]
+            "We would like to meet you and discuss the distributorship on %s at our office." % when]
            + ([app.decision_note] if note else []) + ["Please bring a photo ID. Call us if the time does not suit you."],
            user, footer="Distributor application #%d" % app.pk)
     return app
@@ -146,7 +146,7 @@ def approve(pk, user, note=""):
 def reject(pk, user, note):
     note = " ".join((note or "").split())
     if len(note) < 4:
-        raise DistributorError("Write why the application is not selected.")
+        raise DistributorError("Write why the application is not moving forward.")
     app = _locked(pk, {"new", "shortlisted", "interview"})
     _done(app, user, "rejected", note)
     _email(app.email, "Your RedEye distributor application", app.name,

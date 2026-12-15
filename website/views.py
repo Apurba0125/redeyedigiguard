@@ -905,7 +905,7 @@ def api_distributor(request):
     if photo_error:
         er["photo"] = photo_error if photo else "Upload a recent passport-size photo."
     if not _truthy(p, "consentInterview"):
-        er["consentInterview"] = "Please agree to attend the interview and training."
+        er["consentInterview"] = "Please agree to attend the meeting and training."
     if not _truthy(p, "consentTarget"):
         er["consentTarget"] = "Please agree to the monthly sales target."
     if er:

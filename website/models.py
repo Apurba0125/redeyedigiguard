@@ -880,12 +880,14 @@ class JobApplication(Submission):
         return f"{self.name} — {self.position}"
 
 
+# a distributor is a business partner, not an employee: say "meeting" (never interview) and "not moving forward"
+# (never not selected). The stored keys stay as they are.
 DISTRIBUTOR_STATUS_CHOICES = [
     ("new", "New"),
     ("shortlisted", "Shortlisted"),
-    ("interview", "Interview scheduled"),
+    ("interview", "Meeting scheduled"),
     ("approved", "Approved — distributor"),
-    ("rejected", "Not selected"),
+    ("rejected", "Not moving forward"),
 ]
 
 
@@ -917,10 +919,10 @@ class DistributorApplication(Submission):
     photo = models.FileField(
         "Passport-size photo", upload_to=distributor_photo_path, storage=private_storage, max_length=200
     )
-    consent_interview = models.BooleanField("Agrees to attend interview & training", default=False)
+    consent_interview = models.BooleanField("Agrees to attend meeting & training", default=False)
     consent_target = models.BooleanField("Agrees to the monthly sales target", default=False)
     # handled in the ERP (HR, Manager, Super Admin)
-    interview_at = models.DateTimeField("Interview on", null=True, blank=True)
+    interview_at = models.DateTimeField("Meeting on", null=True, blank=True)
     decision_note = models.CharField("Note to the applicant / decision", max_length=300, blank=True)
     handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                    editable=False)

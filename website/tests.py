@@ -1141,6 +1141,16 @@ class DistributorSeedTests(Base):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp["Content-Type"], "application/pdf")
 
+    def test_distributors_are_met_not_interviewed(self):
+        """A distributor is a partner: the site says meeting and "not moving forward". Job applicants keep their own words."""
+        from .models import DISTRIBUTOR_STATUS_CHOICES
+        labels = " ".join(label for _, label in DISTRIBUTOR_STATUS_CHOICES).lower()
+        self.assertNotIn("interview", labels)
+        self.assertNotIn("not selected", labels)
+        js = (Path(__file__).parent / "static" / "website" / "js" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("Personal meeting", js)
+        self.assertNotIn("personal interview", js.lower())
+
     def test_seed_loads_all_west_bengal_districts_and_police_stations(self):
         from .models import District, PoliceStation
 
