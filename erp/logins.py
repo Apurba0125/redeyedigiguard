@@ -1,6 +1,6 @@
 """
 Login control (Super Admin only), for staff logins and client portal logins:
-- reset the password: a new random one-time first password is shown once to the Super Admin; the person must set
+- reset the password: back to the default first password, and the login details are emailed; the person must set
   their own at the next login. After that first change nobody can change it again except by this reset;
 - block / unblock the login (cannot log in; the account, its work and its data stay);
 - deactivate / activate the account (staff: left the company — code reserved; client: service ended).

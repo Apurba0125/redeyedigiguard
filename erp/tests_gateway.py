@@ -10,6 +10,7 @@ from unittest import mock
 from urllib.parse import quote_plus
 
 from django.core import mail
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.test import Client, override_settings
 from django.urls import reverse
@@ -109,6 +110,15 @@ class NewClientOnlineTests(WorkflowBase):
         self.assertIn("Confirmed by HDFC", page)
         page = self.login(self.acc).get(reverse("erp:online_payments")).content.decode()
         self.assertIn(res["order"], page)
+
+    def test_form_limits_can_be_raised_for_the_bank(self):
+        cache.clear()
+        bad = {"kind": "new"}  # refused by the form, but counted
+        codes = [self.web.post("/api/pay/start/", bad).status_code for _ in range(31)]
+        self.assertEqual((codes[29], codes[30]), (400, 429))
+        with override_settings(FORM_LIMIT_TIMES=20):
+            self.assertEqual(self.web.post("/api/pay/start/", bad).status_code, 400)
+        cache.clear()
 
     def test_failed_payment(self):
         res = self.start().json()

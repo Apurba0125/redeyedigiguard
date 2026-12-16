@@ -1,0 +1,34 @@
+{% load erp_static %}{% if wb_data %}
+<link rel="stylesheet" href="{% vstatic 'erp/wb_map.css' %}">
+<section class="wbm-wrap" aria-labelledby="wb-map-h"><h2 id="wb-map-h">West Bengal map</h2>
+<p class="wbm-intro">Where our employees, distributors, clients and vendors are from. Press a district to see its towns and villages.</p>
+<div class="wbm" id="wb-map" data-shapes="{% vstatic 'erp/wb_map.json' %}">
+  <div class="wbm-bar">
+    <div class="wbm-tabs" role="group" aria-label="Show on the map">
+      <button type="button" data-kind="all" aria-pressed="true">All<b>{{ wb_total }}</b></button>
+      {% for k in wb_kinds %}<button type="button" data-kind="{{ k.key }}" aria-pressed="false">{{ k.label }}<b>{{ k.n }}</b></button>{% endfor %}
+    </div>
+    <div class="wbm-find"><label for="wbm-q">Search</label>
+      <input id="wbm-q" type="search" autocomplete="off" placeholder="District, town, village, PIN code or name"></div>
+  </div>
+  <div class="wbm-cols">
+    <section class="wbm-box wbm-left">
+      <div class="wbm-head"><h2 id="wbm-title">West Bengal</h2>
+        <button type="button" class="wbm-back" id="wbm-back" hidden>‹ All West Bengal</button></div>
+      <div class="wbm-stage"><div id="wbm-plot"><p class="wbm-note">Loading the map…</p></div><div class="wbm-tip" id="wbm-tip" role="status"></div></div>
+      <div class="wbm-legend" id="wbm-legend"></div>
+    </section>
+    <section class="wbm-box wbm-side" aria-live="polite"><div class="wbm-head"><h2 id="wbm-side-title">Districts</h2><span id="wbm-side-n"></span></div>
+      <div id="wbm-list"></div></section>
+  </div>
+  {% if wb_missing %}<details class="wbm-box wbm-more"><summary>Not on the map: {{ wb_missing }} without a West Bengal address</summary>
+    <p class="wbm-note">Add the district and the village / town (or the PIN code) to the record and it appears on the map. HR keeps the records of employees and of the firms we buy from.</p>
+    <div class="wbm-miss">{% for k in wb_kinds %}{% if k.missing %}<div><h3>{{ k.label }} ({{ k.missing|length }})</h3><ul>{% for m in k.missing %}<li>{% if m.h %}<a href="{{ m.h }}">{{ m.n }}</a>{% else %}{{ m.n }}{% endif %} <small>{{ m.s }} · {{ m.why }}</small></li>{% endfor %}</ul></div>{% endif %}{% endfor %}</div></details>{% endif %}
+  <details class="wbm-box wbm-more"><summary>Show as table</summary>
+    <div class="wbm-scroll"><table><thead><tr><th>District</th>{% for k in wb_kinds %}<th class="num">{{ k.label }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+      <tbody>{% for r in wb_table %}<tr><td>{{ r.name }}</td>{% for n in r.counts %}<td class="num">{{ n|default:"–" }}</td>{% endfor %}<td class="num"><b>{{ r.total|default:"–" }}</b></td></tr>{% endfor %}</tbody></table></div></details>
+  <p class="wbm-note">{{ wb_credit }}</p>
+</div>
+{{ wb_data|json_script:"wb-data" }}
+<script src="{% vstatic 'erp/wb_map.js' %}" defer></script>
+</section>{% endif %}

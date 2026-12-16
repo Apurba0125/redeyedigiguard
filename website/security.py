@@ -10,6 +10,7 @@ throttle(): a per-address limit for the public forms (spam, fake forms filling t
 """
 import ipaddress
 
+from django.conf import settings
 from django.core.cache import cache
 from django.http import JsonResponse
 
@@ -36,7 +37,9 @@ def client_ip(request):
 
 
 def throttle(request, bucket, limit, seconds=3600):
-    """True if this address may go on (and counts the try); False once `limit` tries were made in `seconds`."""
+    """True if this address may go on (and counts the try); False once `limit` tries were made in `seconds`.
+    FORM_LIMIT_TIMES (.env) multiplies every limit: for the bank's test website, where one office runs many tests."""
+    limit *= settings.FORM_LIMIT_TIMES
     key = "rl:%s:%s" % (bucket, client_ip(request) or "?")
     n = cache.get(key, 0)
     if n >= limit:

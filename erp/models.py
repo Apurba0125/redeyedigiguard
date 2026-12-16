@@ -378,6 +378,11 @@ class Vendor(models.Model):
     mobile = models.CharField("Mobile number", max_length=10)
     email = models.EmailField(blank=True)
     address = models.CharField(max_length=300, blank=True)
+    # where the firm itself is from (the West Bengal map, erp/geo.py) — not the same as the areas it serves
+    home_district = models.ForeignKey("website.District", null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="+", verbose_name="District the firm is from")
+    home_town = models.CharField("Village / town", max_length=120, blank=True)
+    home_pin = models.CharField("PIN code", max_length=6, blank=True)
     supplies_material = models.BooleanField("Supplies CCTV material", default=True)
     does_installation = models.BooleanField("Does installation (fitter team)", default=True)
     supplies_manpower = models.BooleanField("Supplies manpower", default=False)

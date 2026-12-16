@@ -129,11 +129,14 @@ class VendorForm(forms.ModelForm):
     class Meta:
         from .models import Vendor
         model = Vendor
-        fields = ["name", "contact_person", "mobile", "email", "address", "pan_number", "pan_document",
+        fields = ["name", "contact_person", "mobile", "email", "address", "home_district", "home_town", "home_pin",
+                  "pan_number", "pan_document",
                   "gst_number", "gst_document", "supplies_material", "does_installation",
                   "supplies_manpower", "supplies_speaker_kit", "supplies_other", "other_supplies", "districts", "police_stations", "towns",
                   "localities", "pin_codes", "notes", "is_active"]
         widgets = {
+            "home_town": forms.TextInput(attrs={"placeholder": "e.g. Barasat"}),
+            "home_pin": forms.TextInput(attrs={"placeholder": "e.g. 700124", "inputmode": "numeric", "autocomplete": "off"}),
             "pan_number": forms.TextInput(attrs={"placeholder": "ABCDE1234F", "autocapitalize": "characters",
                                                  "style": "text-transform:uppercase", "maxlength": 12,
                                                  "autocomplete": "off"}),
@@ -160,6 +163,11 @@ class VendorForm(forms.ModelForm):
             if name in self.fields:
                 self.fields[name].required = True  # every vendor (an uploaded file stays when editing)
         self.fields["districts"].queryset = District.objects.filter(is_active=True).order_by("name")
+        if "home_district" in self.fields:
+            self.fields["home_district"].queryset = District.objects.filter(is_active=True).order_by("name")
+            self.fields["home_district"].empty_label = "Choose the district"
+            pin = self.fields["home_pin"]  # "700 124" with a space is fine too
+            self.fields["home_pin"] = forms.CharField(label=pin.label, required=False, max_length=12, widget=pin.widget)
         if "police_stations" in self.fields:
             ps_field = self.fields["police_stations"]
             ps_field.queryset = PoliceStation.objects.filter(is_active=True).order_by("name")
@@ -186,6 +194,14 @@ class VendorForm(forms.ModelForm):
 
     def clean_localities(self):
         return self._list("localities", 500)[1]
+
+    def clean_home_pin(self):
+        from website.validators import valid_wb_pin
+
+        pin = "".join((self.cleaned_data.get("home_pin") or "").split())
+        if pin and not valid_wb_pin(pin):
+            raise forms.ValidationError("Enter a valid 6-digit West Bengal PIN code.")
+        return pin
 
     def clean_pin_codes(self):
         from website.validators import valid_wb_pin

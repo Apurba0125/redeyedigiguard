@@ -1,0 +1,4 @@
+{% extends "admin/index.html" %}{% load erp_map %}
+{% comment %}Django's admin home page with the West Bengal map above the list (Super Admin only).{% endcomment %}
+{% block extrastyle %}{{ block.super }}<style>.dashboard #content{width:auto;max-width:1180px}</style>{% endblock %}
+{% block content %}{% wb_map %}{{ block.super }}{% endblock %}

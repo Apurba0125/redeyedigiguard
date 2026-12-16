@@ -18,6 +18,10 @@
       {% include "erp/_simple_field.html" with f=form.email %}
       {% if vendor and not vendor.email %}<div class="msg warning" style="margin:6px 0 0"><span class="mi">mail</span><div>No email yet — the Manager cannot send this vendor a proposal until it is added.</div></div>{% endif %}
       {% include "erp/_simple_field.html" with f=form.address %}
+      <h3 style="margin:14px 0 2px;font-size:14px">Where the firm is from</h3>
+      <p class="help" style="margin:0 0 6px">Shown on the West Bengal map. The areas it serves are filled in below.</p>
+      <div class="hr-row two">{% include "erp/_simple_field.html" with f=form.home_district %}{% include "erp/_simple_field.html" with f=form.home_town %}</div>
+      {% include "erp/_simple_field.html" with f=form.home_pin %}
     </section>
     <section class="card hr-sec" id="tax">
       <h2><span class="chip"><span class="mi">badge</span></span>PAN &amp; GST <span class="req">*</span></h2>

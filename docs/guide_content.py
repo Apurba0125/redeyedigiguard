@@ -51,14 +51,14 @@ def common_staff():
                 SITE, "<b>Login</b>", "<b>Staff login</b>", STAFF_URL),
             "Type your %s (10 digits, the one HR registered) and your %s, then press %s." % (
                 F("Mobile number"), F("Password"), B("Log in")),
-            "First time only: use the first password HR or the Super Admin gave you. The portal then asks you "
-            "to set your own password: type it in %s and %s and press %s. You can set it only once." % (
+            "First time only: use the first password from the email you got when your login was made. The portal then "
+            "asks you to set your own password: type it in %s and %s and press %s. You can set it only once." % (
                 F("New password"), F("Type it again"), B("Save password")),
         ], [
             ("tip", "A good password has at least 8 characters, is not only numbers and is not like your name or "
                     "mobile number. Never share it — every action is saved under your name."),
-            ("warn", "Forgot your password? Only the Super Admin can reset it (back to the first password). Ask the "
-                     "office; you then set a new one at the next login."),
+            ("warn", "Forgot your password? Only the Super Admin can reset it: it goes back to the first "
+                     "password, the details are emailed, and you set your own at the next login."),
         ]),
         ("Check in and check out (attendance)", [
             "Go to your work place (if your role has one) and turn on the phone's location / GPS.",
@@ -143,8 +143,9 @@ COMMON_PROBLEMS = [
 
 def journey():
     return [
-        ("1", "Client fills the Subscription form on the website (the RedEye executive code links the sale to the "
-              "Field Marketing Executive).", "Client / Field Marketing", "—"),
+        ("1", "Client fills the Subscription form on the website. Under “Who helped you subscribe?” the code of the Field "
+              "Marketing Executive or the distributor links the sale to them.", "Client / Field Marketing / "
+              "Distributor", "—"),
         ("2", "Check the payment and the proof.", "Accounts",
          "%s or %s" % (B("Approve payment — tell the Manager"), B("Reject payment"))),
         ("3", "Start the job.", "Manager", B("Send to System Admin & Technical Head")),
@@ -160,7 +161,30 @@ def journey():
          "%s or %s" % (B("Onboard client — send to CCTV Observer"), B("Send back"))),
         ("8", "Watch the cameras every night; hourly checks and messages to the client.", "CCTV Observer",
          "%s, %s" % (B("Send check"), B("Send to the ticked clients"))),
+        ("9", "Pay the next period before the due date (reminders are sent from 7 days before).", "Client",
+         "—"),
+        ("10", "Check the renewal payment; the next payment date moves on by itself.", "Accounts",
+         B("Approve — add") + " … months"),
     ]
+
+
+# the map on the dashboard (Super Admin and Manager)
+MAP_TASK = ("See where people are from (West Bengal map)", [
+    "Open the %s and scroll to %s. Dark blue districts have the most records; each black dot is a village or town." % (
+        M("Dashboard"), H("West Bengal map")),
+    "Choose %s, %s, %s, %s or %s. The number is how many there are." % (
+        B("All"), B("Employees"), B("Distributors"), B("Clients"), B("Vendors")),
+    "Press a district: the map zooms in and the list shows its villages and towns with the names. %s goes back." %
+    B("All West Bengal"),
+    "Use %s to find a district, town, village, PIN code or name." % F("Search"),
+    "%s gives the same numbers district by district." % B("Show as table"),
+], [
+    ("info", "A white dot means the exact town is not known, only the PIN code or the district. Open “Not on the map” "
+             "under the map to see who has no West Bengal address yet."),
+    ("tip", "The place comes from the record: employees from HR Section, distributors from Distributors, clients from "
+            "the Subscription form, vendors from “Where the firm is from” on the vendor's page. Correct the record and "
+            "the map follows."),
+])
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +206,9 @@ role(
     responsible=[
         "Create roles and the HR / Manager logins; HR creates the other staff logins.",
         "Reset forgotten passwords, block or switch off logins (staff and clients).",
-        "Set the working hours and the check-in places.",
+        "Set the working hours and the check-in places, the salary of each role and the Field Marketing pay rules.",
+        "Change an offer after the applicant accepted it.",
+        "Keep the website up to date in the Admin panel (prices, films, sectors, policies, brochures).",
         "Keep an eye on the whole company: dashboard, clients, payments, stock, attendance, night shift.",
         "Can set up the live-stream rooms, start / stop the live stream and do any role's step when needed.",
     ],
@@ -193,8 +219,11 @@ role(
           ("Live stream", "the rooms' live pictures for clients"), ("All visits", "field visits"),
           ("Stock", "the store"),
           ("Vendors", "vendor list"), ("Vendor proposals", "proposals and work orders"),
+          ("Renewal payments", "next payments of live clients"), ("Refund requests", "clients who ask for a refund"),
           ("Staff logins", "create / edit staff"), ("HR Section", "HR records, jobs, letters"),
-          ("Salary sheets", "monthly salaries"), ("Roles", "what each role can do"),
+          ("Salary sheets", "monthly salaries"),
+          ("Distributors", "applications, distributors, commission"), ("Roles", "what each role can do"),
+          ("Pay rules (salaries)", "salary per role, Field Marketing pay"),
           ("Logins & passwords", "reset, block, deactivate"), ("Admin panel", "all data, technical settings")],
     daily=["Open the Dashboard: the boxes under “Waiting for you” show what is pending.",
            "Read new notifications (bell).",
@@ -218,12 +247,14 @@ role(
             "Fill in %s, the %s, email and %s; link the HR record under %s if there is one." % (
                 "<b>Full name</b>", F("Mobile number (used to log in)"), "<b>Role</b>", "<b>Employee</b>"),
             "Press %s. The employee code is made automatically (e.g. REDG-MGR-AMIT-105)." % B("Create login"),
-            "Tell the person the first password privately. They set their own at the first login.",
+            "The person gets an email with the user name (mobile number) and the first password, and sets their own "
+            "password at the first login. Without an email address, tell them privately.",
         ], [("info", "HR can create logins for Accounts, Technical Head, System Administrator, CCTV Observer, CCTV "
                      "Fitter and Field Marketing Executive. Only the Super Admin creates HR and Manager logins.")]),
         ("Reset a password, block or switch off a login", [
             "%s. Search by name or mobile; filter by role or status." % M("Logins & passwords"),
-            "%s: the password goes back to the first password; the person must set a new one at the next login." %
+            "%s: the password goes back to the first password and the login details are emailed. The person must set "
+            "their own at the next login." %
             B("Reset password"),
             "%s: signs the person out at once and stops new logins; all their data stays. %s undoes it." % (
                 B("Block login"), B("Unblock")),
@@ -242,9 +273,39 @@ role(
             "off." % B("Switch off"),
         ], [("warn", "Use a distance big enough for phone GPS (at least 150–300 m); otherwise staff inside the "
                      "building may be refused.")]),
+        MAP_TASK,
+        ("Set the salaries and the Field Marketing pay", [
+            "Open %s." % M("Pay rules (salaries)"),
+            "%s: type the salary of each role → %s. New salary sheets use it, and HR cannot change the salary of a "
+            "role you set here." % (H("Monthly salary by role"), B("Save the salaries")),
+            "%s: the number of successful clients to reach, the amount per client at or above it, and the amount per "
+            "client below it → %s." % (H("Field Marketing pay"), B("Save the rules")),
+        ], [("info", "Now: 15 or more successful clients in the month = salary + ₹250 for each client. Fewer than 15 = "
+                     "₹881 for each client and no salary. A client is successful when Accounts approved the payment "
+                     "and the cameras went live in that month.")]),
+        ("Change an offer after it was accepted", [
+            "Open the application (%s → Job applications) and press %s — or press %s on the person's HR record." % (
+                M("HR Section"), B("Change the accepted offer (Super Admin)"), B("Change the offer")),
+            "Change what is needed (post, salary, joining date, …) and write the reason.",
+            "%s to check the letter, then %s. The person gets the new letter by email." % (
+                B("Preview PDF"), B("Save and send revised letter")),
+        ], [("info", "The old letters are kept with the record. When an applicant accepts an offer, HR and the Super "
+                     "Admin see a pop-up “Offer accepted” with a button to open the application.")]),
+        ("Update the website (Admin panel)", [
+            "Open %s. Only the Super Admin sees everything there. The home page shows the West Bengal map and every list." % M("Admin panel"),
+            "%s: company name, phone, email, address, price per camera, asset price, UPI details, page title." %
+            H("Site settings"),
+            "%s: the films on the home page. %s, %s, %s: the cards on the home and Careers pages." % (
+                H("Brand films / videos"), H("Sectors"), H("Service rules"), H("Why join us — points")),
+            "%s: applications open or closed, commission text, dates and the brochures." %
+            H("Distributor programme settings"),
+            "Press Save. The website shows the change within a few minutes.",
+        ], [("warn", "The Admin panel also holds live records (clients, payments, staff). Do the daily work in the staff "
+                     "portal, and delete nothing here unless you are sure: it cannot be undone.")]),
         ("Everything else", [
             "You can do every other role's steps (see their chapters): approve payments, start jobs, approve "
-            "proposals, record payments, onboard clients, prepare salary sheets, start the live stream.",
+            "proposals, record payments, onboard clients, prepare salary sheets, check renewals and refunds, handle "
+            "distributors, start the live stream.",
             "%s shows all data in tables (for corrections and exports)." % M("Admin panel"),
         ], []),
     ],
@@ -262,32 +323,39 @@ role(
         "Marketing).",
         "Keep every employee's HR record and documents up to date (police verification dates).",
         "Recruitment: job openings, applications, interview / offer / joining letters.",
-        "Keep the vendor list correct (areas served and email — the Manager emails proposals to it).",
+        "Keep the vendor list correct (PAN, GST, areas served and email — the Manager emails proposals to it).",
+        "Distributors: applications, meetings, approval, bank accounts and the monthly commission sheet.",
         "Prepare and approve the salary sheet every month; hire CCTV Observers when the system asks.",
         "Watch attendance; correct a missing check-out when needed.",
     ],
     menu=[("Dashboard", "pending work, staff counts"), ("Notifications", "late check-ins, applications…"),
           ("My attendance", "your own check-in"), ("Attendance (all staff)", "everyone's check-in and hours"),
           ("Vendors", "the vendor list"), ("Staff logins", "create / edit logins"),
-          ("HR Section", "employees, job openings, applications, letters"), ("Salary sheets", "monthly salary")],
+          ("HR Section", "employees, job openings, applications, letters"), ("Salary sheets", "monthly salary"),
+          ("Distributors", "applications, distributors, commission")],
     daily=["Check in.", "Read notifications: late check-ins, new job applications, hiring alerts.",
-           "Look at Attendance (all staff) for today.", "Reply to new job applications."],
+           "Look at Attendance (all staff) for today.", "Reply to new job and distributor applications."],
     tasks=[
         ("Create a staff login", [
             "%s → %s." % (M("Staff logins"), B("+ Create a staff login")),
             "Fill in %s, %s, email, %s and link the HR record under %s." % (
                 "<b>Full name</b>", F("Mobile number (used to log in)"), "<b>Role</b>", "<b>Employee</b>"),
             "Press %s. The employee code is made automatically." % B("Create login"),
-            "Give the person the first password privately and ask them to log in and set their own.",
+            "The person gets an email with the user name (mobile number) and the first password. Ask them to log in and "
+            "set their own. Without an email address, tell them privately.",
         ], [("info", "Open a login to change it: %s, or %s / %s. Password resets are done by the Super Admin." % (
             B("Save changes"), B("Deactivate"), B("Activate again")))]),
         ("Add or update a vendor", [
             "%s → %s (or %s on an existing vendor)." % (M("Vendors"), B("Add vendor"), B("Edit")),
             "%s: firm name, mobile and %s. The email is needed: proposals, work orders and payment advice are "
             "emailed there." % (H("Firm & contact"), F("Email ID")),
-            "%s: tick CCTV material, Installation, Manpower and/or Loudspeaker kit." % H("What they supply"),
+            "%s: the district, the village / town and the PIN code. The West Bengal map on the dashboard uses it." %
+            H("Where the firm is from"),
+            "Type the PAN number and the GST number and upload both documents (required).",
+            "%s: tick CCTV material, Installation, Manpower, Loudspeaker kit and/or Other." % H("What they supply"),
             "%s: add at least one police station, town, locality or PIN code (the Manager sees vendors near the "
-            "client)." % H("Areas served *"),
+            "client). %s ticks every district, %s removes the ticks." % (H("Areas served *"), B("All West Bengal"),
+                                                                       B("Clear")),
             "Keep %s ticked and press %s." % ("<b>Active</b>", B("Save vendor")),
         ], []),
         ("Employee records (HR Section)", [
@@ -311,13 +379,33 @@ role(
         ("The monthly salary sheet", [
             "%s → choose the %s → %s." % (M("Salary sheets"), F("Month"), B("Open / update sheet")),
             "For each person check the monthly salary and the days paid (half days allowed).",
-            "Field Marketing Executives get the incentive automatically: %s × the clients whose payment was approved "
-            "in that month with their executive code." % F("Incentive per client (₹)"),
+            "The salary of a role is set by the Super Admin (Pay rules) and cannot be changed here. Field Marketing pay "
+            "is worked out by itself: 15 or more successful clients = salary + ₹250 for each client; fewer = ₹881 for "
+            "each client and no salary.",
             "Press %s; use %s if someone joined during the month." % (B("Save & recalculate"), B("Add new employees")),
             "When everything is right: %s. Accounts is told." % B("Approve sheet — ask Accounts to pay"),
             "Something wrong after approving (and not yet paid)? Open the sheet, fill %s → %s." % (
                 F("What needs correcting"), B("Reopen the sheet")),
-        ], [("info", "When Accounts pays, you and every employee get a “Salary paid” notification.")]),
+        ], [("info", "When Accounts pays, you and every employee get a “Salary paid” notification. Manpower sent by a "
+                     "vendor is not on this sheet: the vendor pays them.")]),
+        ("Distributor applications", [
+            "%s → %s tab: open a new application and read it." % (M("Distributors"), "<b>Applications</b>"),
+            "Suitable: press %s. Then fill in the date, time and place or online link → %s. The applicant gets an "
+            "email. %s if the date moves." % (B("Shortlist"), B("Set the meeting — email the applicant"),
+                                             B("Change the meeting")),
+            "After the meeting: %s. The code (like REDG-DST-SOURAV-101) is made and emailed, and appears in the "
+            "website's Subscription form." % B("Approve — make the distributor code"),
+            "Not suitable: write the reason → %s. The reason is emailed." % B("Not moving forward"),
+            "Open the distributor and fill in %s → %s." % (H("Bank account for commission"), B("Save")),
+        ], [("info", "There is a limit of active distributors per police station (set by the Super Admin). The Manager "
+                     "and the Super Admin can do these steps too.")]),
+        ("The distributors' monthly commission", [
+            "%s → %s tab → choose the %s → %s." % (M("Distributors"), "<b>Commission</b>", F("Month"),
+                                                 B("Prepare / open sheet")),
+            "Check the list: ₹500 for each new client (payment approved and cameras live in that month) and ₹200 for "
+            "each approved renewal. %s reads the clients and renewals again." % B("Count again"),
+            "Press %s. Accounts approves and pays; each distributor gets an email." % B("Send to Accounts"),
+        ], [("info", "If Accounts sends it back, you get the reason. Correct it and send it again.")]),
         ("Attendance of all staff", [
             "%s: choose a day or a month and a role → %s; %s downloads it." % (M("Attendance (all staff)"), B("Show"),
                                                                               B("CSV")),
@@ -329,6 +417,8 @@ role(
             ("Hire a CCTV Observer", "The observers are nearly full (20 cameras each).", "Start hiring an observer."),
             ("New job application", "Someone applied on the website.", "Open it in HR Section → Job applications."),
             ("Offer accepted / Offer declined", "An applicant answered the offer.", "Send the joining letter."),
+            ("Distributor application", "Someone applied on the Distributor page.", "Open it under Distributors."),
+            ("Commission", "Accounts sent back or paid a commission sheet.", "Correct it, or nothing to do."),
             ("Salary paid", "Accounts paid the salary sheet.", "Nothing — for your records.")],
     problems=[(Q("Another staff login already uses this mobile number."), "Each login needs its own mobile number."),
               (Q("Enter a valid 10-digit Indian mobile number."), "Type the 10 digits (no +91 needed)."),
@@ -345,13 +435,15 @@ role(
         "Send the work order once the proposal is approved.",
         "Check the installation photos and onboard the client to a CCTV Observer.",
         "Keep the stock correct; review the observers' night-shift checks and leave covers.",
+        "Decide on refund requests; follow the renewals; help with distributor applications.",
         "Set up the live-stream rooms (and who sends each one); start / stop the live stream for clients.",
     ],
     menu=[("Dashboard", "company figures and charts"), ("Notifications", ""), ("My attendance", ""),
           ("Clients", "every client and its step"), ("Sales by executive", ""), ("Observer assignments", ""),
           ("Night-shift checks", "the observers' hourly checks"), ("Leave & duty cover", ""),
-          ("Live stream", "rooms, start / stop"), ("All visits", "Field Marketing visits"), ("Stock", "the store"),
-          ("Vendor proposals", "proposals, approvals, work orders")],
+          ("Renewal payments", "who pays next, who is late"), ("Live stream", "rooms, start / stop"), ("All visits", "Field Marketing visits"), ("Stock", "the store"),
+          ("Vendor proposals", "proposals, approvals, work orders"),
+          ("Refund requests", "approve or reject"), ("Distributors", "applications, distributors, commission")],
     daily=["Check in.", "Dashboard → “Waiting for you”: jobs to start, material to arrange, clients to onboard.",
            "Night-shift checks for last night; act on any “Shift alert”.", "Stock: anything low?"],
     tasks=[
@@ -419,8 +511,32 @@ role(
             "Press %s." % B("Save — tell the cover and the managers"),
         ], [("info", "The cover does the same duties for that time: the hourly checks and the absent observer's "
                      "cameras.")]),
+        MAP_TASK,
+        ("Follow the renewals", [
+            "%s → %s tab: every live client with the next payment date. Late ones are first." % (
+                M("Renewal payments"), "<b>Renewal schedule</b>"),
+            "Call the clients who are late. The system already sends them reminders 7, 3 and 1 days before, on the day, "
+            "and 1, 3 and 7 days after.",
+            "The %s tab shows each payment and whether Accounts has checked it." % "<b>Renewal payments</b>",
+        ], [("info", "Only Accounts and the Super Admin can approve or reject a renewal payment.")]),
+        ("Decide on a refund request", [
+            "You get %s. Open %s → the request." % ("<i>Refund request</i>", M("Refund requests")),
+            "Check the client, the date the cameras went live and the amount the page works out: from 5 months after "
+            "going live, up to 60% of the asset payment.",
+            "Correct: %s. Not correct: write the reason → %s. The client gets an email." % (
+                B("Approve — tell Accounts"), B("Reject")),
+        ], []),
+        ("Distributor applications", [
+            "%s → %s tab: %s, then %s, then %s. The applicant gets an email about the meeting and the "
+            "result." % (
+                M("Distributors"), "<b>Applications</b>", B("Shortlist"), B("Set the meeting — email the applicant"),
+                B("Approve — make the distributor code")),
+            "Not suitable: write the reason → %s." % B("Not moving forward"),
+        ], [("info", "HR can do these steps too. Agree who does what, so an applicant is not called twice.")]),
     ],
-    alerts=[("Payment approved", "Accounts approved a new client's payment.", "Start the job."),
+    alerts=[("Refund request", "A client asks for a refund.", "Approve or reject it."),
+            ("Distributor application", "Someone applied on the Distributor page.", "Open it under Distributors."),
+            ("Payment approved", "Accounts approved a new client's payment.", "Start the job."),
             ("Vendor accepted / New prices / Vendor declined", "The vendor answered your proposal.",
              "Accept prices or ask another vendor."),
             ("Proposal approved / Not approved", "Technical Head + System Admin decided.", "Send the work order."),
@@ -435,17 +551,22 @@ role(
 
 role(
     key="acc", file="04 Accounts", title="Accounts",
-    who="Checks every client's payment, pays the vendors and pays the monthly salaries.",
+    who="Checks every client's payment and renewal, and pays the vendors, the refunds, the distributors' commission and "
+        "the monthly salaries.",
     responsible=[
         "Check each new client's payment and proof, then approve or reject it.",
         "Pay vendors for approved work orders and record the payment.",
+        "Check every renewal payment, then approve or reject it.",
+        "Pay approved refunds; approve and pay the distributors' commission.",
         "Pay the salary sheet approved by HR and record it.",
     ],
     menu=[("Dashboard", "turnover and new clients"), ("Notifications", ""), ("My attendance", ""),
           ("Clients", "client details and payments"), ("Sales by executive", ""),
-          ("Vendor payments", "work orders to pay"), ("Salary sheets", "approved sheets to pay")],
-    daily=["Check in.", "Notifications: New client, Vendor payment to make, Salary sheet approved.",
-           "Clear every “New client” on the same day."],
+          ("Vendor payments", "work orders to pay"), ("Renewal payments", "next payments to check"),
+          ("Refund requests", "approved refunds to pay"), ("Salary sheets", "approved sheets to pay"),
+          ("Distributor commission", "commission to approve and pay")],
+    daily=["Check in.", "Notifications: New client, Renewal to check, Vendor payment, Refund approved, Commission, Salary sheet.",
+           "Clear every “New client” and “Renewal to check” on the same day."],
     tasks=[
         ("Check a new client's payment", [
             "You get %s. Open %s → the client (status “New client — Accounts to check the payment”)." % (
@@ -471,9 +592,35 @@ role(
             "After paying: fill %s, %s and %s → %s. HR and every employee are told." % (
                 F("Paid on"), F("Mode"), F("Bank batch / reference"), B("Mark as paid")),
         ], [("info", "You cannot change a salary sheet. If something is wrong, ask HR to reopen it before you pay.")]),
+        ("Check a renewal payment", [
+            "You get %s. Open %s → the payment." % ("<i>Renewal to check</i>", M("Renewal payments")),
+            "In %s compare the amount, date and UTR number with the bank statement and open the proof." %
+            H("Check the payment"),
+            "Correct: %s (the button shows the months). The client's next payment date moves on and the client gets an "
+            "email. Not correct: write the reason → %s; it is emailed." % (B("Approve — add"), B("Reject")),
+            "Paid at the office? Open the client and press %s (the button shows the months)." % B("Renewal paid — add"),
+        ], [("info", "A payment made online through HDFC Bank is approved by itself after the bank confirms it. See the "
+                     "tab <b>Online payments (HDFC)</b>. Online payment by HDFC is not switched on yet.")]),
+        ("Pay a refund", [
+            "You get %s when the Manager approved it. Open %s → the request." % ("<i>Refund approved</i>",
+                                                                              M("Refund requests")),
+            "Pay the amount shown into the client's bank account.",
+            "In %s fill %s, %s and %s → %s. The client gets an email." % (
+                H("Pay the refund"), F("Paid on"), F("Paid by"), F("UTR / reference"), B("Refund paid")),
+        ], [("warn", "Check the account holder's name with the client before you send money.")]),
+        ("Approve and pay the distributors' commission", [
+            "You get %s when HR sends the sheet. Open %s → the month." % ("<i>Commission</i>",
+                                                                         M("Distributor commission")),
+            "Check the clients and renewals of each distributor. Correct: %s." % B("Approve"),
+            "Not correct: write what HR must correct → %s." % B("Send back to HR"),
+            "Pay each distributor, then %s. Each one gets an email." % B("Mark as paid"),
+        ], []),
     ],
     alerts=[("New client", "A Subscription form arrived.", "Check the payment."),
             ("Vendor payment", "A work order was sent.", "Pay the vendor."),
+            ("Renewal to check", "A client paid the next period.", "Check the payment."),
+            ("Refund approved", "The Manager approved a refund.", "Pay it and record it."),
+            ("Commission", "HR sent the commission sheet.", "Approve it, then pay."),
             ("Salary sheet", "HR approved the sheet.", "Pay the salaries.")],
     problems=[(Q("Write why the payment is rejected."), "Fill the reason before pressing Reject payment."),
               (Q("This vendor has already been paid."), "Nothing to do — it is recorded."),
@@ -631,8 +778,8 @@ role(
 
 role(
     key="fme", file="09 Field Marketing Executive", title="Field Marketing Executive",
-    who="Visits shops and homes, explains the service and brings in new clients. Earns an incentive for every client "
-        "whose payment is approved.",
+    who="Visits shops and homes, explains the service and brings in new clients. The pay depends on the number of "
+        "successful clients.",
     responsible=["Make your daily visits (target 6 a day) and record each one.",
                  "Help interested clients fill the Subscription form with YOUR executive code.",
                  "Follow your clients until they are live."],
@@ -651,11 +798,14 @@ role(
         ], [("info", "The counter “Today x / 6” shows your daily target.")]),
         ("Bring in a client (and get your incentive)", [
             "Ask the client to fill the Subscription form on %s (Plans → subscribe)." % SITE,
-            "In %s they must choose YOUR code (e.g. REDG-FME-PRIYA-106)." % "<b>RedEye executive code</b>",
+            "Under %s they choose “Field Marketing Executive” and then YOUR code (e.g. REDG-FME-PRIYA-106)." %
+            F("Who helped you subscribe?"),
             "When Accounts approves the payment you get “Payment approved”; when the cameras go live, “Client live”.",
-            "%s shows the clients you closed. You get ₹250 for each client whose payment is approved in the month, "
-            "added to your salary sheet automatically." % M("My sales"),
-        ], [("warn", "If the client chooses another code or “No executive”, the sale is not yours — check before they "
+            "%s shows the clients you closed, and the Dashboard shows your pay so far this month." % M("My sales"),
+            "Your pay: 15 or more successful clients in the month = your salary + ₹250 for each client. Fewer than 15 = "
+            "₹881 for each client, without the salary. Successful = the payment is approved and the cameras went live "
+            "in that month.",
+        ], [("warn", "If the client chooses another code, a distributor or “No one”, the sale is not yours — check before they "
                      "submit.")]),
         ("Your visit list", ["%s: filter by dates or type; open a visit to see its photo and location." %
                              M("My visits")], []),
@@ -705,14 +855,16 @@ LIVE_TASKS = [
 
 CLIENT = role(
     key="client", file="10 Client portal", title="Client (client portal)",
-    who="Our clients: see their plan, installation status, who watches their cameras, the observers' night messages "
+    who="For our clients. Here you see your plan, the installation status and the next payment, you pay the next period, "
+        "and you see who watches your cameras, the observers' night messages "
         "and the live view of our control rooms.",
     responsible=["Keep your password private.", "Tell us if your phone number or email changes."],
     menu=[], daily=[],
     tasks=[
         ("Log in for the first time", [
             "Open %s → %s → %s (or %s)." % (SITE, "<b>Login</b>", "<b>Client login</b>", CLIENT_URL),
-            "Type the %s you gave in the Subscription form and the first password we gave you → %s." % (
+            "Type the %s you gave in the Subscription form and the first password from our email → %s. (We send the "
+            "email when your cameras go live.)" % (
                 F("Mobile number"), B("Log in")),
             "Set your own password (%s, %s) → %s. You can set it only once." % (F("New password"), F("Type it again"),
                                                                               B("Save password")),
@@ -724,6 +876,23 @@ CLIENT = role(
             "%s shows the CCTV Observers watching your cameras tonight." % H("Watching your cameras"),
             "%s shows the observers' messages (at least 3 every night, 10:30 PM – 6:30 AM)." % H("Tonight's messages"),
         ], []),
+        ("Pay for the next period (renewal)", [
+            "We email you 7, 3 and 1 days before the next payment, on the day, and after it if it is late. Your page "
+            "shows the date too.",
+            "On your page press %s — or open %s/subscribe and choose %s." % (B("Renew online (UPI)"), SITE,
+                                                                          "<b>Renewal</b>"),
+            "Type your mobile number → %s. Type the 6-digit code from the email." % B("Email me the code"),
+            "Pay by UPI (scan the QR code) or another way, fill in the payment details, add the proof → %s." %
+            B("Submit renewal payment"),
+            "Our accounts team checks it. You get an email, and the next payment date moves on.",
+        ], [("tip", "Monthly: no discount. Quarterly: 5% off. Yearly: pay for 11 months and get 12. GST of 18% is "
+                    "added.")]),
+        ("Ask for a refund", [
+            "At the bottom of %s press %s." % (SITE, B("Request a Refund")),
+            "Type your mobile number and the 6-digit code from the email.",
+            "Fill in the reason and your bank account → %s. You get an email at every step." % B("Request refund"),
+        ], [("info", "A refund of up to 60% of the asset payment can be asked for from 5 months after the cameras went "
+                     "live. The full rules are on the Refund &amp; Cancellation page of the website.")]),
         ("Watch live", [
             "Between 10:30 PM and 6:30 AM, when our team has the live view on, the card %s shows a red %s button "
             "and %s: every room, with a red dot and <b>LIVE</b> when its picture is on." % (

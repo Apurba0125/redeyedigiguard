@@ -46,6 +46,13 @@ Open **http://127.0.0.1:8000/erp/login/** (`python manage.py runserver`). Passwo
 
 HR works on employee records in the ERP's own **HR Section** (`/erp/hr/`): add / edit records, upload and view the 7 documents, police-verification due dates, search, filters and CSV export (Aadhaar masked). It uses the same form checks as the admin panel. The HR demo login can still open **/admin/** (HR Section only) with the same mobile number and password.
 
+### West Bengal map (dashboards of the Super Admin and the Manager, admin home page)
+`{% wb_map %}` (`erp/templatetags/erp_map.py`, rules in `erp/geo.py`) shows where the employees, distributors, clients
+and vendors are from: districts shaded by number, one dot per village / town, names on a click, search and a table.
+A vendor's place is typed on the vendor's page (*Where the firm is from*). A white dot = only the PIN code or the
+district is known. Records without a West Bengal address are listed under the map. The map files are made by
+`docs/build_wb_map.py` (geoBoundaries ODbL, OpenStreetMap ODbL, GeoNames CC BY; keep the credit line).
+
 ### Client workflow & notifications (ERP)
 1. Website **Subscription form** (with the Field Marketing code) → **Accounts**: "New client" + every form field and both payment files.
 2. Accounts approves → **Manager**: "Payment granted" (and the executive). Reject → executive, with the reason.

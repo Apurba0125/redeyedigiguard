@@ -1,4 +1,5 @@
-"""Builds the RedEye ERP user guides (one PDF for all roles + one PDF per role) and the privacy policy PDF.
+"""Builds the RedEye ERP user guides (one PDF for all roles + one PDF per role), the Technical Guide, the Roles and
+Responsibilities guide, the START HERE sheet (docs/tech_docs.py) and the privacy policy PDF.
 
     python docs/make_guides.py "<output folder>" [--inventory <ui_inventory.txt>] [--privacy]
 
@@ -36,8 +37,8 @@ NAVY, BLUE, RED, INK, MUTED = (colors.HexColor(c) for c in ("#0b2a55", "#1558d6"
 LINE, SOFT = colors.HexColor("#dfe6f1"), colors.HexColor("#f3f7fd")
 TONES = {"tip": ("#e9f8ef", "#15803d", "Tip"), "info": ("#eaf1ff", "#1d4ed8", "Good to know"),
          "warn": ("#fff4e5", "#b45309", "Careful"), "promise": ("#eaf1ff", "#0b2a55", "Our promise")}
-TODAY = datetime.date(2026, 12, 1)
-VERSION = "Version 1.1 · %s" % TODAY.strftime("%d %B %Y")
+TODAY = datetime.date(2026, 12, 16)
+VERSION = "Version 2.0 · %s" % TODAY.strftime("%d %B %Y")
 LOGO = os.path.join(PROJECT, "website", "static", "website", "img", "logo-full.webp")
 
 
@@ -101,7 +102,7 @@ def styles():
     s["chapter"] = ParagraphStyle("chapter", fontName="Seg-B", fontSize=19, leading=24, textColor=NAVY,
                                   spaceBefore=2, spaceAfter=8)
     s["task"] = ParagraphStyle("task", fontName="Seg-B", fontSize=12.5, leading=16, textColor=INK, spaceBefore=10,
-                               spaceAfter=5)
+                               spaceAfter=5, keepWithNext=1)
     s["stepn"] = ParagraphStyle("stepn", fontName="Seg-B", fontSize=9.5, leading=12, textColor=colors.white,
                                 alignment=TA_CENTER)
     s["toc0"] = ParagraphStyle("toc0", fontName="Seg-SB", fontSize=11, leading=17, textColor=INK, leftIndent=0)
@@ -169,8 +170,8 @@ class Doc(BaseDocTemplate):
         c.setFont("Seg", 10)
         c.setFillColor(MUTED)
         c.drawString(20 * mm, h * 0.42 - 31 * mm, VERSION)
-        c.drawString(20 * mm, h * 0.42 - 38 * mm, "Staff portal: %s   ·   Client portal: %s" % (G.STAFF_URL,
-                                                                                               G.CLIENT_URL))
+        staff = "" if "clients" in self.audience else "Staff portal: %s   ·   " % G.STAFF_URL
+        c.drawString(20 * mm, h * 0.42 - 38 * mm, staff + "Client portal: %s" % G.CLIENT_URL)
         c.setFont("Seg", 8.5)
         c.drawString(20 * mm, 14 * mm, "RedEye Digi Guard Pvt. Ltd. · %s" % G.SITE)
         c.restoreState()
@@ -278,6 +279,23 @@ SHOTS = {
     "Record a visit": ("fme-visit-phone", "New visit on a phone"),
     "Bring in a client (and get your incentive)": ("fme-sales", "My sales"),
     "Log in for the first time": ("client-login", "The client login page"),
+    "See where people are from (West Bengal map)": ("map", "The West Bengal map on the Dashboard (example records)"),
+    "Set the salaries and the Field Marketing pay": ("super-pay-rules", "Pay rules"),
+    "Change an offer after it was accepted": ("super-offer-change", "Change an accepted offer"),
+    "Update the website (Admin panel)": ("super-site-settings", "Admin panel → Site settings"),
+    "Employee records (HR Section)": ("hr-employees", "HR Section → Employees"),
+    "Recruitment": ("hr-recruitment", "A job application with its recruitment steps"),
+    "Attendance of all staff": ("hr-attendance", "Attendance (all staff)"),
+    "Distributor applications": ("hr-distributor-step", "The next step of an application"),
+    "The distributors' monthly commission": ("hr-commission", "A commission sheet"),
+    "Follow the renewals": ("mgr-renewal-schedule", "Renewal schedule"),
+    "Decide on a refund request": ("mgr-refund", "Approve or reject a refund"),
+    "Check a renewal payment": ("acc-renewal", "A renewal payment to check"),
+    "Pay a refund": ("acc-refund", "Record the refund"),
+    "Approve and pay the distributors' commission": ("acc-commission", "The commission sheet for Accounts"),
+    "Do an installation job": ("fit-jobs", "Your installation jobs"),
+    "Pay for the next period (renewal)": ("web-renew-phone", "Renewal on the website"),
+    "Ask for a refund": ("web-refund-phone", "Request a Refund on the website"),
     "Your page": ("client-home", "The client portal on a phone"),
 }
 
@@ -379,10 +397,13 @@ MATRIX = [
     ("Record observer leave / cover", ["mgr", "tech", "sys", "obs"]),
     ("Live stream: rooms, start / stop", ["mgr", "sys"]),
     ("Send a room's picture (staff added to that room)", ["mgr", "sys", "obs"]),
+    ("Approve / reject renewal payments", ["acc"]), ("Follow the renewal schedule", ["mgr", "acc"]),
+    ("Decide on refund requests", ["mgr"]), ("Pay refunds", ["acc"]),
+    ("Distributor applications and codes", ["hr", "mgr"]), ("Prepare the commission sheet", ["hr"]),
+    ("Approve and pay commission", ["acc"]),
     ("Field visits and new clients", ["fme"]), ("Staff logins (most roles)", ["hr"]),
     ("HR records, recruitment, letters", ["hr"]), ("Vendor list", ["hr"]), ("Prepare + approve salary sheet", ["hr"]),
-    ("Pay salaries", ["acc"]), ("Stock", ["mgr"]), ("Roles, HR / Manager logins, password resets, hours & places",
-                                                   ["super"]),
+    ("Pay salaries", ["acc"]), ("Stock", ["mgr"]), ("West Bengal map on the dashboard", ["mgr"]),
 ]
 
 
@@ -391,9 +412,10 @@ def matrix_chapter():
     short = {"hr": "HR", "mgr": "Mgr", "acc": "Acc", "tech": "Tech", "sys": "Sys", "obs": "Obs", "fit": "Fitter",
              "fme": "FME"}
     out = chapter("Who is responsible for what")
-    out.append(P("● = this role does it. The Super Admin can do everything.", "lead"))
+    out.append(P("● = this role does it. The Super Admin can do everything. Only the Super Admin: roles, HR and Manager logins, "
+                 "password resets, working hours and places, pay rules, changed offers, and the website content.", "lead"))
     rows = [[t] + ["●" if k in who else "" for k in keys] for t, who in MATRIX]
-    t = table(["Task"] + [short[k] for k in keys], rows, [62] + [14] * 8)
+    t = table(["Task"] + [short[k] for k in keys], rows, [78] + [12] * 8)
     t.setStyle(TableStyle([("ALIGN", (1, 1), (-1, -1), "CENTER")]))
     out.append(t)
     return out
@@ -495,6 +517,13 @@ def main():
     for r in G.ROLES:
         p = os.path.join(out, "RedEye ERP User Manual - %s.pdf" % r["file"])
         build_role(p, r)
+        made.append(p)
+    import tech_docs as T
+    this = sys.modules[__name__]
+    for name, build in (("00 START HERE", T.build_index), ("RedEye - Roles and Responsibilities", T.build_roles),
+                        ("RedEye - Technical Guide", T.build_tech)):
+        p = os.path.join(out, name + ".pdf")
+        build(p, this)
         made.append(p)
     if "--privacy" in sys.argv:  # only when the policy text changed (website/privacy.py): it is also on the website
         p = os.path.join(out, "RedEye Digi Guard - Privacy Policy.pdf")

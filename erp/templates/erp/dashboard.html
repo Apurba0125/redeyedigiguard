@@ -1,5 +1,5 @@
 {% extends "erp/base.html" %}
-{% load static humanize erp_static erp_money %}
+{% load static humanize erp_static erp_money erp_map %}
 {% block title %}Dashboard{% endblock %}
 {% block heading %}Dashboard{% endblock %}
 {% block content %}
@@ -67,6 +67,8 @@
   {% endfor %}
 </div>
 {% endif %}
+
+{% wb_map %}
 
 {% if charts %}
 <div class="row" style="justify-content:space-between;margin-top:26px;margin-bottom:12px">

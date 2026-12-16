@@ -264,6 +264,8 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 # Logins last one working day (staff, clients and the admin); closing the browser does not log out.
 SESSION_COOKIE_AGE = int(os.environ.get("DJANGO_SESSION_SECONDS", str(12 * 60 * 60)))
 SESSION_COOKIE_HTTPONLY = True
+# The hourly limits of the public forms, times this number (website/security.py). Leave it at 1 on the live site.
+FORM_LIMIT_TIMES = max(1, int(os.environ.get("FORM_LIMIT_TIMES", "1")))
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 # A friendly "page expired" screen instead of Django's bare CSRF error page.

@@ -272,6 +272,8 @@ class VendorAdmin(SuperAdminOnly):
         js = ["erp/admin_vendor.js"]
     fieldsets = [
         ("Firm & contact", {"fields": ["name", "contact_person", "mobile", "email", "address"]}),
+        ("Where the firm is from", {"fields": ["home_district", "home_town", "home_pin"],
+                                    "description": "Shown on the West Bengal map."}),
         ("PAN & GST (required)", {"fields": ["pan_number", "pan_document", "pan_link", "gst_number", "gst_document",
                                              "gst_link"],
                                   "description": "The GST number must contain the vendor's PAN. Documents: PDF, "

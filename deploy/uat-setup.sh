@@ -55,6 +55,7 @@ SITE_URL=https://$HOST
 EMAIL_HOST=
 ERP_AUTO_ALERTS=0
 LIVE_ENABLED=0
+FORM_LIMIT_TIMES=20
 ENV
     grep -E '^HDFC_SG_[A-Z_]+=' "$KEYS" >> "$APP/.env"
   )
