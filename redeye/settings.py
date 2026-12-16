@@ -98,10 +98,12 @@ HDFC_SG_MERCHANT_ID = os.environ.get("HDFC_SG_MERCHANT_ID", "")
 HDFC_SG_API_KEY = os.environ.get("HDFC_SG_API_KEY", "")
 HDFC_SG_CLIENT_ID = os.environ.get("HDFC_SG_CLIENT_ID", "")  # payment_page_client_id; empty: HDFC's usual one
 HDFC_SG_BASE_URL = os.environ.get("HDFC_SG_BASE_URL", "").rstrip("/")  # empty: HDFC's address for the mode
+# the dashboard's response key: with it, the signature of every answer brought back by the browser must be right
+HDFC_SG_RESPONSE_KEY = os.environ.get("HDFC_SG_RESPONSE_KEY", "")
 HDFC_SG_WEBHOOK_USER = os.environ.get("HDFC_SG_WEBHOOK_USER", "")
 HDFC_SG_WEBHOOK_PASSWORD = os.environ.get("HDFC_SG_WEBHOOK_PASSWORD", "")
 if "test" in sys.argv[1:2]:  # the automatic tests never call HDFC, even with a key in .env
-    HDFC_SG_MODE, HDFC_SG_MERCHANT_ID, HDFC_SG_API_KEY = "", "", ""
+    HDFC_SG_MODE, HDFC_SG_MERCHANT_ID, HDFC_SG_API_KEY, HDFC_SG_RESPONSE_KEY = "", "", "", ""
 
 # Live stream (erp/live.py): the free MediaMTX streaming server runs next to the site.
 # The broadcasting browser sends the picture to LIVE_WEBRTC_URL; clients' browsers watch it from LIVE_HLS_URL;

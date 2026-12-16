@@ -7022,6 +7022,8 @@ const PAY_BACK = (() => {
     return null;
   }
 })();
+/* the bank's answer came back changed or unsigned: no receipt is shown (website/views_pay.py) */
+const PAY_ERR = /[?&]payerr=1\b/.test(location.search);
 const DRAFT_HOURS = 3;
 const saveDraft = (key, data) => {
   try {
@@ -7232,7 +7234,7 @@ function GatewayBox({
   }, busy ? "Opening the bank page…" : "Pay ₹" + inr(amount) + " online")), status && status.status === "failed" && h("span", {
     className: "errmsg",
     role: "alert"
-  }, "Payment not completed", status.message ? ": " + status.message : ".", " You can try again — nothing was charged for this attempt."), msg && h("span", {
+  }, "Payment not completed", status.message ? ": " + status.message : ".", !status.check && " You can try again — nothing was charged for this attempt."), msg && h("span", {
     className: "errmsg",
     role: "alert"
   }, msg), error && !(status && status.status === "failed") && h("span", {
@@ -7323,14 +7325,18 @@ function SubscribeForm({
   const [kind, setKind] = useKeptText("rdg-keep-sub-kind", PAY_BACK ? PAY_BACK.kind : /[?&]renew=1\b/.test(location.search) ? "renewal" : "");
   useEffect(() => {
     // back from the bank: keep the address clean (a reload must not reuse the payment answer)
-    if (PAY_BACK && window.history && history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
+    if ((PAY_BACK || PAY_ERR) && window.history && history.replaceState) history.replaceState(null, "", location.pathname + location.hash);
   }, []);
   if (kind === "renewal") return h(RenewalForm, {
     onBack: () => setKind("")
   });
-  if (kind !== "new") return h(KindPick, {
+  const payErr = PAY_ERR && h("p", {
+    className: "errmsg",
+    role: "alert"
+  }, "The bank's answer could not be verified, so this payment is not confirmed here. If money left your account, please do not pay again — call us and we will check it with HDFC Bank.");
+  if (PAY_ERR || kind !== "new") return h(React.Fragment, null, payErr, h(KindPick, {
     onPick: setKind
-  });
+  }));
   return h(NewClientForm, {
     plan,
     onBack: () => setKind("")

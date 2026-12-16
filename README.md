@@ -364,6 +364,14 @@ visitor ──HTTPS──> CloudFront (www.redeyedigiguard.com)
   for `/media/*` (CSS/JS are versioned automatically with `?v=`).
 * The server's own details (addresses, IDs, keys) are kept privately — not in this repository.
 
+* **The bank's test website** (HDFC UAT, for their security audit) is a separate copy on the same server:
+  `sudo bash deploy/uat-setup.sh bundle.tgz uat.redeyedigiguard.com uat.env` (`uat.env`: the HDFC **test** keys, first
+  time only; updates need just the first two). It has its own Linux user, folder, database and `.env`, email is off, and
+  it refuses any mode but `uat`. Never copy live client data there, and never set `uat` on the live site.
+* **HDFC payments**: a payment counts as paid only after HDFC's order status API confirms the order number and amount
+  and the bank's transaction number is new. With `HDFC_SG_RESPONSE_KEY` set, the signature of the browser's return is
+  checked too. The 5-minute timer settles payments whose client never came back from the bank's page.
+
 ## Put it live on a new server
 1. Ubuntu 24.04 server; copy the project bundle and a `.env` made from `.env.example` (`DJANGO_DEBUG=0`, a new
    `DJANGO_SECRET_KEY`, your domains, the MySQL settings, `ERP_DEFAULT_PASSWORD`, the email settings).

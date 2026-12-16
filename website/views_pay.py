@@ -1,5 +1,6 @@
 """Online payment (HDFC SmartGateway) — see website/gateway.py for how a payment is confirmed."""
 import json
+import logging
 from urllib.parse import urlencode
 
 from django.http import Http404, HttpResponse, JsonResponse
@@ -13,6 +14,9 @@ from . import catalog, gateway
 from .models import GatewayPayment, SiteSettings
 from .security import throttle, too_many
 from .validators import valid_email, valid_phone
+
+
+log = logging.getLogger(__name__)
 
 
 def _bad(errors, message="Please fix the highlighted fields above.", status=400):
@@ -109,7 +113,10 @@ def pay_return(request):
     gp = GatewayPayment.objects.filter(order_id=order).first() if order else None
     if gp is None:
         return redirect("subscribe-page")
-    gateway.sync(gp)
+    gateway.sync(gp)  # always: the status comes from HDFC itself, so a real payment is never lost
+    if gateway.return_signature_ok(data.dict()) is False:
+        log.warning("The return of %s did not carry HDFC's signature", gp.order_id)
+        return redirect(reverse("subscribe-page") + "?payerr=1")  # a changed answer never shows a receipt
     return _back_to_form(gp)
 
 

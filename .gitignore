@@ -14,7 +14,7 @@ cache/
 deploy/cloudfront-config-*.json
 
 # old static site and local files
-img/
+/img/
 /index.html
 /logo.jpeg
 /redeye-digiguard-film.mp4

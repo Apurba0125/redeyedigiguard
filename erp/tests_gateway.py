@@ -2,9 +2,12 @@
 themselves when HDFC confirms them, the renewal schedule and the payment reminders."""
 import base64
 import datetime
+import hashlib
+import hmac
 import re
 from io import StringIO
 from unittest import mock
+from urllib.parse import quote_plus
 
 from django.core import mail
 from django.core.management import CommandError, call_command
@@ -266,6 +269,84 @@ class HdfcApiTests(LiveClientMixin, WorkflowBase):
             gp = gateway.sync(gp)
         self.assertEqual(gp.status, GatewayPayment.FAILED)
         self.assertIn("Amount", gp.error)
+
+    def test_transaction_number_is_used_once(self):
+        first = GatewayPayment.objects.create(order_id="RDGS261203TEST04", kind="new", mode="uat", amount=5310)
+        second = GatewayPayment.objects.create(order_id="RDGS261203TEST05", kind="new", mode="uat", amount=5310)
+        for gp, status in ((first, GatewayPayment.PAID), (second, GatewayPayment.FAILED),
+                           (first, GatewayPayment.PAID)):  # asking again about the first one changes nothing
+            with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", return_value={
+                    "order_id": gp.order_id, "status": "CHARGED", "amount": "5310.00", "txn_id": "TXN-1"}):
+                got = gateway.sync(gp)
+            self.assertEqual(got.status, status)
+        second.refresh_from_db()
+        self.assertIn("already used for order RDGS261203TEST04", second.error)
+        shown = gateway.public(second)  # the client is told to call, never to pay again, and sees no other order
+        self.assertTrue(shown["check"])
+        self.assertIn("do not pay again", shown["message"])
+        self.assertNotIn("TEST04", shown["message"])
+        self.assertEqual(second.txn_id, "")
+
+    def test_timer_settles_payments_left_open(self):
+        now = timezone.now()
+
+        def order(no, status=GatewayPayment.CREATED, age=10, **kw):
+            gp = GatewayPayment.objects.create(order_id="RDGS261203TIME%02d" % no, kind="new", mode=kw.pop("mode", "uat"),
+                                               amount=5310, status=status, **kw)
+            GatewayPayment.objects.filter(pk=gp.pk).update(created_at=now - datetime.timedelta(minutes=age))
+            return gp
+
+        failed, paid = order(1), order(2, status=GatewayPayment.PENDING)
+        late = order(3, status=GatewayPayment.FAILED, gateway_status="NEW", age=90)  # "closed", but paid after all
+        order(4, age=1)  # just started
+        order(5, status=GatewayPayment.FAILED, gateway_status="AUTHORIZATION_FAILED")  # settled
+        order(6, age=5 * 24 * 60)  # too old
+        order(7, mode="live")  # another system's order
+        says = {failed.order_id: "AUTHORIZATION_FAILED", paid.order_id: "CHARGED", late.order_id: "CHARGED"}
+
+        def hdfc(method, path, body=None, cust=""):
+            oid = path.split("/")[-1]
+            return {"order_id": oid, "status": says[oid], "amount": "5310.00", "txn_id": "T-" + oid}
+
+        with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", side_effect=hdfc) as call:
+            call_command("erp_alerts", stdout=StringIO())
+            self.assertEqual(call.call_count, 3)
+            call_command("erp_alerts", stdout=StringIO())  # all settled: HDFC is not asked again
+            self.assertEqual(call.call_count, 3)
+        got = [GatewayPayment.objects.get(pk=g.pk).status for g in (failed, paid, late)]
+        self.assertEqual(got, [GatewayPayment.FAILED, GatewayPayment.PAID, GatewayPayment.PAID])
+        with mock.patch.object(gateway, "_call") as call:  # online payment off (the live site today)
+            self.assertEqual(gateway.settle_open(), 0)
+            call.assert_not_called()
+
+    @staticmethod
+    def signed(key, **params):
+        """The query HDFC sends the browser back with (worked out here apart from the site's own code)."""
+        text = quote_plus("&".join("%s=%s" % (k, quote_plus(params[k])) for k in sorted(params)))
+        sig = base64.b64encode(hmac.new(key.encode(), text.encode(), hashlib.sha256).digest()).decode()
+        return dict(params, signature=sig, signature_algorithm="HMAC-SHA256")
+
+    def test_return_signature(self):
+        gp = GatewayPayment.objects.create(order_id="RDGS261203TEST06", kind="new", mode="uat", amount=5310)
+        older = GatewayPayment.objects.create(order_id="RDGS261203TEST07", kind="new", mode="uat", amount=5310,
+                                              status=GatewayPayment.PAID)
+        answer = {"order_id": gp.order_id, "status": "CHARGED", "amount": "5310.00", "txn_id": "TXN-2"}
+        good = self.signed("resp-key", order_id=gp.order_id, status="CHARGED", status_id="21")
+        bad = [dict(good, status="AUTHORIZATION_FAILED"), dict(good, order_id=older.order_id),
+               {k: v for k, v in good.items() if k != "signature"}, dict(good, signature_algorithm="NONE"),
+               self.signed("another-key", order_id=gp.order_id, status="CHARGED", status_id="21")]
+        with override_settings(HDFC_SG_RESPONSE_KEY="resp-key", **self.KEYS), \
+                mock.patch.object(gateway, "_call", return_value=answer):
+            for q in bad:
+                self.assertIn("payerr=1", self.client.get("/pay/return/", q)["Location"], q)
+            # the payment itself is still confirmed with HDFC, so the client's money is never lost
+            gp.refresh_from_db()
+            self.assertEqual(gp.status, GatewayPayment.PAID)
+            for r in (self.client.get("/pay/return/", good), self.client.post("/pay/return/", good),
+                      self.client.get("/pay/return/", dict(good, signature=quote_plus(good["signature"])))):
+                self.assertIn("paid=" + gp.order_id, r["Location"])
+        with override_settings(**self.KEYS), mock.patch.object(gateway, "_call", return_value=answer):
+            self.assertIn("paid=", self.client.get("/pay/return/", bad[2])["Location"])  # no key set: not checked
 
     def test_failed_payment_is_told_in_plain_words(self):
         gp = GatewayPayment.objects.create(order_id="RDGS261203TEST03", kind="new", mode="uat", amount=5310)
