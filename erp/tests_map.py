@@ -102,6 +102,19 @@ class MapTests(WorkflowBase):
         for name in ("Rita Pal", "Sen & Sons Jewellers", "Malda Cables"):
             self.assertIsNone(self.find(d, name))
 
+    def test_vendor_with_its_address_in_the_areas_served(self):
+        v = Vendor.objects.create(name="Traders", mobile="9830000197", towns="14 Princep Street, Kolkata",
+                                  pin_codes="700072")
+        v.districts.add(self.n24, self.malda)
+        mgr = self.login(self.mgr)
+        self.assertEqual(self.find(self.data(mgr)[0], "Traders")[0], "Kolkata")  # the only PIN code
+        Vendor.objects.filter(pk=v.pk).update(pin_codes="700072, 732101")
+        self.assertEqual(self.find(self.data(mgr)[0], "Traders")[0], "Kolkata")  # the district in the typed address
+        Vendor.objects.filter(pk=v.pk).update(towns="Barasat, Malda town, Kolkata")
+        d = self.data(mgr)[0]  # several places: do not guess
+        self.assertIsNone(self.find(d, "Traders"))
+        self.assertIn("Traders", [m["n"] for m in d["missing"]["vendor"]])
+
     def test_records_without_a_place_are_listed(self):
         Distributor.objects.create(number=902, code="REDG-DST-BIRSA-902", name="Birsa Oraon", mobile="9830000779",
                                    district="Ranchi", pin_code="834001")

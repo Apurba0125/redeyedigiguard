@@ -7,7 +7,7 @@ Where each person's place comes from:
   * distributor — the district, police station, area and PIN code of the distributor;
   * client      — the Subscription form's PIN code, post office (the village / town) and district;
   * vendor      — "Where the firm is from" on the vendor's page; before that is filled in, the PIN code or the district
-                  written in the address, or the only district the vendor serves.
+                  written in the address, or the only district, the only town's address or the only PIN code the vendor serves.
 
 The name of the village / town gives the dot's place on the map (erp/data/wb_places.json), then the police station or
 area. With only a PIN code (erp/data/wb_pins.json) or only a district the dot is marked as approximate. Records without any usable address are listed, not guessed.
@@ -177,6 +177,10 @@ def _rows(user):
             if not pin and not district:
                 serves = list(v.districts.all())
                 district = serves[0].name if len(serves) == 1 else ""
+            if not pin and not district:  # an address typed into the areas served
+                pins = {p for p in re.findall(r"\d{6}", v.pin_codes or "") if p in _pins()}
+                pin = pins.pop() if len(pins) == 1 else find_pin(v.towns)
+                district = "" if pin else district_in(v.towns)
         out.append(_row("vendor", v.name, v.kinds, v.home_town, "", district, pin,
                         reverse("erp:vendor_edit", args=[v.pk]) if "manage_vendors" in caps else ""))
     return out

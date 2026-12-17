@@ -51,6 +51,7 @@
 .wbm-place li em{font-style:normal;display:inline-block;min-width:74px;color:var(--w-mut);font-size:12.5px}
 .wbm small{color:var(--w-mut);font-size:12.5px}
 .wbm a{color:var(--w-blue);font-weight:600}
+.wbm-gone{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#7a3d05;font-size:13px}
 .wbm-note{color:var(--w-mut);font-size:12.5px;margin:8px 0}
 .wbm-more{margin-top:14px}.wbm-more summary{cursor:pointer;font-weight:600}
 .wbm .wbm-miss h3{margin:10px 0 2px;padding:0;font-size:14px;font-weight:700;color:var(--w-ink);background:none}

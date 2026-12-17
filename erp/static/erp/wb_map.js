@@ -206,6 +206,17 @@
         .sort(function (a, b) { return b.n - a.n || (a.name < b.name ? -1 : 1); });
       var max = rows[0].n || 1;
       n.textContent = rows.filter(function (r) { return r.n; }).length + " of " + rows.length + " districts";
+      var gone = [];  // the numbers on the buttons count everybody, so say who is missing here
+      D.kinds.forEach(function (k) { if (S.kind === "all" || S.kind === k.key) gone = gone.concat(D.missing[k.key]); });
+      if (gone.length) {
+        var note = h("p", "wbm-gone", null, list);
+        h("b", "", gone.length + " not on the map (no West Bengal address): ", note);
+        gone.slice(0, 5).forEach(function (m, i) {
+          if (i) note.appendChild(document.createTextNode(", "));
+          if (m.h) h("a", "", m.n, note).href = m.h; else note.appendChild(document.createTextNode(m.n));
+        });
+        if (gone.length > 5) note.appendChild(document.createTextNode(" and " + (gone.length - 5) + " more. The full list is below the map."));
+      }
       rows.forEach(function (r) {
         var b = h("button", "wbm-row", null, list);
         b.type = "button";
