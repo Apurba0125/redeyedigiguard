@@ -66,14 +66,16 @@ def common_staff():
                 M("Dashboard"), M("My attendance"), B("Check in now")),
             "Wait for %s. The card turns green: %s." % (
                 Q("Location found"), "<i>On duty — checked in at …</i>"),
-            "Do your work. When you leave, press %s on the same card. Your hours for the day are counted from "
-            "check-in to check-out." % B("Check out"),
+            "Do your work. The %s button on the same card stays grey until your duty ends; then it switches on by "
+            "itself. Press it when you leave. Your hours for the day are counted from check-in to check-out."
+            % B("Check out"),
         ], [
             ("info", "Check-in opens 1 hour before your duty starts. After the start time plus 15 minutes it counts as "
                      "late and HR is told. Office roles: 10:00 AM – 6:00 PM. CCTV Observers: 10:30 PM – 6:30 AM. "
                      "(The Super Admin sets these times.)"),
             ("warn", "Until you check in (and after you check out) your pages are <b>view only</b>: you can see "
                      "everything, but nothing can be saved. A yellow bar says so at the top of each page."),
+            ("info", "Must you leave before your duty ends? Ask HR or the Super Admin: they enter your check-out time."),
             ("tip", "Forgot to check out? You get a reminder 30 minutes after your duty ends. If you still do not check "
                     "out, the day is closed at the end of your duty and HR is told; HR can correct the time."),
         ]),
@@ -125,6 +127,7 @@ COMMON_PROBLEMS = [
     (Q("Location is needed. Allow location access for this site, turn on GPS and try again."),
      "Allow location for the site in the browser (lock icon next to the address), turn on GPS, try again."),
     (Q("is over. Check-in is closed."), "Your duty for today has ended. Tell HR if you worked."),
+    (Q("Check-out opens at"), "Your duty is not over yet. If you must leave early, ask HR to check you out."),
     (Q("Check-out for this duty has closed. Ask HR to correct it."), "Ask HR to enter your check-out time."),
     (Q("This page had expired"), "Reload the page (pull down / F5) and do it again."),
     (Q("This step was already done"), "Someone already did this step. Refresh the page to see the new status."),
@@ -410,6 +413,8 @@ role(
             "%s: choose a day or a month and a role → %s; %s downloads it." % (M("Attendance (all staff)"), B("Show"),
                                                                               B("CSV")),
             "A missing check-out: in that person's row enter the correct check-out time and press %s." % B("Save"),
+            "Someone must leave before the duty ends: their own button is still off, so open %s in their row, check the "
+            "time, write the reason and press %s." % (B("Set check-out"), B("Save")),
         ], []),
     ],
     alerts=[("Late check-in / Not checked in / Missing check-out", "Someone is late, absent or forgot to check out.",

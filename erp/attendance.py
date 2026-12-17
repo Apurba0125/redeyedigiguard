@@ -5,7 +5,8 @@ Attendance: staff check in and check out with the server's time and their phone'
   else 10:00 AM - 6:00 PM by default. Check-in opens 1 hour before the duty starts and closes when it ends;
   after the start + grace minutes it is late.
 - If the role has work locations, check-in and check-out must be within the allowed distance of one of them.
-- Check-in must be on time; check-out is whenever the employee finishes. Hours worked = check-out - check-in
+- Check-in must be on time; check-out opens when the duty ends and stays open for 12 hours. Someone who must leave
+  earlier is checked out by HR or the Super Admin (Attendance, all staff). Hours worked = check-out - check-in
   (a day without a check-out counts 0 and shows "no check-out").
 - Without a check-in (or after checking out) the person can view their pages but not change anything
   (settings.ERP_ATTENDANCE_GATE).
@@ -23,7 +24,7 @@ from . import workflow
 from .models import Attendance, AttendanceRule, Notification
 
 OPENS_BEFORE = datetime.timedelta(hours=1)
-CHECKOUT_UNTIL = datetime.timedelta(hours=12)  # check out whenever you finish: up to 12 hours after the duty ends
+CHECKOUT_UNTIL = datetime.timedelta(hours=12)  # check-out stays open for 12 hours after the duty ends
 MAX_ACCURACY_M = 300
 
 
@@ -61,6 +62,11 @@ def open_record(member, now=None):
     now = now or timezone.now()
     rec = (Attendance.objects.filter(member=member, check_out_at__isnull=True).order_by("-work_date").first())
     return rec if rec is not None and now <= rec.duty_end + CHECKOUT_UNTIL else None
+
+
+def check_out_opens(rec, rule):
+    """When the employee may check out: the end of the duty (sooner if the Super Admin shortened today's hours)."""
+    return min(rec.duty_end, window(rule, rec.work_date)[1])
 
 
 def today_record(member, rule=None, now=None):
@@ -178,13 +184,17 @@ def check_out(member, lat, lng, accuracy=None, now=None):
         raise AttendanceError("You have not checked in today.")
     if rec.check_out_at:
         raise AttendanceError("You have already checked out.")
+    opens = check_out_opens(rec, rule)
+    if now < opens:
+        raise AttendanceError("Check-out opens at %s, when your duty ends. To leave earlier, ask HR to check you out."
+                              % timezone.localtime(opens).strftime("%I:%M %p").lstrip("0"))
     if now > rec.duty_end + CHECKOUT_UNTIL:
         raise AttendanceError("Check-out for this duty has closed. Ask HR to correct it.")
     lat, lng, acc = _coords(lat, lng, accuracy)
     place, dist = _place(rule, lat, lng)
     rec.check_out_at, rec.out_lat, rec.out_lng, rec.out_accuracy_m = now, lat, lng, acc
     rec.out_location, rec.out_distance_m = place, dist
-    # check-in must be on time; check-out is whenever the employee finishes: hours = check-out - check-in
+    # hours = check-out - check-in, so the time after the duty counts too
     rec.worked_minutes = max(0, int((now - rec.check_in_at).total_seconds() // 60))
     rec.early_minutes = 0
     rec.out_source = Attendance.OUT_SELF

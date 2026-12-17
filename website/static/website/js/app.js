@@ -125,9 +125,39 @@ const csrfToken = () => {
   const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
 };
+/* A chosen file is read at once and its copy is what gets sent. Phones often give a file from WhatsApp, Drive or
+   iCloud that can no longer be opened when the form is sent, and the browser then fails as if there were no internet. */
+const heldFiles = new WeakMap();
+const holdFile = fl => {
+  if (!heldFiles.has(fl)) {
+    const copy = new Response(fl).arrayBuffer().then(b => new File([b], fl.name, { type: fl.type }));
+    copy.catch(() => heldFiles.delete(fl)); // not readable now: tried once more when the form is sent
+    heldFiles.set(fl, copy);
+  }
+  return heldFiles.get(fl);
+};
+document.addEventListener("change", e => {
+  if (e.target.type === "file") Array.from(e.target.files || []).forEach(fl => fl.size <= 5 * 1024 * 1024 && holdFile(fl));
+}, true);
+const formError = msg => {
+  const e = new Error(msg);
+  e.errors = {};
+  return e;
+};
 /* POST a form to the Django API. Resolves with the JSON reply, or rejects with
    an Error that carries field errors (err.errors) and a message (err.message). */
 const postForm = (url, data) => {
+  const picked = Object.keys(data).filter(k => data[k] instanceof File);
+  if (!picked.length) return sendForm(url, data);
+  return Promise.all(picked.map(k => holdFile(data[k]))).then(copies => {
+    const ready = { ...data };
+    picked.forEach((k, i) => { ready[k] = copies[i]; });
+    return sendForm(url, ready);
+  }, () => {
+    throw formError("Your phone or computer could not open the file you chose. Save the file on your device first (for example in Downloads), choose it again here, and submit.");
+  });
+};
+const sendForm = (url, data) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
     if (v !== undefined && v !== null) fd.append(k, v);
@@ -143,9 +173,7 @@ const postForm = (url, data) => {
     e.errors = j.errors || {};
     throw e;
   }), () => {
-    const e = new Error("No internet connection. Please check your connection and try again.");
-    e.errors = {};
-    throw e;
+    throw formError(navigator.onLine === false ? "No internet connection. Please check your connection and try again." : "The form could not be sent. Please check your connection, or change between Wi-Fi and mobile data, and try again.");
   });
 };
 const {

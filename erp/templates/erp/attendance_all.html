@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Attendance</h1>
-    <p class="sub" style="margin:0">Check-in and check-out of every staff member with time (server) and location, and hours worked (check-in on time, check-out when they finish). CCTV Observers 10:30 PM – 6:30 AM; others 10:00 AM – 6:00 PM (change under Settings).</p></div>
+    <p class="sub" style="margin:0">Check-in and check-out of every staff member with time (server) and location, and hours worked (check-in on time; check-out opens when the duty ends — if someone must leave early, set their check-out here). CCTV Observers 10:30 PM – 6:30 AM; others 10:00 AM – 6:00 PM (change under Settings).</p></div>
   <div class="row">
     {% if is_super %}<a class="btn ghost" href="{% url 'erp:attendance_settings' %}"><span class="mi">tune</span>Times &amp; locations</a>{% endif %}
     <a class="btn ghost" href="?{% if mode == 'month' %}month={{ month_value }}{% else %}date={{ day|date:'Y-m-d' }}{% endif %}{% if role %}&amp;role={{ role }}{% endif %}&amp;export=csv"><span class="mi">download</span>CSV</a>
@@ -43,9 +43,9 @@
       <div class="help">{% if r.rec.out_location %}{{ r.rec.out_location.name }} · {% endif %}{% if r.rec.out_map %}<a href="{{ r.rec.out_map }}" target="_blank" rel="noopener">map</a>{% endif %}{% if r.rec.note %} {{ r.rec.note }}{% endif %}</div>{% elif r.rec %}<span class="help">not checked out</span>{% else %}—{% endif %}
       {% if r.rec and r.rec.out_source != "self" %}<details class="att-fix"><summary>{% if r.rec.check_out_at %}Correct{% else %}Set{% endif %} check-out</summary>
         <form method="post" action="{% url 'erp:attendance_fix' r.rec.pk %}">{% csrf_token %}
-          <input type="date" name="date" value="{% if r.rec.check_out_at %}{{ r.rec.check_out_at|date:'Y-m-d' }}{% else %}{{ r.rec.duty_end|date:'Y-m-d' }}{% endif %}" aria-label="Check-out date">
-          <input type="time" name="time" value="{% if r.rec.check_out_at %}{{ r.rec.check_out_at|time:'H:i' }}{% else %}{{ r.rec.duty_end|time:'H:i' }}{% endif %}" aria-label="Check-out time">
-          <input type="text" name="note" maxlength="300" placeholder="Reason (e.g. forgot to check out)" aria-label="Reason">
+          <input type="date" name="date" value="{{ r.rec.out_default|date:'Y-m-d' }}" aria-label="Check-out date">
+          <input type="time" name="time" value="{{ r.rec.out_default|date:'H:i' }}" aria-label="Check-out time">
+          <input type="text" name="note" maxlength="300" placeholder="Reason (e.g. forgot to check out, left early)" aria-label="Reason">
           <button class="btn sm" type="submit">Save</button></form></details>{% endif %}</td>
     <td class="num"><b>{% if r.rec and r.rec.check_out_at %}{{ r.rec.hours_text }}{% else %}—{% endif %}</b></td>
   </tr>{% empty %}<tr><td colspan="6" class="help">No staff with working hours.</td></tr>{% endfor %}

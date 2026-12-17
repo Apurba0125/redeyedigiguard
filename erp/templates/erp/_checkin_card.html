@@ -16,8 +16,8 @@
   <form method="post" action="{% url 'erp:attendance' %}" class="ci-form" data-geo>{% csrf_token %}
     <input type="hidden" name="do" value="{% if att.can_out %}out{% else %}in{% endif %}">
     <input type="hidden" name="lat"><input type="hidden" name="lng"><input type="hidden" name="accuracy">
-    <button class="btn {% if att.can_out %}ghost{% else %}red{% endif %} big" type="submit"><span class="mi">{% if att.can_out %}logout{% else %}location_on{% endif %}</span>{% if att.can_out %}Check out{% else %}Check in now{% endif %}</button>
-    <span class="help ci-geo" aria-live="polite">Your phone's location is taken when you press the button.</span>
+    <button class="btn {% if att.can_out %}ghost{% else %}red{% endif %} big" type="submit"{% if att.out_wait %} disabled data-wait="{{ att.out_wait }}"{% endif %}><span class="mi">{% if att.can_out %}logout{% else %}location_on{% endif %}</span>{% if att.can_out %}Check out{% else %}Check in now{% endif %}</button>
+    <span class="help ci-geo" aria-live="polite">{% if att.out_wait %}Check-out opens at {{ att.out_opens|date:"h:i A" }}, when your duty ends. To leave earlier, ask HR.{% else %}Your phone's location is taken when you press the button.{% endif %}</span>
   </form>
   {% endif %}
 </section>
@@ -25,6 +25,17 @@
 (function () {
   document.querySelectorAll("form[data-geo]").forEach(function (f) {
     if (f.dataset.bound) return; f.dataset.bound = "1";
+    var wait = f.querySelector("button[data-wait]");
+    if (wait) {  // check-out: the button switches itself on when the duty ends (the server checks the time again)
+      var opens = Date.now() + wait.dataset.wait * 1000, timer;
+      var look = function () {
+        if (Date.now() < opens || !timer) return;
+        clearInterval(timer); timer = null; wait.disabled = false;
+        f.querySelector(".ci-geo").textContent = "Your duty is over. You can check out now.";
+      };
+      timer = setInterval(look, 1000);
+      document.addEventListener("visibilitychange", look);
+    }
     f.addEventListener("submit", function (e) {
       if (f.lat.value) return;  // location already filled
       e.preventDefault();

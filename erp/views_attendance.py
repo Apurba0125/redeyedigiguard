@@ -1,6 +1,7 @@
 """Attendance: my check-in / check-out, the all-staff table (Super Admin, HR) and the settings (Super Admin)."""
 import csv
 import datetime
+import math
 
 from django import forms
 from django.contrib import messages
@@ -68,9 +69,12 @@ def my_context(member, now=None):
     if rec is None and now >= end:  # today's duty is over without a check-in: show the next one
         day = day + datetime.timedelta(days=1)
         start, end = AT.window(rule, day)
+    can_out = rec is not None and rec.check_out_at is None
+    out_opens = AT.check_out_opens(rec, rule) if can_out else None
+    out_wait = max(0, math.ceil((out_opens - now).total_seconds())) if can_out else 0  # seconds until the button works
     return {"att": {"rule": rule, "day": day, "rec": rec, "start": start, "end": end, "now": now,
                     "opens": start - AT.OPENS_BEFORE, "can_in": rec is None and start - AT.OPENS_BEFORE <= now < end,
-                    "can_out": rec is not None and rec.check_out_at is None,
+                    "can_out": can_out, "out_opens": out_opens, "out_wait": out_wait,
                     "places": [p for p in rule.locations.all() if p.is_active]}}
 
 
@@ -122,6 +126,8 @@ def attendance_all(request):
             continue
         rec = recs.get(m.pk)
         start, end = AT.window(rule, day)
+        if rec:  # HR's check-out form starts with this time: now, for someone who leaves before the duty ends
+            rec.out_default = rec.check_out_at or min(rec.duty_end, timezone.now())
         st = AT.status(rec) if rec else (("Not yet", "slate") if timezone.now() < start + datetime.timedelta(
             minutes=rule.grace_minutes) else ("Absent", "red"))
         rows.append({"m": m, "rule": rule, "rec": rec, "st": st})

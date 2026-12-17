@@ -105,7 +105,7 @@ Vendor proposals & payments (with emails and PDFs), Salary sheets (lines editabl
 Every staff member checks in and out (server time + phone GPS). Duty: **CCTV Observer 10:30 PM – 6:30 AM**, everyone
 else **10:00 AM – 6:00 PM** (Super Admin changes hours, late-after minutes and the allowed work places per role under
 Attendance → Times & locations). Check-in opens 1 hour before duty and must be on time (late after the grace
-minutes; HR is told); check-out is whenever the employee finishes — hours worked = check-out − check-in. A forgotten check-out is closed
+minutes; HR is told); check-out opens when the duty ends (HR can set an earlier one) — hours worked = check-out − check-in. A forgotten check-out is closed
 automatically at the end of duty (12 hours later) and HR / the Super Admin can enter or correct the time in the
 attendance table. **Without a check-in (and after check-out) staff can view their pages but not change
 anything** (no saving, sending, approving or uploading). HR and the Super Admin see the day table (with map links) and month totals (hours worked), with CSV.
