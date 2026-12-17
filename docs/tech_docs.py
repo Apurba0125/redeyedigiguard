@@ -129,7 +129,7 @@ def build_tech(path, M):
         ["erp/renewals.py, refunds.py, distributors.py", "Renewals, refunds, distributors and commission"],
         ["erp/salary.py", "Salary sheets and Field Marketing pay"],
         ["erp/recruitment.py", "Interview, offer, changed offer, joining letter (PDF and email)"],
-        ["erp/attendance.py, shift.py, cover.py", "Check-in by location, night-shift checks, observer cover"],
+        ["erp/attendance.py, shift.py, cover.py", "Check-in by location, check-out from the end of the duty, night-shift checks, observer cover"],
         ["erp/live.py", "Live stream rooms, permissions to send and watch, viewer records"],
         ["erp/geo.py", "The West Bengal map: finds the district and town of each record"],
         ["erp/alerts.py", "Automatic reminders and alerts"],
@@ -197,6 +197,8 @@ def build_tech(path, M):
                             "messages, live picture lost, renewal reminders (between 9 AM and 8 PM)"],
         ["2:30 AM every day", "Database backup on the server, kept for 14 days"],
         ["6:30 AM", "The live stream closes"],
+        ["End of each duty", "The Check out button switches on (the server checks the time too). A check-out still missing "
+                             "12 hours later is closed at the end of the duty and HR is told"],
         ["On events", "Emails and notifications when a step is done, for example a payment approved"],
         ["Twice a day", "Certificate renewal check"],
     ], [38, 136]))
@@ -267,6 +269,9 @@ def build_tech(path, M):
         ["A change is not visible", "Website content: wait a few minutes (cache). Code: check that the update finished"],
         ["No emails", "ERP → Admin panel → Emails sent: the status shows sent, saved or failed. Google blocks mail when the "
                       "app password changed"],
+        ["Someone cannot send a form with a file", "The message on their screen. “Could not open the file”: save the file on "
+                                                   "the phone and choose it again. Nothing in the nginx log means the form "
+                                                   "never left the phone"],
         ["Live picture missing", "The service redeye-live (MediaMTX); then the room's phone or computer"],
         ["Online payment not confirmed", "Renewal payments → Online payments (HDFC) → Check"],
         ["Dot at the wrong place on the map", "The district, town or PIN code of that record. The place files are in erp/data"],
@@ -297,6 +302,8 @@ def build_roles(path, M):
     s += M.journey_chapter()
     s += M.chapter("Other work that passes between roles")
     s.append(M.table(["Work", "Order"], [
+        ["Check-in and check-out", "Everyone checks in and out on their own → Check out opens when the duty ends → to leave "
+                                   "earlier: HR or the Super Admin enters the check-out"],
         ["Monthly salary", "Super Admin sets the pay rules → HR prepares and approves the sheet → Accounts pays → every "
                            "employee is told"],
         ["Renewal", "Client pays → Accounts checks and approves → the next payment date moves on"],
@@ -335,6 +342,14 @@ def build_index(path, M):
         ["Developer or IT support", "RedEye - Technical Guide"],
         ["Anyone who asks about personal data", "RedEye-Digi-Guard-Privacy-Policy"]], [62, 112]))
     s.append(Spacer(1, 8))
+    s.append(M.P("New in version 2.1 (17 December 2026)", "task"))
+    s += M.bullets([
+        "Check out opens only when your duty ends. To leave earlier, ask HR or the Super Admin",
+        "HR and the Super Admin: “Set check-out” in Attendance (all staff) starts with the current time",
+        "Website forms: a CV or photo chosen from WhatsApp, Drive or iCloud is sent more reliably, with a clear message if "
+        "the file cannot be opened",
+        "West Bengal map: it also finds a vendor by the address typed under the areas served, and names who is missing",
+    ])
     s.append(M.P("New in version 2.0", "task"))
     s += M.bullets([
         "West Bengal map on the dashboard of the Super Admin and the Manager, and in the Admin panel",

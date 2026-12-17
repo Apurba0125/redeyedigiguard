@@ -37,8 +37,8 @@ NAVY, BLUE, RED, INK, MUTED = (colors.HexColor(c) for c in ("#0b2a55", "#1558d6"
 LINE, SOFT = colors.HexColor("#dfe6f1"), colors.HexColor("#f3f7fd")
 TONES = {"tip": ("#e9f8ef", "#15803d", "Tip"), "info": ("#eaf1ff", "#1d4ed8", "Good to know"),
          "warn": ("#fff4e5", "#b45309", "Careful"), "promise": ("#eaf1ff", "#0b2a55", "Our promise")}
-TODAY = datetime.date(2026, 12, 16)
-VERSION = "Version 2.0 · %s" % TODAY.strftime("%d %B %Y")
+TODAY = datetime.date(2026, 12, 17)
+VERSION = "Version 2.1 · %s" % TODAY.strftime("%d %B %Y")
 LOGO = os.path.join(PROJECT, "website", "static", "website", "img", "logo-full.webp")
 
 
@@ -300,11 +300,19 @@ SHOTS = {
 }
 
 
+# a second picture under the same task
+MORE_SHOTS = {
+    "Check in and check out (attendance)": ("checkout-off", "Checked in: the Check out button stays off until the duty "
+                                                            "ends"),
+}
+
+
 def shot(title):
-    if title not in SHOTS:
-        return []
+    return [x for shots in (SHOTS, MORE_SHOTS) if title in shots for x in picture(*shots[title])]
+
+
+def picture(name, caption):
     from reportlab.platypus import Image
-    name, caption = SHOTS[title]
     path = os.path.join(SHOT_DIR, name + ".png")
     if not os.path.exists(path):
         return []
@@ -502,11 +510,12 @@ def main():
     print("checked %d labels and %d messages against the software: all found" % (len(G.LABELS), len(G.MESSAGES)))
     titles = {t for r in G.ROLES for t, _i, _n in r["tasks"]} | {t for t, _i, _n in G.common_staff()} | \
         {t for t, _i, _n in G.LIVE_TASKS}
-    lost = [t for t in SHOTS if t not in titles or not os.path.exists(os.path.join(SHOT_DIR, SHOTS[t][0] + ".png"))]
+    lost = [t for shots in (SHOTS, MORE_SHOTS) for t in shots
+            if t not in titles or not os.path.exists(os.path.join(SHOT_DIR, shots[t][0] + ".png"))]
     if lost:
         print("NOT BUILT — screenshots without a matching step or file:", lost)
         sys.exit(1)
-    print("%d screenshots placed" % len(SHOTS))
+    print("%d screenshots placed" % (len(SHOTS) + len(MORE_SHOTS)))
     fonts()
     ST = styles()
     os.makedirs(out, exist_ok=True)

@@ -182,8 +182,8 @@ MAP_TASK = ("See where people are from (West Bengal map)", [
     "Use %s to find a district, town, village, PIN code or name." % F("Search"),
     "%s gives the same numbers district by district." % B("Show as table"),
 ], [
-    ("info", "A white dot means the exact town is not known, only the PIN code or the district. Open “Not on the map” "
-             "under the map to see who has no West Bengal address yet."),
+    ("info", "A white dot means the exact town is not known, only the PIN code or the district. The list beside the "
+             "map names those with no West Bengal address; “Not on the map” under the map shows them too."),
     ("tip", "The place comes from the record: employees from HR Section, distributors from Distributors, clients from "
             "the Subscription form, vendors from “Where the firm is from” on the vendor's page. Correct the record and "
             "the map follows."),
@@ -329,7 +329,7 @@ role(
         "Keep the vendor list correct (PAN, GST, areas served and email — the Manager emails proposals to it).",
         "Distributors: applications, meetings, approval, bank accounts and the monthly commission sheet.",
         "Prepare and approve the salary sheet every month; hire CCTV Observers when the system asks.",
-        "Watch attendance; correct a missing check-out when needed.",
+        "Watch attendance; correct a missing check-out, and check out anyone who must leave before the duty ends.",
     ],
     menu=[("Dashboard", "pending work, staff counts"), ("Notifications", "late check-ins, applications…"),
           ("My attendance", "your own check-in"), ("Attendance (all staff)", "everyone's check-in and hours"),
